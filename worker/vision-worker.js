@@ -144,6 +144,8 @@ const segGrid = new Uint8Array(SEG_WIDTH * SEG_HEIGHT);
 let prevSegPixels = null;
 let latestDetections = [];
 let latestSecondary = [];
+const secondaryZoneMap = new Map();
+let secondaryScanCursor = 0;
 let isDetectingObj = false;
 let isDetectingCrop = false;
 
@@ -345,54 +347,101 @@ function computeFrameSegAndRatios(sourceType, srcW, srcH, handLandmarks, segActi
   };
 }
 
-async function runHandCropSecondary(srcW, srcH, handLandmarks) {
+// Pemindaian multi-zona menyeluruh (ROI Tangan + Tengah + Kuadran) agar seluruh benda di covering kamera terdeteksi
+async function runFullCoverageSecondaryScan(srcW, srcH, handLandmarks) {
   if (!mobileNetModel || !handCropCtx || !srcW || !srcH) return;
-  let cropX = srcW * 0.25;
-  let cropY = srcH * 0.15;
-  let cropSize = Math.min(srcW, srcH) * 0.6;
 
+  const zones = [];
   if (handLandmarks && handLandmarks.length > 0) {
-    const pts = handLandmarks[0];
-    let minX = 1, minY = 1, maxX = 0, maxY = 0;
-    for (const p of pts) {
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-    const pad = 0.16;
-    const nx = Math.max(0, minX - pad);
-    const ny = Math.max(0, minY - pad);
-    const nw = Math.min(1 - nx, maxX - minX + pad * 2);
-    const nh = Math.min(1 - ny, maxY - minY + pad * 2);
-    cropX = nx * srcW;
-    cropY = ny * srcH;
-    cropSize = Math.max(80, Math.max(nw * srcW, nh * srcH));
-  }
-
-  handCropCtx.clearRect(0, 0, 224, 224);
-  handCropCtx.drawImage(frameCanvas, cropX, cropY, cropSize, cropSize, 0, 0, 224, 224);
-
-  const preds = await mobileNetModel.classify(handCropCanvas, 3);
-  const cocoClasses = new Set(latestDetections.map((d) => String(d.class).toLowerCase()));
-  const extra = [];
-  for (const pred of preds || []) {
-    if ((pred.probability || 0) < 0.18) continue;
-    const primaryName = String(pred.className || '').split(',')[0].trim();
-    const tax = classifyObjectTaxonomy(pred.className);
-    if (tax.isPerson && cocoClasses.has('person')) continue;
-    if (!cocoClasses.has(primaryName.toLowerCase())) {
-      extra.push({
-        bbox: [cropX, cropY, cropSize, cropSize],
-        class: primaryName,
-        rawClass: pred.className,
-        score: pred.probability,
-        source: 'mobilenet-roi',
+    handLandmarks.slice(0, 2).forEach((pts, hIdx) => {
+      let minX = 1, minY = 1, maxX = 0, maxY = 0;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const pad = 0.16;
+      const nx = Math.max(0, minX - pad);
+      const ny = Math.max(0, minY - pad);
+      const nw = Math.min(1 - nx, maxX - minX + pad * 2);
+      const nh = Math.min(1 - ny, maxY - minY + pad * 2);
+      zones.push({
+        key: `hand-${hIdx}`,
+        source: 'mobilenet-hand-roi',
+        x: nx * srcW,
+        y: ny * srcH,
+        size: Math.max(80, Math.max(nw * srcW, nh * srcH)),
       });
-      break;
-    }
+    });
   }
-  latestSecondary = extra;
+
+  zones.push(
+    { key: 'center', source: 'mobilenet-center', x: srcW * 0.22, y: srcH * 0.18, size: Math.min(srcW, srcH) * 0.56 },
+    { key: 'quad-tl', source: 'mobilenet-sweep', x: srcW * 0.04, y: srcH * 0.05, size: Math.min(srcW, srcH) * 0.48 },
+    { key: 'quad-tr', source: 'mobilenet-sweep', x: srcW * 0.48, y: srcH * 0.05, size: Math.min(srcW, srcH) * 0.48 },
+    { key: 'quad-bl', source: 'mobilenet-sweep', x: srcW * 0.04, y: srcH * 0.46, size: Math.min(srcW, srcH) * 0.48 },
+    { key: 'quad-br', source: 'mobilenet-sweep', x: srcW * 0.48, y: srcH * 0.46, size: Math.min(srcW, srcH) * 0.48 }
+  );
+
+  // Pindai zona tangan + 1 zona sapuan per siklus agar FPS tetap ringan (>15 FPS)
+  const scanQueue = [];
+  for (const z of zones) {
+    if (z.key.startsWith('hand-')) scanQueue.push(z);
+  }
+  const nonHandZones = zones.filter((z) => !z.key.startsWith('hand-'));
+  const picked = nonHandZones[secondaryScanCursor % nonHandZones.length];
+  secondaryScanCursor += 1;
+  if (picked) scanQueue.push(picked);
+
+  const cocoClasses = new Set(latestDetections.map((d) => String(d.class).toLowerCase()));
+  const nowMs = Date.now();
+
+  for (const zone of scanQueue.slice(0, 2)) {
+    const safeSize = Math.max(64, Math.min(zone.size, Math.min(srcW, srcH)));
+    const sx = Math.max(0, Math.min(srcW - safeSize, zone.x));
+    const sy = Math.max(0, Math.min(srcH - safeSize, zone.y));
+    handCropCtx.clearRect(0, 0, 224, 224);
+    handCropCtx.drawImage(frameCanvas, sx, sy, safeSize, safeSize, 0, 0, 224, 224);
+
+    const preds = await mobileNetModel.classify(handCropCanvas, 3);
+    let foundZone = false;
+    for (const pred of preds || []) {
+      if ((pred.probability || 0) < 0.19) continue;
+      const primaryName = String(pred.className || '').split(',')[0].trim();
+      const tax = classifyObjectTaxonomy(pred.className);
+      if (tax.isPerson && cocoClasses.has('person')) continue;
+      if (!cocoClasses.has(primaryName.toLowerCase())) {
+        secondaryZoneMap.set(zone.key, {
+          bbox: [sx, sy, safeSize, safeSize],
+          class: primaryName,
+          rawClass: pred.className,
+          score: pred.probability,
+          source: zone.source,
+          updatedAt: nowMs,
+        });
+        foundZone = true;
+        break;
+      }
+    }
+    if (!foundZone) secondaryZoneMap.delete(zone.key);
+  }
+
+  // Kedaluwarsa zona setelah 2.6 detik & gabungkan objek unik lintas zona
+  const merged = [];
+  const seenNames = new Set();
+  for (const [k, item] of secondaryZoneMap.entries()) {
+    if (nowMs - item.updatedAt > 2600) {
+      secondaryZoneMap.delete(k);
+      continue;
+    }
+    const lower = item.class.toLowerCase();
+    if (cocoClasses.has(lower) || seenNames.has(lower)) continue;
+    seenNames.add(lower);
+    merged.push(item);
+    if (merged.length >= 6) break;
+  }
+  latestSecondary = merged;
 }
 
 self.onmessage = async (event) => {
@@ -402,6 +451,8 @@ self.onmessage = async (event) => {
     prevSegPixels = null;
     latestDetections = [];
     latestSecondary = [];
+    secondaryZoneMap.clear();
+    secondaryScanCursor = 0;
     segGrid.fill(0);
     return;
   }
@@ -437,7 +488,7 @@ self.onmessage = async (event) => {
       if (msg.runObjectDetect && objectModel && !isDetectingObj) {
         isDetectingObj = true;
         try {
-          const preds = await objectModel.detect(frameCanvas);
+          const preds = await objectModel.detect(frameCanvas, 25, 0.25);
           latestDetections = Array.isArray(preds) ? preds : [];
         } catch {} finally {
           isDetectingObj = false;
@@ -447,7 +498,7 @@ self.onmessage = async (event) => {
       if (msg.runSecondaryCrop && mobileNetModel && !isDetectingCrop) {
         isDetectingCrop = true;
         try {
-          await runHandCropSecondary(w, h, msg.handLandmarks || []);
+          await runFullCoverageSecondaryScan(w, h, msg.handLandmarks || []);
         } catch {} finally {
           isDetectingCrop = false;
         }

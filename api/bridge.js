@@ -2,6 +2,7 @@
 // Sekaligus menyediakan aksi Benchmark Akurasi Terukur.
 
 import { runRustBridge } from '../lib/bridge/rustBridge.js';
+import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
 import {
   ingestRealTimeCameraCapture,
@@ -26,13 +27,14 @@ function handleBridgeAction(action, params = {}) {
       service: 'MotionLens Unified Rust Bridge (Python OpenCV <-> Training <-> AI API <-> CV Web Worker)',
       bridgeProtocol: 'motionlens-rust-bridge-v2',
       executionEngine: sampleBench.scoringAndCrossBridgeParity.rustExecutionEngine,
-      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark'],
+      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid'],
       endpoints: {
         overview: 'GET /api/bridge?action=overview',
         accuracyBenchmark: 'GET /api/bridge?action=accuracy_benchmark',
+        triRuntimeHybrid: 'GET /api/bridge?action=tri_runtime_hybrid&motion=18',
         pythonToTrainingSample: 'GET /api/bridge?action=python_to_training&activity=64&smoothness=86&frames=120',
         cvToScoringSample: 'GET /api/bridge?action=cv_to_scoring&motion=14&classes=3&hands=80',
-        postBridge: 'POST /api/bridge {"action":"python_to_training"|"cv_to_scoring"|"training_to_ai"|"accuracy_benchmark",...}',
+        postBridge: 'POST /api/bridge {"action":"python_to_training"|"cv_to_scoring"|"training_to_ai"|"accuracy_benchmark"|"tri_runtime_hybrid",...}',
       },
       latestAccuracySummary: {
         meanPixelAccuracyPct: sampleBench.segmentation.meanPixelAccuracyPct,
@@ -113,6 +115,20 @@ function handleBridgeAction(action, params = {}) {
       features,
       weights,
       pythonMetrics: params.pythonMetrics || null,
+    });
+  }
+
+  if (action === 'tri_runtime_hybrid' || action === 'gpt4_looped_hybrid') {
+    const features = Array.isArray(params.features) ? params.features.map(Number) : [68, 84, 60, 82];
+    return runTriRuntimeHybridPipeline({
+      features,
+      motionIntensity: Number(params.motion ?? 16),
+      faceMetrics: params.faceMetrics || null,
+      handMetrics: params.handMetrics || null,
+      objectCounts: params.objectCounts || {},
+      gesturePattern: params.gesturePattern || 'Statis',
+      patternTokens: Array.isArray(params.patternTokens) ? params.patternTokens : null,
+      maxLoops: Number(params.maxLoops ?? 3),
     });
   }
 

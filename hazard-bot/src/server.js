@@ -37,6 +37,7 @@ import { probeDeviceSupport } from './ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
 import { runRustBridge } from './bridge/rustBridge.js';
+import { runTriRuntimeHybridPipeline } from './bridge/triRuntimeBridge.js';
 import { runComprehensiveAccuracyBenchmark } from './benchmark/accuracy.js';
 import { SECURITY_HEADERS, buildRateLimitHeaders, enforceRateLimit } from './security/rateLimiter.js';
 
@@ -234,6 +235,11 @@ export async function createHazardBotContext(options = {}) {
           status: calibration.status,
           validatedWeights,
           rustAiBridge,
+          triRuntimeHybrid: runTriRuntimeHybridPipeline({
+            features: featuresVec,
+            motionIntensity: safetyStatus?.inSafeZone ? 10 : 32,
+            gesturePattern: safetyStatus?.inSafeZone ? 'Statis' : 'Gerak Cepat / Anomali Impuls',
+          }),
           probabilisticSegmentation: calibration.latestProbabilisticSeg || calibration.stages?.labelling?.probabilisticSegSummary || null,
           deviceSupport: calibration.deviceSupport || null,
         },
@@ -408,8 +414,25 @@ export async function createHazardBotContext(options = {}) {
           motionIntensity: Number(body?.motion ?? 14),
           handCount: Number(body?.hands ?? 1),
           objectCounts: body?.objectCounts || {},
+          faceMetrics: body?.faceMetrics || null,
+          handMetrics: body?.handMetrics || null,
+          gesturePattern: body?.gesturePattern || 'Statis',
+          patternTokens: Array.isArray(body?.patternTokens) ? body.patternTokens : null,
           deviceProfile: body?.deviceProfile || null,
           seed,
+        });
+      }
+
+      if (action === 'tri_runtime_hybrid' || action === 'gpt4_looped_hybrid') {
+        const rawF = Array.isArray(body?.f)
+          ? body.f.map(Number)
+          : (body?.f ? String(body.f).split(',').map(Number) : [66, 84, 60, 82]);
+        return runTriRuntimeHybridPipeline({
+          features: rawF.length === 4 ? rawF : [66, 84, 60, 82],
+          motionIntensity: Number(body?.motion ?? 14),
+          faceMetrics: body?.faceMetrics || null,
+          handMetrics: body?.handMetrics || null,
+          gesturePattern: body?.gesturePattern || 'Statis',
         });
       }
 
@@ -568,6 +591,14 @@ export async function createHazardBotContext(options = {}) {
       const action = String(searchParams.get('action') || 'accuracy_benchmark').toLowerCase();
       if (action === 'accuracy_benchmark') {
         return { status: 200, payload: runComprehensiveAccuracyBenchmark() };
+      }
+      if (action === 'tri_runtime_hybrid' || action === 'gpt4_looped_hybrid') {
+        return {
+          status: 200,
+          payload: runTriRuntimeHybridPipeline({
+            motionIntensity: Number(searchParams.get('motion') ?? 14),
+          }),
+        };
       }
       return {
         status: 200,

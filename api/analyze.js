@@ -10,6 +10,7 @@ import {
 } from '../lib/rl/benchmark.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 import { runRustBridge } from '../lib/bridge/rustBridge.js';
+import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import {
   SECURITY_HEADERS,
   buildRateLimitHeaders,
@@ -155,12 +156,15 @@ function executeToolCall(name, rawArgs) {
     const f = Array.isArray(args.features) && args.features.length === 4 ? args.features.map(Number) : [50, 50, 40, 50];
     const w = Array.isArray(args.weights) && args.weights.length === 4 ? args.weights.map(Number) : [0.35, 0.25, 0.2, 0.2];
     const bridged = runRustBridge({ mode: 'training_to_ai', features: f, weights: w });
+    const triHybrid = runTriRuntimeHybridPipeline({ features: f, maxLoops: 3 });
     return {
       rustReady: true,
       executionEngine: bridged.executionEngine,
       verifiedScore: bridged.verifiedScore,
       weightedScore: bridged.verifiedScore,
       bridgeDigest: bridged.bridgeDigest,
+      gpt4NextPattern: triHybrid.predictedNextPattern.tokenLabel,
+      crossRuntimeParity: triHybrid.crossRuntimeParity,
     };
   }
 
@@ -212,10 +216,19 @@ async function runGroqAnalysis(metricsBody) {
     weights: Array.isArray(metricsBody.bobot) ? metricsBody.bobot : undefined,
     pythonMetrics: metricsBody.pythonMetrics || null,
   });
+  const triRuntimeHybrid = runTriRuntimeHybridPipeline({
+    features: initialFeatureVec,
+    motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+    faceMetrics: metricsBody.wajah || metricsBody.faceMetrics || null,
+    handMetrics: metricsBody.tangan_detail || metricsBody.handMetrics || null,
+    objectCounts: taxonomy.counts || {},
+    gesturePattern: metricsBody.pola_gerakan || metricsBody.gesturePattern || 'Statis',
+  });
   const enrichedBody = {
     ...metricsBody,
     rustBridgeVerifiedScore: rustPreAiBridge.verifiedScore,
     rustBridgeDigest: rustPreAiBridge.bridgeDigest,
+    gpt4LoopedNextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
   };
   const serializedMetrics = JSON.stringify(enrichedBody).slice(0, MAX_USER_CONTENT_CHARS);
 
@@ -398,6 +411,12 @@ async function runGroqAnalysis(metricsBody) {
           probabilisticSegmentation: probSegReport,
           deviceSupport: pipelineUpdate.deviceSupport,
           rustAiBridge: rustPreAiBridge,
+          triRuntimeHybrid: {
+            architecture: triRuntimeHybrid.architecture,
+            predictedNextPattern: triRuntimeHybrid.predictedNextPattern,
+            crossRuntimeParity: triRuntimeHybrid.crossRuntimeParity,
+            runtimes: triRuntimeHybrid.runtimes,
+          },
           inference: loopedEval,
         },
       },

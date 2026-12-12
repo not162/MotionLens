@@ -19,6 +19,7 @@ import {
 } from '../lib/rl/benchmark.js';
 import { probeDeviceSupport } from '../lib/ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
+import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { summarizeTaxonomyList } from '../lib/taxonomy.js';
 
 function jsonResponse(payload, status = 200) {
@@ -155,8 +156,26 @@ function handleAction(action, params) {
       motionIntensity: Number(params.motion ?? 14),
       handCount: Number(params.hands ?? 1),
       objectCounts: params.objectCounts || {},
+      faceMetrics: params.faceMetrics || null,
+      handMetrics: params.handMetrics || null,
+      gesturePattern: params.gesturePattern || 'Statis',
+      patternTokens: Array.isArray(params.patternTokens) ? params.patternTokens : null,
       deviceProfile: params.deviceProfile || null,
       seed,
+    });
+  }
+
+  if (action === 'tri_runtime_hybrid' || action === 'gpt4_looped_hybrid') {
+    const rawF = Array.isArray(params.f)
+      ? params.f.map(Number)
+      : (params.f ? String(params.f).split(',').map(Number) : [66, 84, 60, 82]);
+    return runTriRuntimeHybridPipeline({
+      features: rawF.length === 4 ? rawF : [66, 84, 60, 82],
+      motionIntensity: Number(params.motion ?? 14),
+      faceMetrics: params.faceMetrics || null,
+      handMetrics: params.handMetrics || null,
+      gesturePattern: params.gesturePattern || 'Statis',
+      patternTokens: Array.isArray(params.patternTokens) ? params.patternTokens : null,
     });
   }
 

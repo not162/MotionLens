@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runGpt4LoopedHybridEngine } from '../ml/gpt4LoopedHybrid.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -267,6 +269,39 @@ function executeRustSpecFallback(payload) {
       recall: roundDp(recall, 4),
       f1Score: roundDp(f1Score, 4),
       meanIoU: roundDp(iouCount > 0 ? iouSum / iouCount : 0, 4),
+    };
+  }
+
+  if (mode === 'gpt4_looped_hybrid') {
+    const rawF = payload.features || payload.f || [62, 82, 55, 76];
+    const f = Array.isArray(rawF) && rawF.length === 4 ? rawF.map(Number) : [62, 82, 55, 76];
+    const hybrid = runGpt4LoopedHybridEngine({
+      features: f,
+      patternTokens: payload.patternTokens,
+      maxLoops: payload.maxLoops,
+      pythonFlow: payload.pythonFlow,
+    });
+    const score = computeWeightedScore(f, hybrid.refinedWeights);
+    const seqLen = Array.isArray(payload.patternTokens) && payload.patternTokens.length > 0
+      ? payload.patternTokens.length
+      : 5;
+    const lastTokenId = Array.isArray(payload.patternTokens) && payload.patternTokens.length > 0
+      ? ((Math.trunc(Number(payload.patternTokens[payload.patternTokens.length - 1]) || 0) % 32) + 32) % 32
+      : 28;
+    return {
+      mode: 'gpt4_looped_hybrid',
+      bridgeProtocol: 'motionlens-tri-runtime-v3',
+      runtime: 'rust-hybrid-kernel',
+      loopsExecuted: hybrid.loopsExecuted,
+      loopedEarlyExited: hybrid.loopedEarlyExited,
+      loopedLatentNorm: hybrid.loopedLatentNorm,
+      tokenCount: seqLen,
+      lastTokenId,
+      gpt4NextTokenLabel: hybrid.gpt4NextTokenLabel,
+      causalPerplexity: hybrid.causalPerplexity,
+      refinedWeights: hybrid.refinedWeights,
+      verifiedHybridScore: roundDp(score, 2),
+      bridgeDigest: computeFnv1aDigest(f, hybrid.refinedWeights),
     };
   }
 

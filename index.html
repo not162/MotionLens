@@ -726,6 +726,10 @@
         <span>Klasifikasi saat ini: Manusia: 0 | Buah: 0 | Benda Non-Person: 0 | Benda Hidup: 0 | Benda Mati: 0</span>
       </div>
 
+      <div id="multimodalPatternBar" class="taxonomy-bar">
+        <span>Wajah/Mimik: -- | Mata: -- | Hidung: -- | Jari/Tangan: 0 jari (--) | Pola Gerak: Statis</span>
+      </div>
+
       <div id="semanticLegendBar" class="semantic-legend" aria-label="Legenda segmentasi semantik deterministik">
         <span class="seg-item"><span class="seg-swatch" style="background:#22c55e;"></span>Manusia <span id="segPctPerson">0%</span></span>
         <span class="seg-item"><span class="seg-swatch" style="background:#eab308;"></span>Tangan <span id="segPctHand">0%</span></span>
@@ -827,6 +831,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js"></script>
 
   <script>
     (() => {
@@ -862,6 +867,13 @@
       const TRAINING_STORAGE_KEY = 'ml';
       const DEFAULT_WEIGHTS = [0.35, 0.25, 0.20, 0.20];
       const MEDIAPIPE_BASE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+      const FACE_MESH_BASE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/';
+      const FINGER_SHORT_LABELS = ['Ibu', 'Tlj', 'Tgh', 'Mns', 'Klk'];
+      const FACE_LEFT_EYE_IDX = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
+      const FACE_RIGHT_EYE_IDX = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+      const FACE_NOSE_BRIDGE_IDX = [168, 6, 197, 195, 5, 4, 1];
+      const FACE_NOSE_WING_IDX = [98, 2, 327];
+      const FACE_LIPS_IDX = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95];
       const HAND_FALLBACK_CONNECTIONS = [
         [0, 1], [1, 2], [2, 3], [3, 4],
         [0, 5], [5, 6], [6, 7], [7, 8],
@@ -952,6 +964,7 @@
       const sampleBadgeEl = document.getElementById('sampleBadge');
       const handSpeedBadgeEl = document.getElementById('handSpeedBadge');
       const taxonomySummaryBarEl = document.getElementById('taxonomySummaryBar');
+      const multimodalPatternBarEl = document.getElementById('multimodalPatternBar');
       const liveClassesRowEl = document.getElementById('liveClassesRow');
 
       const reportCardEl = document.getElementById('reportCard');
@@ -1003,6 +1016,7 @@
       let objectModel = null;
       let mobileNetModel = null;
       let handsModel = null;
+      let faceMeshModel = null;
       let modelsReady = false;
 
       let sourceType = null; // 'camera' | 'file' | 'image' | null
@@ -1021,12 +1035,28 @@
       let frameCounter = 0;
       let isDetectingObjects = false;
       let isClassifyingHandCrop = false;
-      let isDetectingHands = false;
+      let isMediapipeInFlight = false;
 
       let currentMotionIntensity = 0;
       let latestObjectDetections = [];
       let latestSecondaryDetections = [];
       let latestHandLandmarks = [];
+      let latestFaceLandmarks = [];
+      let latestFaceSummary = {
+        detected: false,
+        expression: 'Tidak Terdeteksi',
+        eyesStatus: '--',
+        noseStatus: '--',
+        isBlinking: false,
+        noseCentered: true,
+        ear: 0,
+        mar: 0,
+      };
+      let latestHandAnalyses = [];
+      let latestHandSummary = { handCount: 0, totalExtendedFingers: 0, posture: '--', fingerNames: [] };
+      let latestGesturePattern = 'Statis / Fokus Diam';
+      const wristTrailHistory = [];
+      const patternWindow = [];
       let prevWristPositions = [];
       let prevHandTimestampMs = 0;
       let currentHandSpeed = 0;
@@ -1038,6 +1068,8 @@
       let sessionStartMs = 0;
       let sessionSamples = [];
       let sessionUniqueClasses = new Set();
+      let sessionFaceExpressions = new Set();
+      let sessionGesturePatterns = new Set();
       let lastReportData = null;
 
       let fpsFrames = 0;
@@ -1137,12 +1169,25 @@
         isCaptureSyncInFlight = true;
         lastCaptureFlushMs = now;
 
-        const objectCounts = {};
+        const objectCounts = {
+          uniqueCount: 0,
+          person: 0,
+          fruit: 0,
+          livingOther: 0,
+          nonLiving: 0,
+        };
+        const distinctClasses = new Set();
         for (const det of [...latestObjectDetections, ...latestSecondaryDetections]) {
           if (det?.class) {
-            objectCounts[det.class] = (objectCounts[det.class] || 0) + 1;
+            distinctClasses.add(det.class);
+            const tax = classifyObjectTaxonomy(det.rawClass || det.class);
+            if (tax.isPerson) objectCounts.person += 1;
+            else if (tax.isFruit) objectCounts.fruit += 1;
+            else if (tax.isLiving) objectCounts.livingOther += 1;
+            else objectCounts.nonLiving += 1;
           }
         }
+        objectCounts.uniqueCount = distinctClasses.size;
 
         try {
           const res = await fetch('/api/rl', {
@@ -1155,6 +1200,13 @@
               motionIntensity: Number((currentMotionIntensity || 0).toFixed(2)),
               handCount: latestHandLandmarks.length,
               objectCounts,
+              faceMetrics: { ...latestFaceSummary },
+              handMetrics: {
+                handCount: latestHandSummary.handCount,
+                totalExtendedFingers: latestHandSummary.totalExtendedFingers,
+                posture: latestHandSummary.posture,
+              },
+              gesturePattern: latestGesturePattern,
               deviceProfile: probeClientDeviceCapabilities()
             })
           });
@@ -1356,6 +1408,26 @@
           ]);
           handsModel = handsInstance;
 
+          // Inisialisasi MediaPipe FaceMesh secara berurutan setelah Hands untuk melacak mata, hidung & mimik wajah
+          if (window.FaceMesh) {
+            try {
+              const fmInstance = new window.FaceMesh({
+                locateFile: (file) => `${FACE_MESH_BASE_URL}${file}`
+              });
+              fmInstance.setOptions({
+                maxNumFaces: 1,
+                refineLandmarks: true,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+              });
+              fmInstance.onResults(handleFaceResults);
+              await fmInstance.initialize();
+              faceMeshModel = fmInstance;
+            } catch {
+              faceMeshModel = null;
+            }
+          }
+
           if (workerRes.ok) {
             visionWorker = workerRes.worker;
             inferenceEngine = 'web-worker';
@@ -1396,12 +1468,194 @@
         }
       }
 
+      function lmDist(a, b) {
+        if (!a || !b) return 0;
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function analyzeHandFingersAndPosture(landmarks) {
+        if (!Array.isArray(landmarks) || landmarks.length < 21) {
+          return { extendedFlags: [false, false, false, false, false], count: 0, posture: '--', names: [] };
+        }
+        const wrist = landmarks[0];
+        const palmScale = Math.max(0.02, lmDist(wrist, landmarks[9]));
+        // Ibu jari membandingkan jarak ujung ke pangkal kelingking (indeks 17) agar akurat saat miring
+        const thumbOpen = lmDist(landmarks[4], landmarks[17]) > lmDist(landmarks[3], landmarks[17]) * 1.08;
+        const fingerPairs = [
+          [8, 6],   // Telunjuk
+          [12, 10], // Tengah
+          [16, 14], // Manis
+          [20, 18], // Kelingking
+        ];
+        const extendedFlags = [thumbOpen];
+        for (const [tipIdx, pipIdx] of fingerPairs) {
+          extendedFlags.push(lmDist(landmarks[tipIdx], wrist) > lmDist(landmarks[pipIdx], wrist) * 1.07);
+        }
+
+        const names = [];
+        extendedFlags.forEach((open, i) => {
+          if (open) names.push(FINGER_SHORT_LABELS[i]);
+        });
+        const count = names.length;
+        const pinchRatio = lmDist(landmarks[4], landmarks[8]) / palmScale;
+
+        let posture = `${count} Jari Terbuka`;
+        if (pinchRatio < 0.36 && !extendedFlags[1]) {
+          posture = 'Pinch / Pegang Benda';
+        } else if (count === 0) {
+          posture = 'Kepalan / Genggam';
+        } else if (count === 1 && extendedFlags[1]) {
+          posture = 'Menunjuk (1 Jari)';
+        } else if (count === 2 && extendedFlags[1] && extendedFlags[2]) {
+          posture = 'Peace (2 Jari)';
+        } else if (count === 5) {
+          posture = 'Terbuka Penuh (5 Jari)';
+        } else if (pinchRatio < 0.42) {
+          posture = 'Pinch / Pegang Benda';
+        }
+
+        return { extendedFlags, count, posture, names };
+      }
+
+      function analyzeFaceMeshMetrics(landmarks) {
+        if (!Array.isArray(landmarks) || landmarks.length < 468) {
+          return {
+            detected: false,
+            expression: 'Tidak Terdeteksi',
+            eyesStatus: '--',
+            noseStatus: '--',
+            isBlinking: false,
+            noseCentered: true,
+            ear: 0,
+            mar: 0,
+          };
+        }
+
+        const iod = Math.max(0.03, lmDist(landmarks[33], landmarks[263]));
+        const leftEar = (lmDist(landmarks[385], landmarks[380]) + lmDist(landmarks[387], landmarks[373])) /
+          Math.max(0.01, 2 * lmDist(landmarks[362], landmarks[263]));
+        const rightEar = (lmDist(landmarks[160], landmarks[144]) + lmDist(landmarks[158], landmarks[153])) /
+          Math.max(0.01, 2 * lmDist(landmarks[33], landmarks[133]));
+        const ear = (leftEar + rightEar) / 2;
+
+        const mouthW = Math.max(0.01, lmDist(landmarks[61], landmarks[291]));
+        const mar = lmDist(landmarks[13], landmarks[14]) / mouthW;
+        const smileWidth = mouthW / iod;
+        const mouthCenterY = (landmarks[13].y + landmarks[14].y) / 2;
+        const cornersY = (landmarks[61].y + landmarks[291].y) / 2;
+        const cornerLift = (mouthCenterY - cornersY) / iod;
+
+        const browPinch = lmDist(landmarks[55], landmarks[285]) / iod;
+        const browHeight = ((lmDist(landmarks[65], landmarks[159]) + lmDist(landmarks[295], landmarks[386])) / 2) / iod;
+
+        const eyeMidX = (landmarks[33].x + landmarks[263].x) / 2;
+        const noseOffsetX = Math.abs(landmarks[1].x - eyeMidX) / iod;
+        const noseCentered = noseOffsetX <= 0.28;
+        const isBlinking = ear < 0.19;
+
+        let expression = 'Netral';
+        if (isBlinking) {
+          expression = 'Berkedip / Mengantuk';
+        } else if (mar > 0.36) {
+          expression = 'Terkejut / Mulut Terbuka';
+        } else if (cornerLift > 0.025 || smileWidth > 0.80) {
+          expression = 'Tersenyum / Senang';
+        } else if (browPinch < 0.32 && browHeight < 0.20) {
+          expression = 'Cemberut / Fokus Ketat';
+        }
+
+        const eyesStatus = isBlinking ? `Berkedip (EAR ${ear.toFixed(2)})` : `Terbuka (EAR ${ear.toFixed(2)})`;
+        const noseStatus = noseCentered ? 'Hidung Terpusat' : 'Menoleh Samping';
+
+        return {
+          detected: true,
+          expression,
+          eyesStatus,
+          noseStatus,
+          isBlinking,
+          noseCentered,
+          ear: Number(ear.toFixed(3)),
+          mar: Number(mar.toFixed(3)),
+        };
+      }
+
+      function updateTemporalPatternRecognizer(wristX = null, wristY = null, deltaX = 0) {
+        patternWindow.push({
+          dx: deltaX,
+          m: currentMotionIntensity,
+          spd: currentHandSpeedPerSec,
+          fingers: latestHandSummary.totalExtendedFingers,
+          posture: latestHandSummary.posture,
+          expr: latestFaceSummary.expression,
+          hasObj: getCombinedDetections().some((d) => !classifyObjectTaxonomy(d.rawClass || d.class).isPerson),
+        });
+        if (patternWindow.length > 16) patternWindow.shift();
+
+        if (wristX !== null && wristY !== null) {
+          wristTrailHistory.push({ x: wristX, y: wristY });
+          if (wristTrailHistory.length > 16) wristTrailHistory.shift();
+        } else if (latestHandLandmarks.length === 0 && wristTrailHistory.length > 0) {
+          wristTrailHistory.shift();
+        }
+
+        // Hitung pembalikan arah horizontal pergelangan tangan (deteksi pola melambai / osilasi)
+        let dirSign = 0;
+        let reversals = 0;
+        for (const item of patternWindow) {
+          if (Math.abs(item.dx) < 0.008) continue;
+          const s = item.dx > 0 ? 1 : -1;
+          if (dirSign !== 0 && s !== dirSign) reversals += 1;
+          dirSign = s;
+        }
+
+        const avgMotion = patternWindow.reduce((a, p) => a + p.m, 0) / Math.max(1, patternWindow.length);
+        const lastWin = patternWindow[patternWindow.length - 1];
+        if (currentHandSpeedPerSec > 0.85 || currentMotionIntensity > 32) {
+          latestGesturePattern = 'Gerak Cepat / Impuls';
+        } else if (reversals >= 2 && latestHandLandmarks.length > 0) {
+          latestGesturePattern = 'Melambai / Osilasi Tangan';
+        } else if (lastWin?.posture?.includes('Pinch') && lastWin?.hasObj) {
+          latestGesturePattern = 'Interaksi Manipulasi Benda';
+        } else if (latestHandLandmarks.length > 0 && (latestFaceSummary.expression.includes('Tersenyum') || latestFaceSummary.expression.includes('Terkejut'))) {
+          latestGesturePattern = 'Isyarat Ekspresif Aktif';
+        } else if (avgMotion >= 4 || latestHandLandmarks.length > 0) {
+          latestGesturePattern = 'Aktivitas Terkontrol';
+        } else {
+          latestGesturePattern = 'Statis / Fokus Diam';
+        }
+
+        if (isSessionActive) {
+          if (latestFaceSummary.detected && latestFaceSummary.expression) {
+            sessionFaceExpressions.add(latestFaceSummary.expression);
+          }
+          if (latestGesturePattern) {
+            sessionGesturePatterns.add(latestGesturePattern);
+          }
+        }
+      }
+
+      function handleFaceResults(results) {
+        if (!sourceType || activeHandsGeneration !== sourceGeneration) return;
+        const faces = Array.isArray(results?.multiFaceLandmarks) ? results.multiFaceLandmarks : [];
+        latestFaceLandmarks = faces;
+        latestFaceSummary = analyzeFaceMeshMetrics(faces[0] || null);
+        updateTemporalPatternRecognizer();
+      }
+
       function handleHandResults(results) {
         if (!sourceType || activeHandsGeneration !== sourceGeneration) return;
         const detectedHands = Array.isArray(results?.multiHandLandmarks)
           ? results.multiHandLandmarks
           : [];
         latestHandLandmarks = detectedHands;
+        latestHandAnalyses = detectedHands.map((lm) => analyzeHandFingersAndPosture(lm));
+        const totalExtended = latestHandAnalyses.reduce((acc, a) => acc + a.count, 0);
+        latestHandSummary = {
+          handCount: detectedHands.length,
+          totalExtendedFingers: totalExtended,
+          posture: latestHandAnalyses[0]?.posture || '--',
+          fingerNames: latestHandAnalyses[0]?.names || [],
+        };
 
         const now = performance.now();
         const dtSec = prevHandTimestampMs > 0 ? Math.max(0.01, (now - prevHandTimestampMs) / 1000) : (1 / 15);
@@ -1411,6 +1665,7 @@
           .map((landmarks) => landmarks?.[0])
           .filter((wrist) => wrist && Number.isFinite(wrist.x) && Number.isFinite(wrist.y));
 
+        let deltaX = 0;
         if (currentWrists.length > 0 && prevWristPositions.length > 0) {
           let totalDistance = 0;
           for (const curr of currentWrists) {
@@ -1421,6 +1676,7 @@
             }
             if (Number.isFinite(minDist)) totalDistance += minDist;
           }
+          deltaX = currentWrists[0].x - prevWristPositions[0].x;
           currentHandSpeed = totalDistance / currentWrists.length;
           currentHandSpeedPerSec = currentHandSpeed / dtSec;
         } else {
@@ -1429,6 +1685,7 @@
         }
 
         prevWristPositions = currentWrists.map((w) => ({ x: w.x, y: w.y }));
+        updateTemporalPatternRecognizer(currentWrists[0]?.x ?? null, currentWrists[0]?.y ?? null, deltaX);
       }
 
       // Mengklasifikasikan benda yang dipegang tangan atau area tengah dengan MobileNet
@@ -1693,8 +1950,77 @@
           overlayCtx.fillText(labelText, x + padX, labelY + labelHeight - 5);
         }
 
+        // Overlay Wajah: Mata Kiri/Kanan, Alis, Batang/Ujung Hidung, Bibir & Mimik Wajah
+        for (const faceLm of latestFaceLandmarks) {
+          const drawClosedPath = (indices, strokeStyle, closeLoop = true) => {
+            overlayCtx.beginPath();
+            indices.forEach((ptIdx, i) => {
+              const pt = faceLm[ptIdx];
+              if (!pt) return;
+              const px = (isViewMirrored ? 1 - pt.x : pt.x) * width;
+              const py = pt.y * height;
+              if (i === 0) overlayCtx.moveTo(px, py);
+              else overlayCtx.lineTo(px, py);
+            });
+            if (closeLoop) overlayCtx.closePath();
+            overlayCtx.strokeStyle = strokeStyle;
+            overlayCtx.lineWidth = Math.max(1.5, Math.round(width / 420));
+            overlayCtx.stroke();
+          };
+
+          drawClosedPath(FACE_LEFT_EYE_IDX, '#22d3ee', true);
+          drawClosedPath(FACE_RIGHT_EYE_IDX, '#22d3ee', true);
+          drawClosedPath(FACE_NOSE_BRIDGE_IDX, '#fb7185', false);
+          drawClosedPath(FACE_LIPS_IDX, '#a3e635', true);
+
+          // Titik hidung (ujung & sayap hidung) + pusat iris mata bila refineLandmarks aktif
+          for (const nIdx of [1, ...FACE_NOSE_WING_IDX]) {
+            const np = faceLm[nIdx];
+            if (!np) continue;
+            overlayCtx.beginPath();
+            overlayCtx.arc((isViewMirrored ? 1 - np.x : np.x) * width, np.y * height, Math.max(3, width / 180), 0, Math.PI * 2);
+            overlayCtx.fillStyle = nIdx === 1 ? '#f43f5e' : '#fb7185';
+            overlayCtx.fill();
+          }
+          for (const irisIdx of [468, 473]) {
+            const ip = faceLm[irisIdx];
+            if (!ip) continue;
+            overlayCtx.beginPath();
+            overlayCtx.arc((isViewMirrored ? 1 - ip.x : ip.x) * width, ip.y * height, Math.max(3, width / 170), 0, Math.PI * 2);
+            overlayCtx.fillStyle = '#06b6d4';
+            overlayCtx.fill();
+          }
+
+          // Label mimik wajah di atas dahi
+          const forehead = faceLm[10];
+          if (forehead && latestFaceSummary.detected) {
+            const fx = (isViewMirrored ? 1 - forehead.x : forehead.x) * width;
+            const fy = Math.max(20, forehead.y * height - 10);
+            const faceBadge = `Mimik: ${latestFaceSummary.expression}`;
+            const tw = overlayCtx.measureText(faceBadge).width;
+            overlayCtx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+            overlayCtx.fillRect(Math.max(4, fx - tw / 2 - 6), Math.max(2, fy - 18), tw + 12, 20);
+            overlayCtx.fillStyle = '#22d3ee';
+            overlayCtx.fillText(faceBadge, Math.max(10, fx - tw / 2), Math.max(16, fy - 3));
+          }
+        }
+
+        // Jejak lintasan pergelangan tangan (trajectory gerakan tangan)
+        if (wristTrailHistory.length > 1) {
+          overlayCtx.beginPath();
+          wristTrailHistory.forEach((pt, idx) => {
+            const tx = (isViewMirrored ? 1 - pt.x : pt.x) * width;
+            const ty = pt.y * height;
+            if (idx === 0) overlayCtx.moveTo(tx, ty);
+            else overlayCtx.lineTo(tx, ty);
+          });
+          overlayCtx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+          overlayCtx.lineWidth = Math.max(2, width / 260);
+          overlayCtx.stroke();
+        }
+
         const connections = window.HAND_CONNECTIONS || HAND_FALLBACK_CONNECTIONS;
-        for (const landmarks of latestHandLandmarks) {
+        latestHandLandmarks.forEach((landmarks, handIdx) => {
           overlayCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
           overlayCtx.lineWidth = Math.max(1.5, Math.round(width / 420));
 
@@ -1710,16 +2036,26 @@
             overlayCtx.stroke();
           }
 
+          const tipIndices = [4, 8, 12, 16, 20];
+          const handEval = latestHandAnalyses[handIdx] || { extendedFlags: [] };
+
           landmarks.forEach((point, idx) => {
             const px = (isViewMirrored ? 1 - point.x : point.x) * width;
             const py = point.y * height;
-            const radius = idx === 0 ? Math.max(5, width / 110) : Math.max(3, width / 160);
+            const tipSlot = tipIndices.indexOf(idx);
+            const isExtendedTip = tipSlot !== -1 && handEval.extendedFlags?.[tipSlot];
+            const radius = idx === 0 ? Math.max(5, width / 110) : (isExtendedTip ? Math.max(4.5, width / 130) : Math.max(3, width / 160));
             overlayCtx.beginPath();
             overlayCtx.arc(px, py, radius, 0, Math.PI * 2);
-            overlayCtx.fillStyle = idx === 0 ? '#facc15' : '#38bdf8';
+            overlayCtx.fillStyle = idx === 0 ? '#facc15' : (isExtendedTip ? '#22c55e' : '#38bdf8');
             overlayCtx.fill();
+
+            if (isExtendedTip) {
+              overlayCtx.fillStyle = '#fef08a';
+              overlayCtx.fillText(FINGER_SHORT_LABELS[tipSlot], px + 6, py - 4);
+            }
           });
-        }
+        });
       }
 
       function updateTelemetryDisplay() {
@@ -1728,9 +2064,14 @@
         const objectCount = allDetections.length;
         const handCount = latestHandLandmarks.length;
 
-        liveStatusEl.textContent = `gerak ${motionPct}% - objek ${objectCount} - tangan ${handCount}`;
+        liveStatusEl.textContent = `gerak ${motionPct}% - objek ${objectCount} - tangan ${handCount} (${latestHandSummary.totalExtendedFingers} jari) - ${latestGesturePattern}`;
         sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
         handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeedPerSec.toFixed(3)} norm/dtk (${currentHandSpeed.toFixed(3)}/frm)`;
+
+        if (multimodalPatternBarEl) {
+          multimodalPatternBarEl.textContent =
+            `Wajah/Mimik: ${latestFaceSummary.expression} | Mata: ${latestFaceSummary.eyesStatus} | Hidung: ${latestFaceSummary.noseStatus} | Jari/Tangan: ${latestHandSummary.totalExtendedFingers} jari (${latestHandSummary.posture}) | Pola: ${latestGesturePattern}`;
+        }
 
         // Hitung ringkasan taksonomi saat ini
         let personCount = 0;
@@ -1845,7 +2186,7 @@
               const detectGen = sourceGeneration;
               isDetectingObjects = true;
               objectModel
-                .detect(videoEl)
+                .detect(videoEl, 25, 0.25)
                 .then((predictions) => {
                   if (detectGen !== sourceGeneration) return;
                   latestObjectDetections = Array.isArray(predictions) ? predictions : [];
@@ -1875,13 +2216,18 @@
             }
           }
 
-          if (handsModel && !isDetectingHands) {
-            activeHandsGeneration = sourceGeneration;
-            isDetectingHands = true;
-            handsModel
-              .send({ image: videoEl })
-              .catch(() => {})
-              .finally(() => { isDetectingHands = false; });
+          // MediaPipe bergantian berurutan (Hands & FaceMesh) dengan lock tunggal agar aman di semua GPU/WASM browser
+          if (!isMediapipeInFlight) {
+            const runFaceThisFrame = faceMeshModel && frameCounter % 2 === 0;
+            const targetMp = runFaceThisFrame ? faceMeshModel : handsModel;
+            if (targetMp) {
+              activeHandsGeneration = sourceGeneration;
+              isMediapipeInFlight = true;
+              targetMp
+                .send({ image: videoEl })
+                .catch(() => {})
+                .finally(() => { isMediapipeInFlight = false; });
+            }
           }
 
           drawOverlay(inferenceEngine === 'web-worker' ? true : segActive);
@@ -1956,6 +2302,22 @@
         latestObjectDetections = [];
         latestSecondaryDetections = [];
         latestHandLandmarks = [];
+        latestFaceLandmarks = [];
+        latestFaceSummary = {
+          detected: false,
+          expression: 'Tidak Terdeteksi',
+          eyesStatus: '--',
+          noseStatus: '--',
+          isBlinking: false,
+          noseCentered: true,
+          ear: 0,
+          mar: 0,
+        };
+        latestHandAnalyses = [];
+        latestHandSummary = { handCount: 0, totalExtendedFingers: 0, posture: '--', fingerNames: [] };
+        latestGesturePattern = 'Statis / Fokus Diam';
+        wristTrailHistory.length = 0;
+        patternWindow.length = 0;
         prevWristPositions = [];
         prevHandTimestampMs = 0;
         currentMotionIntensity = 0;
@@ -2138,6 +2500,7 @@
           try {
             activeHandsGeneration = currentGen;
             if (handsModel) await handsModel.send({ image: photoEl });
+            if (faceMeshModel) await faceMeshModel.send({ image: photoEl });
             if (inferenceEngine === 'web-worker' && visionWorker && typeof createImageBitmap === 'function') {
               const bitmap = await createImageBitmap(photoEl);
               await new Promise((resolve) => {
@@ -2159,7 +2522,7 @@
               });
               drawOverlay(true);
             } else {
-              const cocoPreds = await objectModel.detect(photoEl);
+              const cocoPreds = await objectModel.detect(photoEl, 25, 0.25);
               if (currentGen !== sourceGeneration) return;
               latestObjectDetections = Array.isArray(cocoPreds) ? cocoPreds : [];
               await detectSecondaryObjects(photoEl, w, h, currentGen);
@@ -2195,6 +2558,8 @@
 
         sessionSamples = [];
         sessionUniqueClasses = new Set();
+        sessionFaceExpressions = new Set();
+        sessionGesturePatterns = new Set();
         sessionStartMs = performance.now();
         isSessionActive = true;
         frameCounter = 0;
@@ -2314,6 +2679,8 @@
           durationSeconds: Number(durationSeconds.toFixed(1)),
           sampleCount: sessionSamples.length,
           classes: uniqueClasses,
+          faceExpressions: Array.from(sessionFaceExpressions),
+          gesturePatterns: Array.from(sessionGesturePatterns),
           motionTimelineRaw,
           timelinePerSecond,
           samplesSnapshot: [...sessionSamples],
@@ -2500,6 +2867,10 @@
             rata_rata_norm_per_frame: lastReportData.meanHandSpeedPerFrame || 0,
             rata_rata_norm_per_detik: lastReportData.meanHandSpeedPerSec || 0,
           },
+          wajah: { ...latestFaceSummary },
+          ekspresi_terdeteksi: lastReportData.faceExpressions || [],
+          tangan_detail: { ...latestHandSummary },
+          pola_gerakan: (lastReportData.gesturePatterns && lastReportData.gesturePatterns[lastReportData.gesturePatterns.length - 1]) || latestGesturePattern,
           timeline_gerak: lastReportData.timelinePerSecond,
           segRatios: { ...latestSemanticRatios },
           deviceProfile: probeClientDeviceCapabilities()
@@ -2584,6 +2955,8 @@
             rataRataKecepatanPerDetik: lastReportData.meanHandSpeedPerSec,
           },
           kelasUnik: lastReportData.classes,
+          ekspresiWajahTerdeteksi: lastReportData.faceExpressions || [],
+          polaGerakTerdeteksi: lastReportData.gesturePatterns || [],
           timelineGerakPerDetik: lastReportData.timelinePerSecond,
           analisisAi: latestAiAnalysisText || null,
           benchmarkAkurasi: latestBenchmarkReport || null,

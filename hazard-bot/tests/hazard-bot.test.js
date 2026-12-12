@@ -434,6 +434,7 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.ok(criticalAllowed.evaluation.toolCallsExecuted.includes('get_probabilistic_seg_and_calibration'));
     assert.match(criticalAllowed.evaluation.reasoning, /segmentasi probabilistik/i);
     assert.equal(criticalAllowed.behindTheScenes.rustAiBridge.rustVerified, true);
+    assert.equal(criticalAllowed.behindTheScenes.triRuntimeHybrid.crossRuntimeParity, true);
 
     // 5e. Verifikasi keutuhan review_log & data_access_log terenkripsi PQC
     const reviewAudit = await ctx.dispatchCommand('audit/verify', { storeName: 'review_log' });
@@ -523,6 +524,10 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
 
     const bridgeBenchGet = await (await fetch(`${baseUrl}/api/bridge?action=accuracy_benchmark`)).json();
     assert.ok(bridgeBenchGet.segmentation.meanIoU > 0.7);
+
+    const bridgeTriGet = await (await fetch(`${baseUrl}/api/bridge?action=tri_runtime_hybrid&motion=18`)).json();
+    assert.equal(bridgeTriGet.crossRuntimeParity, true);
+    assert.ok(bridgeTriGet.predictedNextPattern.tokenLabel.length > 0);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

@@ -300,6 +300,8 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
     assert.equal(okJson.behindTheScenes.modelType, 'LoopedTransformerMini');
     assert.equal(okJson.behindTheScenes.validatedWeights.length, 4);
     assert.equal(okJson.behindTheScenes.rustAiBridge.rustVerified, true);
+    assert.equal(okJson.behindTheScenes.triRuntimeHybrid.crossRuntimeParity, true);
+    assert.ok(okJson.behindTheScenes.triRuntimeHybrid.predictedNextPattern.tokenLabel.length > 0);
     assert.ok(okJson.behindTheScenes.probabilisticSegmentation.classPosteriors.person > 0);
     assert.ok(okJson.behindTheScenes.deviceSupport.loopedTransformerSupported === true);
     assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
@@ -341,6 +343,7 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     '@tensorflow-models/coco-ssd@2.2.3',
     '@mediapipe/hands@0.4.1675469240',
     '@tensorflow-models/mobilenet@2.1.1',
+    '@mediapipe/face_mesh@0.4.1633559619',
   ];
   for (const dep of requiredCdns) {
     assert.ok(html.includes(dep), `CDN terkunci wajib ada: ${dep}`);
@@ -369,6 +372,10 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'metricsDocsCard',
     'unit-norm/frame',
     'unit-norm/detik',
+    'analyzeFaceMeshMetrics',
+    'analyzeHandFingersAndPosture',
+    'updateTemporalPatternRecognizer',
+    'multimodalPatternBar',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
@@ -410,7 +417,11 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   }
 
   const workerCode = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
-  assert.ok(workerCode.includes('motionlens-model-cache-v1') && workerCode.includes('OffscreenCanvas'));
+  assert.ok(
+    workerCode.includes('motionlens-model-cache-v1') &&
+      workerCode.includes('OffscreenCanvas') &&
+      workerCode.includes('runFullCoverageSecondaryScan')
+  );
   assert.doesNotThrow(() => new vm.Script(workerCode, { filename: 'worker/vision-worker.js' }));
 
   const swCode = await fs.readFile(path.join(ROOT_DIR, 'sw.js'), 'utf8');
@@ -534,7 +545,10 @@ test('8. Verifikasi Segmentasi Probabilistik, cek kompatibilitas device, post-tr
         ratiosPct: { person: 20, hand: 12, fruit: 0, living: 0, object: 8, motion: 16 },
         motionIntensity: 16,
         handCount: 1,
-        objectCounts: { person: 1, cup: 1 },
+        objectCounts: { person: 1, nonLiving: 1, uniqueCount: 2 },
+        faceMetrics: { detected: true, expression: 'Tersenyum / Senang', isBlinking: false, noseCentered: true },
+        handMetrics: { handCount: 1, totalExtendedFingers: 5, posture: 'Terbuka Penuh (5 Jari)' },
+        gesturePattern: 'Melambai / Osilasi Tangan',
         deviceProfile: { hardwareConcurrency: 4, deviceMemoryGB: 7.7, facingMode: 'environment' },
       }),
     })
@@ -543,6 +557,8 @@ test('8. Verifikasi Segmentasi Probabilistik, cek kompatibilitas device, post-tr
   const capJson = await capRes.json();
   assert.equal(capJson.capturedAdded, 2);
   assert.equal(capJson.pipelineStatus, 'VALIDATED');
+  assert.equal(capJson.triRuntimeHybrid.crossRuntimeParity, true);
+  assert.ok(capJson.triRuntimeHybrid.predictedNextPattern.tokenLabel.length > 0);
   assert.equal(capJson.stages.pretraining.anchorWeights.length, 4);
   assert.equal(capJson.stages.training.modelType, 'LoopedTransformerMini');
   assert.ok(capJson.stages.posttraining.calibratedTemperature > 0);
@@ -619,4 +635,41 @@ test('9. Verifikasi Rust Bridge (Python -> Rust -> Training -> AI -> CV), keaman
     redactSecrets(`Err Bearer abcdefghij1234 ${['gsk', 'FakeKeySecret999999'].join('_')}`),
     'Err Bearer [REDACTED] [REDACTED_GROQ_KEY]'
   );
+});
+
+test('10. Verifikasi Arsitektur Tri-Runtime (Golang + Rust + Python): Looped Transformer & GPT-4 Mini', async () => {
+  const { runTriRuntimeHybridPipeline } = await import('../lib/bridge/triRuntimeBridge.js');
+  const { runGoBridge } = await import('../lib/bridge/goBridge.js');
+  const { encodeMultimodalTelemetryToTokens } = await import('../lib/ml/gpt4LoopedHybrid.js');
+
+  const tokens = encodeMultimodalTelemetryToTokens({
+    motionIntensity: 18,
+    faceMetrics: { detected: true, expression: 'Tersenyum / Senang', isBlinking: false, noseCentered: true },
+    handMetrics: { handCount: 1, totalExtendedFingers: 5, posture: 'Terbuka Penuh (5 Jari)' },
+    objectCounts: { fruit: 1, nonLiving: 1, uniqueCount: 3 },
+    gesturePattern: 'Melambai / Osilasi Tangan',
+  });
+  assert.ok(tokens.length >= 6);
+
+  const tri = runTriRuntimeHybridPipeline({
+    features: [72, 85, 65, 92],
+    patternTokens: tokens,
+    maxLoops: 4,
+    executePythonSubprocess: true,
+  });
+
+  assert.equal(tri.hiddenFromUserViews, true);
+  assert.equal(tri.crossRuntimeParity, true);
+  assert.equal(tri.runtimes.python.subprocessExecuted, true);
+  assert.ok(tri.predictedNextPattern.causalPerplexity > 1);
+  assert.equal(tri.predictedNextPattern.topCandidates.length, 3);
+  assert.equal(tri.loopedTransformerState.refinedWeights.length, 4);
+
+  const goDirect = runGoBridge({ features: [72, 85, 65, 92], patternTokens: tokens, maxLoops: 4 });
+  assert.equal(goDirect.gpt4NextTokenId, tri.predictedNextPattern.tokenId);
+
+  const bridgeTriRes = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=tri_runtime_hybrid&motion=19'));
+  assert.equal(bridgeTriRes.status, 200);
+  const bridgeTriJson = await bridgeTriRes.json();
+  assert.equal(bridgeTriJson.crossRuntimeParity, true);
 });

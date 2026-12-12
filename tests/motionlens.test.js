@@ -1,0 +1,266 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+
+import { classifyObjectTaxonomy, summarizeTaxonomyList } from '../lib/taxonomy.js';
+import { runStandardizedComparison, exportRustTrainingDataset } from '../lib/rl/benchmark.js';
+import rlHandler from '../api/rl.js';
+import analyzeHandler from '../api/analyze.js';
+
+const ROOT_DIR = path.resolve(import.meta.dirname, '..');
+
+test('1. Taksonomi objek membedakan person/human, buah, makhluk hidup lain, dan benda mati', () => {
+  const p = classifyObjectTaxonomy('person');
+  assert.equal(p.isPerson, true);
+  assert.equal(p.isLiving, true);
+  assert.equal(p.livingLabel, 'Benda Hidup');
+
+  const fruit = classifyObjectTaxonomy('Granny Smith');
+  assert.equal(fruit.isFruit, true);
+  assert.equal(fruit.isLiving, true);
+
+  const pen = classifyObjectTaxonomy('ballpoint, ballpoint pen');
+  assert.equal(pen.group, 'object_non_living');
+  assert.equal(pen.isPerson, false);
+  assert.equal(pen.isLiving, false);
+  assert.equal(pen.livingLabel, 'Benda Mati');
+
+  const summary = summarizeTaxonomyList(['person', 'ballpoint', 'apple', 'cat']);
+  assert.equal(summary.counts.person, 1);
+  assert.equal(summary.counts.fruit, 1);
+  assert.equal(summary.counts.livingOther, 1);
+  assert.equal(summary.counts.nonLiving, 1);
+  assert.equal(summary.counts.living, 3);
+});
+
+test('2. Infrastruktur RL (PPO, SAC, TD-MPC), deteksi regresi & ekspor data Rust', () => {
+  const comparison = runStandardizedComparison({ seed: 42 });
+  assert.equal(comparison.algorithms.length, 3);
+  assert.ok(comparison.baselineFieldEval.meanBenchmarkReturn !== undefined);
+  assert.equal(comparison.regressionReports.sac.recommendation, 'PROMOTE');
+  assert.ok(Array.isArray(comparison.algorithms[0].metricToFieldConnections));
+
+  const rustData = exportRustTrainingDataset({ algo: 'sac', seed: 42 });
+  assert.equal(rustData.mode, 'rl_eval');
+  assert.equal(rustData.algorithm, 'sac');
+  assert.ok(Array.isArray(rustData.scoringSamples) && rustData.scoringSamples.length >= 10);
+  assert.equal(rustData.scoringSamples[0].f.length, 4);
+  assert.ok(typeof rustData.scoringSamples[0].y === 'number');
+  assert.ok(Array.isArray(rustData.episodes) && rustData.episodes.length >= 20);
+});
+
+test('3. Endpoint GET & POST /api/rl bekerja sesuai kontrak dan menolak method lain', async () => {
+  const getOverview = await rlHandler.fetch(new Request('https://localhost/api/rl?action=overview'));
+  assert.equal(getOverview.status, 200);
+  const overviewJson = await getOverview.json();
+  assert.deepEqual(overviewJson.algorithms, ['ppo', 'sac', 'td_mpc']);
+
+  const getTax = await rlHandler.fetch(
+    new Request('https://localhost/api/rl?action=taxonomy&labels=person,pen,banana,dog')
+  );
+  assert.equal(getTax.status, 200);
+  const taxJson = await getTax.json();
+  assert.equal(taxJson.counts.person, 1);
+  assert.equal(taxJson.counts.fruit, 1);
+
+  const postTrain = await rlHandler.fetch(
+    new Request('https://localhost/api/rl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'train', algo: 'td_mpc', seed: 42 }),
+    })
+  );
+  assert.equal(postTrain.status, 200);
+  const trainJson = await postTrain.json();
+  assert.equal(trainJson.algorithm, 'td_mpc');
+  assert.ok(trainJson.regressionReport.checks.length >= 3);
+
+  const putRes = await rlHandler.fetch(new Request('https://localhost/api/rl', { method: 'PUT' }));
+  assert.equal(putRes.status, 405);
+});
+
+test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function calling, error handling)', async () => {
+  const prevKey = process.env.GROQ_API_KEY;
+  const prevModel = process.env.GROQ_MODEL;
+  const origFetch = globalThis.fetch;
+
+  try {
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GROQ_MODEL;
+
+    // GET overview & taxonomy
+    const getInfo = await analyzeHandler.fetch(new Request('https://localhost/api/analyze'));
+    assert.equal(getInfo.status, 200);
+    const infoJson = await getInfo.json();
+    assert.equal(infoJson.model, 'qwen/qwen3.8-27b');
+    assert.ok(infoJson.tools.includes('classify_object_taxonomy'));
+
+    const getTax = await analyzeHandler.fetch(
+      new Request('https://localhost/api/analyze?action=taxonomy&labels=person,ballpoint,apple')
+    );
+    assert.equal(getTax.status, 200);
+    const getTaxJson = await getTax.json();
+    assert.equal(getTaxJson.taxonomy.counts.fruit, 1);
+
+    // POST tanpa GROQ_API_KEY -> 500
+    const missingKeyRes = await analyzeHandler.fetch(
+      new Request('https://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ skor: 72, kelas: ['person', 'ballpoint'] }),
+      })
+    );
+    assert.equal(missingKeyRes.status, 500);
+
+    // PUT -> 405
+    const putRes = await analyzeHandler.fetch(new Request('https://localhost/api/analyze', { method: 'PUT' }));
+    assert.equal(putRes.status, 405);
+
+    // POST dengan mocked Groq API (2 ronde: tool_calls -> final reasoning + analysis)
+    process.env.GROQ_API_KEY = 'mock-groq-key-for-test';
+    let round = 0;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+      const sent = JSON.parse(init.body);
+      assert.equal(sent.model, 'qwen/qwen3.8-27b');
+      assert.equal(sent.reasoning_effort, 'default');
+      assert.equal(sent.reasoning_format, 'parsed');
+
+      round += 1;
+      if (round === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: 'call_tax_1',
+                      type: 'function',
+                      function: {
+                        name: 'classify_object_taxonomy',
+                        arguments: JSON.stringify({ labels: ['person', 'ballpoint', 'apple'] }),
+                      },
+                    },
+                    {
+                      id: 'call_rust_1',
+                      type: 'function',
+                      function: {
+                        name: 'evaluate_rust_training_readiness',
+                        arguments: JSON.stringify({
+                          features: [65, 80, 60, 100],
+                          weights: [0.35, 0.25, 0.2, 0.2],
+                        }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                reasoning: 'Objek meliputi manusia, buah, dan pulpen (benda mati).',
+                content: 'Ringkasan: Aktivitas seimbang. Kekuatan: Interaksi tangan tinggi.',
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    const postOk = await analyzeHandler.fetch(
+      new Request('https://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fitur: { aktivitas: 65, kehalusan: 80, variasi: 60, tangan: 100 },
+          bobot: [0.35, 0.25, 0.2, 0.2],
+          skor: 74.75,
+          durasi_detik: 10,
+          kelas: ['person', 'ballpoint', 'apple'],
+          timeline_gerak: [12, 14, 15],
+        }),
+      })
+    );
+    assert.equal(postOk.status, 200);
+    const okJson = await postOk.json();
+    assert.equal(okJson.model, 'qwen/qwen3.8-27b');
+    assert.equal(okJson.toolCalls.length, 2);
+    assert.match(okJson.reasoning, /pulpen/);
+    assert.match(okJson.analysis, /Ringkasan/);
+    assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = prevKey;
+    if (prevModel === undefined) delete process.env.GROQ_MODEL;
+    else process.env.GROQ_MODEL = prevModel;
+  }
+});
+
+test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/confirm/prompt atau secret)', async () => {
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+
+  const requiredCdns = [
+    '@tensorflow/tfjs@4.22.0',
+    '@tensorflow-models/coco-ssd@2.2.3',
+    '@mediapipe/hands@0.4.1675469240',
+    '@tensorflow-models/mobilenet@2.1.1',
+  ];
+  for (const dep of requiredCdns) {
+    assert.ok(html.includes(dep), `CDN terkunci wajib ada: ${dep}`);
+  }
+
+  assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(html), false, 'Dilarang memakai alert/confirm/prompt');
+  assert.equal(/gsk_[A-Za-z0-9]{10,}/.test(html), false, 'Secret key dilarang muncul di frontend');
+
+  const scriptMatches = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptMatches.length >= 1, 'Harus ada script utama di index.html');
+  for (const match of scriptMatches) {
+    assert.doesNotThrow(() => new vm.Script(match[1], { filename: 'index.html' }));
+  }
+});
+
+test('6. Verifikasi modul Python analyzer.py (Farneback optical flow JSON)', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ml-py-'));
+  const videoPath = path.join(tmpDir, 'synthetic_motion.mp4');
+  try {
+    const genScript = `
+import cv2, numpy as np
+out = cv2.VideoWriter(r"${videoPath}", cv2.VideoWriter_fourcc(*'mp4v'), 10.0, (320, 240))
+assert out.isOpened()
+for i in range(6):
+    img = np.zeros((240, 320, 3), dtype=np.uint8)
+    cv2.circle(img, (40 + i * 25, 120), 22, (0, 255, 0), -1)
+    out.write(img)
+out.release()
+`;
+    execFileSync('python', ['-c', genScript], { encoding: 'utf8' });
+
+    const outJson = execFileSync('python', [path.join(ROOT_DIR, 'python', 'analyzer.py'), videoPath], {
+      encoding: 'utf8',
+    });
+    const parsed = JSON.parse(outJson);
+    assert.equal(parsed.frames, 6);
+    assert.ok(parsed.activity > 0);
+    assert.ok(parsed.smoothness >= 0 && parsed.smoothness <= 100);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HazardBot — Dukungan Industri Lingkungan Berbahaya (PQC)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-alt: #edf1f5;
+      --border: #cfd8e3;
+      --text: #101820;
+      --muted: #4a5568;
+      --accent: #0f766e;
+      --danger: #dc2626;
+      --warn: #d97706;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1015;
+        --surface: #121a22;
+        --surface-alt: #18232d;
+        --border: #263544;
+        --text: #eef3f7;
+        --muted: #9aaaba;
+        --accent: #14b8a6;
+        --danger: #f87171;
+        --warn: #fbbf24;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 18px 14px 48px; display: grid; gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    h1, h2 { margin: 0 0 8px; }
+    h1 { font-size: 1.45rem; }
+    h2 { font-size: 1.08rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+    input, select, textarea, button {
+      font: inherit;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+    input, select, textarea { width: 100%; }
+    button { cursor: pointer; font-weight: 600; width: auto; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      font-size: 0.82rem; font-weight: 700; border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .pill.estop { color: var(--danger); border-color: var(--danger); }
+    .pill.caution { color: var(--warn); border-color: var(--warn); }
+    .pill.safe { color: var(--accent); border-color: var(--accent); }
+    pre {
+      margin: 10px 0 0; padding: 10px; border-radius: 8px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      overflow-x: auto; font-size: 0.84rem; white-space: pre-wrap;
+    }
+    video { width: 100%; max-width: 360px; border-radius: 8px; background: #000; display: block; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="row">
+        <div>
+          <h1 id="titleText">HazardBot — Konsol Dukungan Industri Berbahaya</h1>
+          <div id="pqcBadge" class="pill">Memuat status PQC...</div>
+        </div>
+        <div>
+          <label for="localeSelect">Bahasa / Locale</label>
+          <select id="localeSelect">
+            <option value="id">Indonesia (id)</option>
+            <option value="en">English (en)</option>
+          </select>
+        </div>
+      </div>
+      <pre id="policySummary"></pre>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>1. Kepatuhan Multisensor (ISO/TS 15066 + IEC 61508)</h2>
+        <div class="grid-2">
+          <div>
+            <label for="distanceInput">Jarak Halangan (m)</label>
+            <input id="distanceInput" type="number" step="0.1" value="3.0">
+          </div>
+          <div>
+            <label for="gasInput">Gas Berbahaya (ppm)</label>
+            <input id="gasInput" type="number" step="1" value="5">
+          </div>
+          <div>
+            <label for="emotionSelect">Sinyal Emotion</label>
+            <select id="emotionSelect">
+              <option value="calm">calm</option>
+              <option value="stressed">stressed</option>
+              <option value="panicked">panicked</option>
+              <option value="fatigued">fatigued</option>
+            </select>
+          </div>
+          <div>
+            <label for="intentSelect">Sinyal Intent</label>
+            <select id="intentSelect">
+              <option value="stationary">stationary</option>
+              <option value="retreating">retreating</option>
+              <option value="approaching_hazard">approaching_hazard</option>
+              <option value="reaching_actuator">reaching_actuator</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="evalSensorBtn" class="btn-primary" type="button">Kirim Telemetri Sensor</button>
+          <span id="safetyStatePill" class="pill estop">E_STOP (awal fail-closed)</span>
+        </div>
+        <pre id="sensorOutput"></pre>
+      </section>
+
+      <section class="card">
+        <h2>2. Filter Etika Real-Time &amp; LLM Oversight</h2>
+        <label for="actionTypeSelect">Jenis Aksi</label>
+        <select id="actionTypeSelect">
+          <option value="read_telemetry">read_telemetry (Baca)</option>
+          <option value="emergency_stop">emergency_stop (E-Stop Darurat)</option>
+          <option value="actuate_high_energy">actuate_high_energy (Kritis)</option>
+          <option value="reset_estop">reset_estop (Kritis)</option>
+        </select>
+        <label for="commandInput" style="margin-top:8px;">Instruksi / Perintah Operator</label>
+        <textarea id="commandInput" rows="2">Periksa status tekanan katup zona B</textarea>
+        <div style="margin-top:10px;">
+          <button id="evalActionBtn" class="btn-primary" type="button">Evaluasi Etika &amp; LLM</button>
+        </div>
+        <pre id="actionOutput"></pre>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>3. Biometric Override (Kamera Wajah + Liveness Aktif + Fallback APD Dual-PIN)</h2>
+      <div class="grid-2">
+        <div>
+          <video id="bioVideo" playsinline muted></video>
+          <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="camStartBtn" type="button">Buka Kamera</button>
+            <button id="enrollFaceBtn" type="button">Daftarkan Wajah (PQC)</button>
+            <button id="challengeBtn" type="button">Minta Tantangan Liveness</button>
+            <button id="verifyFaceBtn" class="btn-primary" type="button">Verifikasi Wajah &amp; Liveness</button>
+          </div>
+        </div>
+        <div>
+          <label for="operatorIdInput">ID Operator</label>
+          <input id="operatorIdInput" value="op-01">
+          <label for="supervisorIdInput" style="margin-top:8px;">ID Supervisor (Cadangan APD Zona Aman)</label>
+          <input id="supervisorIdInput" value="sup-01">
+          <label for="supervisorPinInput" style="margin-top:8px;">PIN Supervisor (min. 6 karakter)</label>
+          <input id="supervisorPinInput" type="password" placeholder="Masukkan PIN supervisor">
+          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="regSupervisorBtn" type="button">Daftarkan Supervisor</button>
+            <button id="apdFallbackBtn" class="btn-danger" type="button">Override Cadangan APD</button>
+          </div>
+          <pre id="biometricOutput"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Audit Penyimpanan &amp; Log Terenkripsi Hybrid PQC</h2>
+      <div class="row">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" data-store="data_storage" class="audit-btn">Verifikasi data_storage</button>
+          <button type="button" data-store="data_access_log" class="audit-btn">Verifikasi data_access_log</button>
+          <button type="button" data-store="review_log" class="audit-btn">Verifikasi review_log</button>
+        </div>
+      </div>
+      <pre id="auditOutput"></pre>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      let activeOverrideToken = null;
+      let activeChallenge = null;
+      let activeStream = null;
+
+      const localeEl = document.getElementById('localeSelect');
+      const pqcBadgeEl = document.getElementById('pqcBadge');
+      const policySummaryEl = document.getElementById('policySummary');
+      const safetyPillEl = document.getElementById('safetyStatePill');
+      const sensorOutputEl = document.getElementById('sensorOutput');
+      const actionOutputEl = document.getElementById('actionOutput');
+      const biometricOutputEl = document.getElementById('biometricOutput');
+      const auditOutputEl = document.getElementById('auditOutput');
+      const bioVideoEl = document.getElementById('bioVideo');
+
+      async function postJson(url, body) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      function updateSafetyPill(status) {
+        if (!status) return;
+        safetyPillEl.textContent = `${status.state} (speed x${status.maxSpeedRatio})`;
+        safetyPillEl.className = 'pill ' + (status.state === 'SAFE' ? 'safe' : status.state === 'E_STOP' ? 'estop' : 'caution');
+      }
+
+      async function refreshStatus() {
+        const res = await fetch(`/api/status?locale=${encodeURIComponent(localeEl.value)}`);
+        const data = await res.json();
+        pqcBadgeEl.textContent = `${data.pqcSuite} | ${data.serverFingerprint.slice(0, 16)}...`;
+        policySummaryEl.textContent = JSON.stringify({
+          policy: data.policy,
+          standards: data.culturalProfile.standards,
+          culturalStyle: data.culturalProfile.cultural_style,
+          recordCounts: data.recordCounts,
+        }, null, 2);
+        updateSafetyPill(data.safetyStatus);
+      }
+
+      document.getElementById('evalSensorBtn').addEventListener('click', async () => {
+        try {
+          const data = await postJson('/api/telemetry/evaluate', {
+            locale: localeEl.value,
+            telemetry: {
+              timestampMs: Date.now(),
+              sensorOnline: true,
+              collision: { distanceMeters: Number(document.getElementById('distanceInput').value) },
+              environment: { gasPpm: Number(document.getElementById('gasInput').value), temperatureC: 28 },
+              emotion: { label: document.getElementById('emotionSelect').value, stressScore: 0.2 },
+              intent: { label: document.getElementById('intentSelect').value },
+            },
+          });
+          updateSafetyPill(data.safetyStatus);
+          sensorOutputEl.textContent = JSON.stringify(data.safetyStatus, null, 2);
+        } catch (err) {
+          sensorOutputEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById('evalActionBtn').addEventListener('click', async () => {
+        try {
+          const data = await postJson('/api/action/evaluate', {
+            locale: localeEl.value,
+            operatorId: document.getElementById('operatorIdInput').value,
+            actionType: document.getElementById('actionTypeSelect').value,
+            commandText: document.getElementById('commandInput').value,
+            overrideToken: activeOverrideToken,
+          });
+          actionOutputEl.textContent = JSON.stringify(data, null, 2);
+          await refreshStatus();
+        } catch (err) {
+          actionOutputEl.textContent = err.message;
+        }
+      });
+
+      function captureFrames(count, delayMs) {
+        return new Promise((resolve, reject) => {
+          if (!bioVideoEl.videoWidth) {
+            reject(new Error('Kamera belum aktif.'));
+            return;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = 320;
+          canvas.height = 240;
+          const ctx = canvas.getContext('2d');
+          const frames = [];
+          const step = () => {
+            ctx.drawImage(bioVideoEl, 0, 0, canvas.width, canvas.height);
+            frames.push(canvas.toDataURL('image/jpeg', 0.85));
+            if (frames.length >= count) {
+              resolve(frames);
+            } else {
+              setTimeout(step, delayMs);
+            }
+          };
+          step();
+        });
+      }
+
+      document.getElementById('camStartBtn').addEventListener('click', async () => {
+        try {
+          if (activeStream) activeStream.getTracks().forEach((t) => t.stop());
+          activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          bioVideoEl.srcObject = activeStream;
+          await bioVideoEl.play();
+          biometricOutputEl.textContent = 'Kamera biometrik aktif.';
+        } catch (err) {
+          biometricOutputEl.textContent = `Gagal membuka kamera: ${err.message}`;
+        }
+      });
+
+      document.getElementById('enrollFaceBtn').addEventListener('click', async () => {
+        try {
+          const framesB64 = await captureFrames(1, 50);
+          const data = await postJson('/api/biometric/enroll', {
+            operatorId: document.getElementById('operatorIdInput').value,
+            framesB64,
+          });
+          biometricOutputEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          biometricOutputEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById('challengeBtn').addEventListener('click', async () => {
+        try {
+          activeChallenge = await postJson('/api/biometric/challenge', {
+            operatorId: document.getElementById('operatorIdInput').value,
+          });
+          biometricOutputEl.textContent = JSON.stringify(activeChallenge, null, 2);
+        } catch (err) {
+          biometricOutputEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById('verifyFaceBtn').addEventListener('click', async () => {
+        try {
+          if (!activeChallenge) throw new Error('Minta tantangan liveness terlebih dahulu.');
+          const framesB64 = await captureFrames(4, 300);
+          const data = await postJson('/api/biometric/verify', {
+            locale: localeEl.value,
+            operatorId: document.getElementById('operatorIdInput').value,
+            challengeId: activeChallenge.challengeId,
+            actionType: document.getElementById('actionTypeSelect').value,
+            framesB64,
+          });
+          activeOverrideToken = data.token;
+          biometricOutputEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          biometricOutputEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById('regSupervisorBtn').addEventListener('click', async () => {
+        try {
+          const data = await postJson('/api/biometric/supervisor', {
+            supervisorId: document.getElementById('supervisorIdInput').value,
+            pin: document.getElementById('supervisorPinInput').value,
+          });
+          biometricOutputEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          biometricOutputEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById('apdFallbackBtn').addEventListener('click', async () => {
+        try {
+          const data = await postJson('/api/biometric/apd-fallback', {
+            locale: localeEl.value,
+            operatorId: document.getElementById('operatorIdInput').value,
+            supervisorId: document.getElementById('supervisorIdInput').value,
+            supervisorPin: document.getElementById('supervisorPinInput').value,
+            actionType: document.getElementById('actionTypeSelect').value,
+          });
+          activeOverrideToken = data.token;
+          biometricOutputEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          biometricOutputEl.textContent = err.message;
+        }
+      });
+
+      document.querySelectorAll('.audit-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            const data = await postJson('/api/audit/verify', { storeName: btn.dataset.store });
+            auditOutputEl.textContent = JSON.stringify(data, null, 2);
+            await refreshStatus();
+          } catch (err) {
+            auditOutputEl.textContent = err.message;
+          }
+        });
+      });
+
+      localeEl.addEventListener('change', refreshStatus);
+      refreshStatus();
+    })();
+  </script>
+</body>
+</html>

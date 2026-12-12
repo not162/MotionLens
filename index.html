@@ -1,0 +1,1998 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MotionLens — Deteksi Objek, Taksonomi Hidup/Mati, RL &amp; Uji Layar</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f7f4;
+      --surface: #ffffff;
+      --surface-alt: #eef5f0;
+      --border: #d5e2d9;
+      --text: #111c15;
+      --text-muted: #4b5e52;
+      --accent: #16a34a;
+      --accent-hover: #15803d;
+      --accent-soft: rgba(22, 163, 74, 0.14);
+      --accent-text: #ffffff;
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.12);
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.14);
+      --shadow: 0 6px 24px rgba(17, 28, 21, 0.08);
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b120e;
+        --surface: #131e18;
+        --surface-alt: #1a2921;
+        --border: #283b30;
+        --text: #eef6f0;
+        --text-muted: #a3b8aa;
+        --accent: #22c55e;
+        --accent-hover: #16a34a;
+        --accent-soft: rgba(34, 197, 94, 0.16);
+        --accent-text: #06210f;
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.16);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.16);
+        --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--accent);
+      display: inline-block;
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .badge.ready {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .badge.error {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .privacy-note {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border-left: 4px solid var(--accent);
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .controls-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button,
+    .file-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--surface-alt);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover:not(:disabled),
+    .file-btn:hover {
+      border-color: var(--accent);
+    }
+
+    button:active:not(:disabled),
+    .file-btn:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .file-input-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .status-banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      display: none;
+    }
+
+    .status-banner.visible { display: block; }
+    .status-banner.error { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+    .status-banner.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .status-banner.success { background: var(--accent-soft); border-color: var(--accent); }
+
+    .video-stage {
+      position: relative;
+      width: 100%;
+      min-height: 240px;
+      background: #080d0a;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-wrapper {
+      position: relative;
+      width: min(100%, calc(70vh * var(--video-aspect, 1.7778)));
+      margin: 0 auto;
+      display: none;
+    }
+
+    .video-wrapper.active { display: block; }
+
+    #videoEl,
+    #photoEl {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #000;
+    }
+
+    #photoEl { display: none; }
+
+    #overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .video-placeholder {
+      padding: 36px 18px;
+      text-align: center;
+      color: #b7c9bd;
+      font-size: 0.96rem;
+    }
+
+    .telemetry-bar {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .live-status-text {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      font-size: 1rem;
+    }
+
+    .telemetry-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .taxonomy-bar {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .classes-row {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .class-chip {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 1.12rem;
+      font-weight: 700;
+    }
+
+    .weights-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .weights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 1rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="number"]:focus,
+    select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .weights-footer {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .report-card { display: none; }
+    .report-card.visible { display: block; }
+
+    .score-hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .score-value {
+      font-size: clamp(2rem, 5vw, 2.85rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--accent);
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-interpretation { margin: 6px 0 0; font-size: 1rem; font-weight: 600; }
+
+    .session-summary {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      display: grid;
+      gap: 4px;
+      text-align: right;
+    }
+
+    @media (max-width: 640px) {
+      .session-summary { text-align: left; }
+    }
+
+    .feature-bars { display: grid; gap: 12px; margin-bottom: 18px; }
+    .feature-row { display: grid; gap: 6px; }
+    .feature-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.92rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      height: 12px;
+      width: 100%;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .chart-box { margin-bottom: 18px; }
+    #timelineCanvas {
+      width: 100%;
+      height: 210px;
+      display: block;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .report-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .training-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .training-inline .field-group { min-width: 140px; flex: 0 1 160px; }
+
+    .ai-output,
+    .rl-output {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      white-space: pre-wrap;
+      font-size: 0.9rem;
+      overflow-x: auto;
+      display: none;
+    }
+
+    .ai-output.visible,
+    .rl-output.visible { display: block; }
+    .ai-output.error { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+
+    .training-meta {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      display: grid;
+      gap: 6px;
+    }
+
+    .honesty-note {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--warn-soft);
+      border: 1px solid var(--warn);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+
+    .screen-test-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 24px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .screen-test-overlay.active { display: flex; }
+
+    .screen-test-hint {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <div class="header-row">
+        <div>
+          <h1><span class="brand-dot" aria-hidden="true"></span>MotionLens</h1>
+          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Pelacakan Tangan, Uji Layar, RL Benchmark &amp; Qwen AI</p>
+        </div>
+        <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+      </div>
+      <div class="privacy-note">
+        Video diproses di perangkat Anda dan tidak diunggah. Hanya ringkasan angka dikirim ke AI.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="controls-grid">
+        <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
+        <label class="file-btn" for="videoFileInput">
+          Pilih Video
+          <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
+        </label>
+        <label class="file-btn" for="photoFileInput">
+          Uji Foto
+          <input id="photoFileInput" class="file-input-hidden" type="file" accept="image/*">
+        </label>
+        <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
+        <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
+        <button id="screenTestBtn" type="button">Uji Layar</button>
+      </div>
+      <div id="statusMessage" class="status-banner" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="video-stage">
+        <div id="videoPlaceholder" class="video-placeholder">
+          Pilih tombol <strong>Kamera</strong>, unggah <strong>Video</strong>, atau pilih <strong>Uji Foto</strong> untuk memulai deteksi objek (person, buah, benda di tangan, benda hidup/mati).
+        </div>
+        <div id="videoWrapper" class="video-wrapper">
+          <video id="videoEl" playsinline muted></video>
+          <img id="photoEl" alt="Pratinjau foto uji">
+          <canvas id="overlayCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="telemetry-bar">
+        <div id="liveStatus" class="live-status-text">gerak 0% - objek 0 - tangan 0</div>
+        <div class="telemetry-meta">
+          <span id="fpsBadge">FPS: --</span>
+          <span id="sampleBadge">Sampel: 0</span>
+          <span id="handSpeedBadge">Kec. tangan: 0.000</span>
+        </div>
+      </div>
+
+      <div id="taxonomySummaryBar" class="taxonomy-bar">
+        <span>Klasifikasi saat ini: Manusia: 0 | Buah: 0 | Benda Non-Person: 0 | Benda Hidup: 0 | Benda Mati: 0</span>
+      </div>
+
+      <div id="liveClassesRow" class="classes-row">
+        <span>Kelas unik sesi:</span>
+        <span id="liveClassesEmpty">Belum ada</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Pembobotan Skor</h2>
+      <div class="weights-grid">
+        <div class="field-group">
+          <label for="w1Input">F1 Aktivitas (bobot)</label>
+          <input id="w1Input" type="number" min="0" max="1" step="0.05" value="0.35">
+        </div>
+        <div class="field-group">
+          <label for="w2Input">F2 Kehalusan (bobot)</label>
+          <input id="w2Input" type="number" min="0" max="1" step="0.05" value="0.25">
+        </div>
+        <div class="field-group">
+          <label for="w3Input">F3 Variasi Objek (bobot)</label>
+          <input id="w3Input" type="number" min="0" max="1" step="0.05" value="0.20">
+        </div>
+        <div class="field-group">
+          <label for="w4Input">F4 Aktivitas Tangan (bobot)</label>
+          <input id="w4Input" type="number" min="0" max="1" step="0.05" value="0.20">
+        </div>
+      </div>
+      <div class="weights-footer">
+        <span id="weightsTotalText">Total bobot saat ini: 1.00</span>
+        <button id="resetWeightsBtn" type="button">Reset Bobot Default</button>
+      </div>
+    </section>
+
+    <section id="reportCard" class="card report-card" aria-live="polite">
+      <h2 class="section-title">Laporan Sesi</h2>
+
+      <div class="score-hero">
+        <div>
+          <div id="scoreHeadline" class="score-value">Skor 0.0/100</div>
+          <p id="scoreInterpretation" class="score-interpretation">-</p>
+        </div>
+        <div id="sessionSummary" class="session-summary"></div>
+      </div>
+
+      <div id="featureBars" class="feature-bars"></div>
+
+      <div class="chart-box">
+        <label for="timelineCanvas" style="display:block; margin-bottom:8px;">Timeline Intensitas Gerak (%)</label>
+        <canvas id="timelineCanvas"></canvas>
+      </div>
+
+      <div class="report-actions">
+        <button id="analyzeAiBtn" type="button" class="btn-primary">Analisis AI (Groq Qwen3.8 + Reasoning)</button>
+      </div>
+
+      <div id="aiAnalysisResult" class="ai-output" role="region" aria-label="Hasil Analisis AI"></div>
+
+      <div class="training-inline" style="margin-top:16px;">
+        <div class="field-group">
+          <label for="labelInput">Label 0-100</label>
+          <input id="labelInput" type="number" min="0" max="100" step="1" placeholder="mis. 75">
+        </div>
+        <button id="saveTrainingBtn" type="button">Simpan untuk training</button>
+        <button id="trainWeightsBtn" type="button" class="btn-primary">Train bobot</button>
+        <button id="clearTrainingBtn" type="button">Hapus Data Training</button>
+      </div>
+
+      <div class="training-meta">
+        <div id="trainingCountText">Data training tersimpan: 0 sesi (minimal 5 sesi berlabel).</div>
+        <div id="trainingResultText"></div>
+        <div class="honesty-note">
+          Catatan: hasil training hanya sebaik data labelnya. Dengan sedikit sesi, bobot bisa bias.
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Infrastruktur RL (PPO, SAC, TD-MPC), Benchmark &amp; Ekspor Data Rust (GET API)</h2>
+      <div class="controls-grid">
+        <div class="field-group" style="min-width: 170px;">
+          <label for="rlAlgoSelect">Algoritma RL</label>
+          <select id="rlAlgoSelect">
+            <option value="sac">SAC (Soft Actor-Critic)</option>
+            <option value="ppo">PPO (Clipped Surrogate + GAE)</option>
+            <option value="td_mpc">TD-MPC (Learned Dynamics + CEM)</option>
+          </select>
+        </div>
+        <button id="rlBenchmarkBtn" type="button" class="btn-primary">GET Benchmark Semua RL</button>
+        <button id="rlTrainBtn" type="button">GET Train &amp; Uji Regresi</button>
+        <button id="rlRustExportBtn" type="button">GET Data Training Rust</button>
+      </div>
+      <pre id="rlOutputBox" class="rl-output"></pre>
+    </section>
+  </main>
+
+  <div id="screenTestOverlay" class="screen-test-overlay" role="dialog" aria-modal="true" aria-label="Mode Uji Layar">
+    <div id="screenTestHint" class="screen-test-hint">Klik: warna berikutnya - Esc: keluar</div>
+  </div>
+
+  <!-- Pustaka visi komputer sisi klien dengan versi terkunci -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Konstanta konfigurasi aplikasi
+      const MOTION_WIDTH = 64;
+      const MOTION_HEIGHT = 48;
+      const SAMPLE_INTERVAL_MS = 250;
+      const OBJECT_DETECT_INTERVAL_FRAMES = 3;
+      const HAND_CROP_CLASSIFY_INTERVAL_FRAMES = 6;
+      const MIN_SESSION_SAMPLES = 4;
+      const MIN_TRAINING_SESSIONS = 5;
+      const TRAINING_STORAGE_KEY = 'ml';
+      const DEFAULT_WEIGHTS = [0.35, 0.25, 0.20, 0.20];
+      const MEDIAPIPE_BASE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+      const HAND_FALLBACK_CONNECTIONS = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]
+      ];
+      const SCREEN_TEST_COLORS = [
+        { name: 'Merah', hex: '#ff0000' },
+        { name: 'Hijau', hex: '#00ff00' },
+        { name: 'Biru', hex: '#0000ff' },
+        { name: 'Putih', hex: '#ffffff' },
+        { name: 'Hitam', hex: '#000000' }
+      ];
+
+      // Kamus taksonomi person/human, buah, makhluk hidup lain, dan benda mati
+      const PERSON_TERMS = new Set(['person', 'human', 'man', 'woman', 'child', 'boy', 'girl']);
+      const FRUIT_TERMS = new Set([
+        'apple', 'banana', 'orange', 'strawberry', 'pineapple', 'lemon', 'fig',
+        'pomegranate', 'custard apple', 'jackfruit', 'granny smith', 'grape',
+        'mango', 'watermelon', 'papaya', 'coconut', 'durian', 'avocado', 'lime',
+        'pear', 'peach', 'plum', 'cherry', 'kiwi', 'melon'
+      ]);
+      const LIVING_OTHER_TERMS = new Set([
+        'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear',
+        'zebra', 'giraffe', 'potted plant', 'plant', 'flower', 'daisy', 'rose',
+        'sunflower', 'tree', 'fish', 'goldfish', 'butterfly', 'bee', 'rabbit',
+        'hamster', 'turtle', 'frog', 'chicken', 'duck', 'deer', 'monkey',
+        'squirrel', 'hen', 'cock', 'leaf'
+      ]);
+
+      function classifyObjectTaxonomy(rawLabel) {
+        const cleanLabel = String(rawLabel || '').trim();
+        const normalized = cleanLabel.toLowerCase();
+        const parts = normalized.split(',').map((p) => p.trim()).filter(Boolean);
+
+        const matchesSet = (set) => {
+          if (set.has(normalized)) return true;
+          for (const part of parts) {
+            if (set.has(part)) return true;
+            for (const term of set) {
+              if (part.split(/\s+/).includes(term)) return true;
+            }
+          }
+          return false;
+        };
+
+        if (matchesSet(PERSON_TERMS)) {
+          return { group: 'person', categoryLabel: 'Manusia', livingLabel: 'Benda Hidup', isLiving: true, isPerson: true, isFruit: false, color: '#22c55e' };
+        }
+        if (matchesSet(FRUIT_TERMS)) {
+          return { group: 'fruit', categoryLabel: 'Buah', livingLabel: 'Benda Hidup', isLiving: true, isPerson: false, isFruit: true, color: '#f59e0b' };
+        }
+        if (matchesSet(LIVING_OTHER_TERMS)) {
+          return { group: 'living_other', categoryLabel: 'Hidup Lain', livingLabel: 'Benda Hidup', isLiving: true, isPerson: false, isFruit: false, color: '#06b6d4' };
+        }
+        return { group: 'object_non_living', categoryLabel: 'Benda Non-Person', livingLabel: 'Benda Mati', isLiving: false, isPerson: false, isFruit: false, color: '#a855f7' };
+      }
+
+      // Referensi elemen DOM
+      const modelStatusEl = document.getElementById('modelStatus');
+      const statusMessageEl = document.getElementById('statusMessage');
+      const cameraBtn = document.getElementById('cameraBtn');
+      const videoFileInput = document.getElementById('videoFileInput');
+      const photoFileInput = document.getElementById('photoFileInput');
+      const startBtn = document.getElementById('startBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const screenTestBtn = document.getElementById('screenTestBtn');
+
+      const videoPlaceholderEl = document.getElementById('videoPlaceholder');
+      const videoWrapperEl = document.getElementById('videoWrapper');
+      const videoEl = document.getElementById('videoEl');
+      const photoEl = document.getElementById('photoEl');
+      const overlayCanvas = document.getElementById('overlayCanvas');
+      const overlayCtx = overlayCanvas.getContext('2d');
+
+      const liveStatusEl = document.getElementById('liveStatus');
+      const fpsBadgeEl = document.getElementById('fpsBadge');
+      const sampleBadgeEl = document.getElementById('sampleBadge');
+      const handSpeedBadgeEl = document.getElementById('handSpeedBadge');
+      const taxonomySummaryBarEl = document.getElementById('taxonomySummaryBar');
+      const liveClassesRowEl = document.getElementById('liveClassesRow');
+
+      const weightInputs = [
+        document.getElementById('w1Input'),
+        document.getElementById('w2Input'),
+        document.getElementById('w3Input'),
+        document.getElementById('w4Input')
+      ];
+      const weightsTotalTextEl = document.getElementById('weightsTotalText');
+      const resetWeightsBtn = document.getElementById('resetWeightsBtn');
+
+      const reportCardEl = document.getElementById('reportCard');
+      const scoreHeadlineEl = document.getElementById('scoreHeadline');
+      const scoreInterpretationEl = document.getElementById('scoreInterpretation');
+      const sessionSummaryEl = document.getElementById('sessionSummary');
+      const featureBarsEl = document.getElementById('featureBars');
+      const timelineCanvas = document.getElementById('timelineCanvas');
+      const analyzeAiBtn = document.getElementById('analyzeAiBtn');
+      const aiAnalysisResultEl = document.getElementById('aiAnalysisResult');
+
+      const labelInputEl = document.getElementById('labelInput');
+      const saveTrainingBtn = document.getElementById('saveTrainingBtn');
+      const trainWeightsBtn = document.getElementById('trainWeightsBtn');
+      const clearTrainingBtn = document.getElementById('clearTrainingBtn');
+      const trainingCountTextEl = document.getElementById('trainingCountText');
+      const trainingResultTextEl = document.getElementById('trainingResultText');
+
+      const rlAlgoSelectEl = document.getElementById('rlAlgoSelect');
+      const rlBenchmarkBtn = document.getElementById('rlBenchmarkBtn');
+      const rlTrainBtn = document.getElementById('rlTrainBtn');
+      const rlRustExportBtn = document.getElementById('rlRustExportBtn');
+      const rlOutputBoxEl = document.getElementById('rlOutputBox');
+
+      const screenTestOverlayEl = document.getElementById('screenTestOverlay');
+      const screenTestHintEl = document.getElementById('screenTestHint');
+
+      // Canvas tersembunyi berukuran 64x48 untuk frame differencing yang ringan
+      const motionCanvas = document.createElement('canvas');
+      motionCanvas.width = MOTION_WIDTH;
+      motionCanvas.height = MOTION_HEIGHT;
+      const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Canvas crop 224x224 untuk klasifikasi objek di tangan / area sekunder via MobileNet
+      const handCropCanvas = document.createElement('canvas');
+      handCropCanvas.width = 224;
+      handCropCanvas.height = 224;
+      const handCropCtx = handCropCanvas.getContext('2d');
+
+      // State aplikasi
+      let objectModel = null;
+      let mobileNetModel = null;
+      let handsModel = null;
+      let modelsReady = false;
+
+      let sourceType = null; // 'camera' | 'file' | 'image' | null
+      let sourceGeneration = 0;
+      let activeHandsGeneration = 0;
+      let activeMediaStream = null;
+      let activeObjectUrl = null;
+
+      let rafId = null;
+      let sampleTimerId = null;
+      let frameCounter = 0;
+      let isDetectingObjects = false;
+      let isClassifyingHandCrop = false;
+      let isDetectingHands = false;
+
+      let prevMotionPixels = null;
+      let currentMotionIntensity = 0;
+      let latestObjectDetections = [];
+      let latestSecondaryDetections = [];
+      let latestHandLandmarks = [];
+      let prevWristPositions = [];
+      let currentHandSpeed = 0;
+
+      let isSessionActive = false;
+      let sessionStartMs = 0;
+      let sessionSamples = [];
+      let sessionUniqueClasses = new Set();
+      let lastReportData = null;
+      let clearConfirmArmed = false;
+
+      let fpsFrames = 0;
+      let fpsWindowStart = performance.now();
+
+      let screenTestIndex = -1;
+
+      function showStatusMessage(message, type = 'info') {
+        if (!message) {
+          statusMessageEl.textContent = '';
+          statusMessageEl.className = 'status-banner';
+          return;
+        }
+        statusMessageEl.textContent = message;
+        statusMessageEl.className = `status-banner visible ${type}`;
+      }
+
+      function readWeightsFromUI() {
+        return weightInputs.map((input, idx) => {
+          const parsed = Number.parseFloat(input.value);
+          if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_WEIGHTS[idx];
+          return Math.min(1, parsed);
+        });
+      }
+
+      function updateWeightsTotalDisplay() {
+        const weights = readWeightsFromUI();
+        const total = weights.reduce((acc, value) => acc + value, 0);
+        weightsTotalTextEl.textContent = `Total bobot saat ini: ${total.toFixed(2)}`;
+      }
+
+      // Memuat COCO-SSD, MobileNet, dan MediaPipe Hands satu kali saat halaman dibuka
+      async function initializeModels() {
+        modelStatusEl.textContent = 'Memuat model...';
+        modelStatusEl.className = 'badge';
+
+        if (!window.tf || !window.cocoSsd || !window.mobilenet || !window.Hands) {
+          modelStatusEl.textContent = 'Gagal memuat pustaka CDN';
+          modelStatusEl.className = 'badge error';
+          showStatusMessage(
+            'Pustaka AI gagal dimuat dari CDN. Periksa koneksi internet lalu muat ulang halaman.',
+            'error'
+          );
+          return;
+        }
+
+        try {
+          await window.tf.ready();
+
+          const cocoPromise = window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+          const mobilePromise = window.mobilenet.load({ version: 2, alpha: 0.5 });
+          const handsInstance = new window.Hands({
+            locateFile: (file) => `${MEDIAPIPE_BASE_URL}${file}`
+          });
+          handsInstance.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+          });
+          handsInstance.onResults(handleHandResults);
+
+          const [loadedCoco, loadedMobile] = await Promise.all([
+            cocoPromise,
+            mobilePromise,
+            handsInstance.initialize()
+          ]);
+
+          objectModel = loadedCoco;
+          mobileNetModel = loadedMobile;
+          handsModel = handsInstance;
+          modelsReady = true;
+
+          modelStatusEl.textContent = 'Siap';
+          modelStatusEl.className = 'badge ready';
+          syncActionButtons();
+        } catch (error) {
+          modelStatusEl.textContent = 'Gagal memuat model';
+          modelStatusEl.className = 'badge error';
+          showStatusMessage(
+            `Gagal menginisialisasi model AI: ${error?.message || 'kesalahan tidak diketahui'}`,
+            'error'
+          );
+        }
+      }
+
+      function handleHandResults(results) {
+        if (!sourceType || activeHandsGeneration !== sourceGeneration) return;
+        const detectedHands = Array.isArray(results?.multiHandLandmarks)
+          ? results.multiHandLandmarks
+          : [];
+        latestHandLandmarks = detectedHands;
+
+        const currentWrists = detectedHands
+          .map((landmarks) => landmarks?.[0])
+          .filter((wrist) => wrist && Number.isFinite(wrist.x) && Number.isFinite(wrist.y));
+
+        if (currentWrists.length > 0 && prevWristPositions.length > 0) {
+          let totalDistance = 0;
+          for (const curr of currentWrists) {
+            let minDist = Infinity;
+            for (const prev of prevWristPositions) {
+              const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+              if (dist < minDist) minDist = dist;
+            }
+            if (Number.isFinite(minDist)) totalDistance += minDist;
+          }
+          currentHandSpeed = totalDistance / currentWrists.length;
+        } else {
+          currentHandSpeed = 0;
+        }
+
+        prevWristPositions = currentWrists.map((w) => ({ x: w.x, y: w.y }));
+      }
+
+      // Mengklasifikasikan benda yang dipegang tangan atau area tengah dengan MobileNet
+      // agar objek di luar 80 kelas COCO (seperti pulpen/stylus/buah eksotis) tetap terdeteksi.
+      async function detectSecondaryObjects(sourceEl, srcWidth, srcHeight, gen) {
+        if (!mobileNetModel || !srcWidth || !srcHeight) return;
+
+        let cropX = srcWidth * 0.25;
+        let cropY = srcHeight * 0.15;
+        let cropSize = Math.min(srcWidth, srcHeight) * 0.6;
+
+        if (latestHandLandmarks.length > 0) {
+          const pts = latestHandLandmarks[0];
+          let minX = 1, minY = 1, maxX = 0, maxY = 0;
+          for (const p of pts) {
+            if (p.x < minX) minX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y > maxY) maxY = p.y;
+          }
+          const pad = 0.16;
+          const nx = Math.max(0, minX - pad);
+          const ny = Math.max(0, minY - pad);
+          const nw = Math.min(1 - nx, maxX - minX + pad * 2);
+          const nh = Math.min(1 - ny, maxY - minY + pad * 2);
+          cropX = nx * srcWidth;
+          cropY = ny * srcHeight;
+          cropSize = Math.max(80, Math.max(nw * srcWidth, nh * srcHeight));
+        }
+
+        handCropCtx.clearRect(0, 0, 224, 224);
+        handCropCtx.drawImage(sourceEl, cropX, cropY, cropSize, cropSize, 0, 0, 224, 224);
+
+        const predictions = await mobileNetModel.classify(handCropCanvas, 3);
+        if (gen !== sourceGeneration) return;
+
+        const cocoClasses = new Set(latestObjectDetections.map((d) => String(d.class).toLowerCase()));
+        const extra = [];
+        for (const pred of predictions || []) {
+          if ((pred.probability || 0) < 0.18) continue;
+          const primaryName = String(pred.className || '').split(',')[0].trim();
+          const tax = classifyObjectTaxonomy(pred.className);
+          // Abaikan duplikat person jika sudah ada person, utamakan benda non-person / buah
+          if (tax.isPerson && cocoClasses.has('person')) continue;
+          if (!cocoClasses.has(primaryName.toLowerCase())) {
+            extra.push({
+              bbox: [cropX, cropY, cropSize, cropSize],
+              class: primaryName,
+              rawClass: pred.className,
+              score: pred.probability,
+              source: 'mobilenet-roi',
+            });
+            break;
+          }
+        }
+        latestSecondaryDetections = extra;
+      }
+
+      function computeMotionIntensity() {
+        motionCtx.drawImage(videoEl, 0, 0, MOTION_WIDTH, MOTION_HEIGHT);
+        const currentPixels = motionCtx.getImageData(0, 0, MOTION_WIDTH, MOTION_HEIGHT).data;
+
+        if (!prevMotionPixels || prevMotionPixels.length !== currentPixels.length) {
+          prevMotionPixels = new Uint8ClampedArray(currentPixels);
+          return 0;
+        }
+
+        let totalAbsDiff = 0;
+        const pixelCount = MOTION_WIDTH * MOTION_HEIGHT;
+
+        for (let i = 0; i < currentPixels.length; i += 4) {
+          const diffR = Math.abs(currentPixels[i] - prevMotionPixels[i]);
+          const diffG = Math.abs(currentPixels[i + 1] - prevMotionPixels[i + 1]);
+          const diffB = Math.abs(currentPixels[i + 2] - prevMotionPixels[i + 2]);
+          totalAbsDiff += (diffR + diffG + diffB) / 3;
+        }
+
+        prevMotionPixels.set(currentPixels);
+        const meanAbsDiff = totalAbsDiff / pixelCount;
+        return Math.min(100, Math.max(0, (meanAbsDiff / 255) * 100));
+      }
+
+      function syncOverlaySize(w, h) {
+        if (w > 0 && h > 0 && (overlayCanvas.width !== w || overlayCanvas.height !== h)) {
+          overlayCanvas.width = w;
+          overlayCanvas.height = h;
+          videoWrapperEl.style.setProperty('--video-aspect', String(w / h));
+        }
+      }
+
+      function getCombinedDetections() {
+        return [...latestObjectDetections, ...latestSecondaryDetections];
+      }
+
+      function drawOverlay() {
+        const width = overlayCanvas.width;
+        const height = overlayCanvas.height;
+        if (!width || !height) return;
+
+        overlayCtx.clearRect(0, 0, width, height);
+        const allDetections = getCombinedDetections();
+
+        overlayCtx.lineWidth = Math.max(2, Math.round(width / 320));
+        overlayCtx.font = `600 ${Math.max(12, Math.round(width / 46))}px system-ui, sans-serif`;
+
+        for (const prediction of allDetections) {
+          const [x, y, boxW, boxH] = prediction.bbox;
+          const confidencePct = Math.round((prediction.score || 0) * 100);
+          const tax = classifyObjectTaxonomy(prediction.rawClass || prediction.class);
+          const labelText = `${prediction.class} [${tax.categoryLabel} · ${tax.livingLabel}] ${confidencePct}%`;
+
+          overlayCtx.strokeStyle = tax.color;
+          overlayCtx.strokeRect(x, y, boxW, boxH);
+
+          const textMetrics = overlayCtx.measureText(labelText);
+          const padX = 6;
+          const labelHeight = Math.max(20, Math.round(width / 30));
+          const labelY = y > labelHeight + 4 ? y - labelHeight : y;
+
+          overlayCtx.fillStyle = tax.color;
+          overlayCtx.fillRect(x, labelY, textMetrics.width + padX * 2, labelHeight);
+
+          overlayCtx.fillStyle = '#ffffff';
+          overlayCtx.fillText(labelText, x + padX, labelY + labelHeight - 5);
+        }
+
+        const connections = window.HAND_CONNECTIONS || HAND_FALLBACK_CONNECTIONS;
+        for (const landmarks of latestHandLandmarks) {
+          overlayCtx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          overlayCtx.lineWidth = Math.max(1.5, Math.round(width / 420));
+
+          for (const [startIdx, endIdx] of connections) {
+            const p1 = landmarks[startIdx];
+            const p2 = landmarks[endIdx];
+            if (!p1 || !p2) continue;
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(p1.x * width, p1.y * height);
+            overlayCtx.lineTo(p2.x * width, p2.y * height);
+            overlayCtx.stroke();
+          }
+
+          landmarks.forEach((point, idx) => {
+            const px = point.x * width;
+            const py = point.y * height;
+            const radius = idx === 0 ? Math.max(5, width / 110) : Math.max(3, width / 160);
+            overlayCtx.beginPath();
+            overlayCtx.arc(px, py, radius, 0, Math.PI * 2);
+            overlayCtx.fillStyle = idx === 0 ? '#facc15' : '#38bdf8';
+            overlayCtx.fill();
+          });
+        }
+      }
+
+      function updateTelemetryDisplay() {
+        const allDetections = getCombinedDetections();
+        const motionPct = Math.round(currentMotionIntensity);
+        const objectCount = allDetections.length;
+        const handCount = latestHandLandmarks.length;
+
+        liveStatusEl.textContent = `gerak ${motionPct}% - objek ${objectCount} - tangan ${handCount}`;
+        sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
+        handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeed.toFixed(3)}`;
+
+        // Hitung ringkasan taksonomi saat ini
+        let personCount = 0;
+        let fruitCount = 0;
+        let nonPersonCount = 0;
+        let livingCount = 0;
+        let nonLivingCount = 0;
+
+        for (const det of allDetections) {
+          const tax = classifyObjectTaxonomy(det.rawClass || det.class);
+          if (tax.isPerson) personCount += 1;
+          else nonPersonCount += 1;
+          if (tax.isFruit) fruitCount += 1;
+          if (tax.isLiving) livingCount += 1;
+          else nonLivingCount += 1;
+        }
+        taxonomySummaryBarEl.textContent =
+          `Klasifikasi saat ini: Manusia: ${personCount} | Buah: ${fruitCount} | Benda Non-Person: ${nonPersonCount} | Benda Hidup: ${livingCount} | Benda Mati: ${nonLivingCount}`;
+
+        while (liveClassesRowEl.children.length > 1) {
+          liveClassesRowEl.removeChild(liveClassesRowEl.lastChild);
+        }
+        if (sessionUniqueClasses.size === 0) {
+          const emptySpan = document.createElement('span');
+          emptySpan.textContent = 'Belum ada';
+          liveClassesRowEl.appendChild(emptySpan);
+        } else {
+          for (const className of sessionUniqueClasses) {
+            const chip = document.createElement('span');
+            chip.className = 'class-chip';
+            const tax = classifyObjectTaxonomy(className);
+            chip.textContent = `${className} (${tax.livingLabel})`;
+            liveClassesRowEl.appendChild(chip);
+          }
+        }
+      }
+
+      function processFrameLoop() {
+        rafId = null;
+
+        if (!sourceType || sourceType === 'image' || videoEl.ended) {
+          return;
+        }
+
+        const now = performance.now();
+        fpsFrames += 1;
+        if (now - fpsWindowStart >= 500) {
+          const fps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
+          fpsBadgeEl.textContent = `FPS: ${fps}`;
+          fpsFrames = 0;
+          fpsWindowStart = now;
+        }
+
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0 && !videoEl.paused) {
+          syncOverlaySize(videoEl.videoWidth, videoEl.videoHeight);
+          frameCounter += 1;
+          currentMotionIntensity = computeMotionIntensity();
+
+          if (objectModel && !isDetectingObjects && frameCounter % OBJECT_DETECT_INTERVAL_FRAMES === 0) {
+            const detectGen = sourceGeneration;
+            isDetectingObjects = true;
+            objectModel
+              .detect(videoEl)
+              .then((predictions) => {
+                if (detectGen !== sourceGeneration) return;
+                latestObjectDetections = Array.isArray(predictions) ? predictions : [];
+                if (isSessionActive) {
+                  for (const item of latestObjectDetections) {
+                    if (item?.class) sessionUniqueClasses.add(item.class);
+                  }
+                }
+              })
+              .catch(() => {})
+              .finally(() => { isDetectingObjects = false; });
+          }
+
+          if (mobileNetModel && !isClassifyingHandCrop && frameCounter % HAND_CROP_CLASSIFY_INTERVAL_FRAMES === 0) {
+            const cropGen = sourceGeneration;
+            isClassifyingHandCrop = true;
+            detectSecondaryObjects(videoEl, videoEl.videoWidth, videoEl.videoHeight, cropGen)
+              .then(() => {
+                if (cropGen === sourceGeneration && isSessionActive) {
+                  for (const item of latestSecondaryDetections) {
+                    if (item?.class) sessionUniqueClasses.add(item.class);
+                  }
+                }
+              })
+              .catch(() => {})
+              .finally(() => { isClassifyingHandCrop = false; });
+          }
+
+          if (handsModel && !isDetectingHands) {
+            activeHandsGeneration = sourceGeneration;
+            isDetectingHands = true;
+            handsModel
+              .send({ image: videoEl })
+              .catch(() => {})
+              .finally(() => { isDetectingHands = false; });
+          }
+
+          drawOverlay();
+          updateTelemetryDisplay();
+        }
+
+        rafId = requestAnimationFrame(processFrameLoop);
+      }
+
+      function startProcessingLoop() {
+        if (rafId !== null) return;
+        fpsFrames = 0;
+        fpsWindowStart = performance.now();
+        rafId = requestAnimationFrame(processFrameLoop);
+      }
+
+      function stopProcessingLoop() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        fpsBadgeEl.textContent = 'FPS: --';
+      }
+
+      function cleanupVideoSource() {
+        sourceGeneration += 1;
+        stopProcessingLoop();
+        if (sampleTimerId !== null) {
+          clearInterval(sampleTimerId);
+          sampleTimerId = null;
+        }
+        isSessionActive = false;
+
+        if (activeMediaStream) {
+          for (const track of activeMediaStream.getTracks()) track.stop();
+          activeMediaStream = null;
+        }
+
+        if (activeObjectUrl) {
+          URL.revokeObjectURL(activeObjectUrl);
+          activeObjectUrl = null;
+        }
+
+        videoEl.pause();
+        videoEl.srcObject = null;
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        videoEl.style.display = 'block';
+        photoEl.style.display = 'none';
+        photoEl.removeAttribute('src');
+
+        prevMotionPixels = null;
+        latestObjectDetections = [];
+        latestSecondaryDetections = [];
+        latestHandLandmarks = [];
+        prevWristPositions = [];
+        currentMotionIntensity = 0;
+        currentHandSpeed = 0;
+        overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      }
+
+      function syncActionButtons() {
+        const hasVideoSource = sourceType === 'camera' || sourceType === 'file';
+        startBtn.disabled = !hasVideoSource || isSessionActive || !modelsReady;
+        stopBtn.disabled = !isSessionActive;
+      }
+
+      async function activateCamera() {
+        showStatusMessage('');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showStatusMessage(
+            'Browser ini tidak mendukung akses kamera atau halaman tidak dibuka melalui HTTPS/localhost.',
+            'error'
+          );
+          return;
+        }
+
+        try {
+          if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
+          cleanupVideoSource();
+
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          activeMediaStream = stream;
+          sourceType = 'camera';
+
+          videoEl.controls = false;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          videoPlaceholderEl.style.display = 'none';
+          videoWrapperEl.classList.add('active');
+
+          syncActionButtons();
+          startProcessingLoop();
+          showStatusMessage('Kamera aktif. Tekan "Mulai" untuk merekam sesi analisis.', 'success');
+        } catch (error) {
+          sourceType = null;
+          videoWrapperEl.classList.remove('active');
+          videoPlaceholderEl.style.display = 'block';
+          syncActionButtons();
+          showStatusMessage(
+            `Tidak dapat mengakses kamera: ${error?.message || 'izin ditolak atau kamera tidak ditemukan'}.`,
+            'error'
+          );
+        }
+      }
+
+      function handleVideoFileSelected(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+
+        showStatusMessage('');
+        if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
+        cleanupVideoSource();
+
+        activeObjectUrl = URL.createObjectURL(file);
+        sourceType = 'file';
+        videoEl.controls = true;
+        videoEl.src = activeObjectUrl;
+
+        videoPlaceholderEl.style.display = 'none';
+        videoWrapperEl.classList.add('active');
+        syncActionButtons();
+        showStatusMessage(
+          `Video "${file.name}" siap. Tekan "Mulai" untuk memutar dan memulai sesi analisis.`,
+          'success'
+        );
+      }
+
+      // Menguji deteksi objek (person, buah, benda di tangan, benda hidup/mati) pada foto statis
+      function handlePhotoFileSelected(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        if (!modelsReady) {
+          showStatusMessage('Model AI masih dimuat. Tunggu status "Siap".', 'warn');
+          return;
+        }
+
+        showStatusMessage('');
+        if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
+        cleanupVideoSource();
+
+        activeObjectUrl = URL.createObjectURL(file);
+        sourceType = 'image';
+        videoEl.style.display = 'none';
+        photoEl.style.display = 'block';
+        videoPlaceholderEl.style.display = 'none';
+        videoWrapperEl.classList.add('active');
+        syncActionButtons();
+
+        const currentGen = sourceGeneration;
+        photoEl.onload = async () => {
+          if (currentGen !== sourceGeneration) return;
+          const w = photoEl.naturalWidth;
+          const h = photoEl.naturalHeight;
+          syncOverlaySize(w, h);
+
+          try {
+            activeHandsGeneration = currentGen;
+            if (handsModel) await handsModel.send({ image: photoEl });
+            const cocoPreds = await objectModel.detect(photoEl);
+            if (currentGen !== sourceGeneration) return;
+            latestObjectDetections = Array.isArray(cocoPreds) ? cocoPreds : [];
+            await detectSecondaryObjects(photoEl, w, h, currentGen);
+            for (const item of getCombinedDetections()) {
+              if (item?.class) sessionUniqueClasses.add(item.class);
+            }
+            drawOverlay();
+            updateTelemetryDisplay();
+            showStatusMessage(`Foto "${file.name}" selesai dianalisis (COCO-SSD + MobileNet ROI + MediaPipe Hands).`, 'success');
+          } catch (err) {
+            showStatusMessage(`Gagal menganalisis foto: ${err?.message || 'error'}`, 'error');
+          }
+        };
+        photoEl.src = activeObjectUrl;
+      }
+
+      async function startSession() {
+        if ((sourceType !== 'camera' && sourceType !== 'file') || !modelsReady || isSessionActive) return;
+
+        showStatusMessage('');
+        if (sourceType === 'file') {
+          if (videoEl.ended) videoEl.currentTime = 0;
+          try {
+            await videoEl.play();
+          } catch (error) {
+            showStatusMessage(`Gagal memutar video: ${error?.message || 'format tidak didukung'}`, 'error');
+            return;
+          }
+        } else if (sourceType === 'camera' && videoEl.paused) {
+          try { await videoEl.play(); } catch {}
+        }
+
+        sessionSamples = [];
+        sessionUniqueClasses = new Set();
+        sessionStartMs = performance.now();
+        isSessionActive = true;
+        frameCounter = 0;
+
+        for (const item of getCombinedDetections()) {
+          if (item?.class) sessionUniqueClasses.add(item.class);
+        }
+
+        sampleTimerId = setInterval(() => {
+          if (!isSessionActive || videoEl.paused || videoEl.ended || videoEl.readyState < 2) return;
+          const allDetections = getCombinedDetections();
+          sessionSamples.push({
+            m: Number(currentMotionIntensity.toFixed(2)),
+            o: allDetections.length,
+            h: latestHandLandmarks.length,
+            hs: Number(currentHandSpeed.toFixed(4)),
+            c: sessionUniqueClasses.size
+          });
+          sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
+        }, SAMPLE_INTERVAL_MS);
+
+        startProcessingLoop();
+        syncActionButtons();
+        updateTelemetryDisplay();
+        showStatusMessage('Sesi analisis sedang berjalan...', 'success');
+      }
+
+      function stopSession({ autoStopped = false, skipReport = false } = {}) {
+        if (!isSessionActive && !skipReport) return;
+
+        if (sampleTimerId !== null) {
+          clearInterval(sampleTimerId);
+          sampleTimerId = null;
+        }
+        isSessionActive = false;
+
+        stopProcessingLoop();
+        if (!videoEl.paused) videoEl.pause();
+        syncActionButtons();
+
+        if (skipReport) return;
+
+        if (sessionSamples.length < MIN_SESSION_SAMPLES) {
+          showStatusMessage(
+            `Sesi dihentikan. Sampel terkumpul (${sessionSamples.length}) kurang dari minimal ${MIN_SESSION_SAMPLES} sampel (~1 detik).`,
+            'warn'
+          );
+          return;
+        }
+
+        const durationSeconds = Math.max(
+          (sessionSamples.length * SAMPLE_INTERVAL_MS) / 1000,
+          (performance.now() - sessionStartMs) / 1000
+        );
+
+        buildAndRenderReport(durationSeconds);
+        showStatusMessage(
+          autoStopped
+            ? 'Video selesai diputar. Sesi dihentikan otomatis dan laporan telah dibuat.'
+            : 'Sesi selesai. Laporan analisis berhasil dibuat.',
+          'success'
+        );
+      }
+
+      function computeSessionFeatures(samples, uniqueClassCount) {
+        const total = samples.length;
+        const meanMotion = samples.reduce((acc, s) => acc + s.m, 0) / total;
+        let diffSum = 0;
+        for (let i = 1; i < total; i += 1) {
+          diffSum += Math.abs(samples[i].m - samples[i - 1].m);
+        }
+        const meanDiff = total > 1 ? diffSum / (total - 1) : 0;
+        const samplesWithHands = samples.filter((s) => s.h > 0).length;
+
+        return [
+          Math.min(100, meanMotion * 5),
+          Math.max(0, 100 - meanDiff * 10),
+          Math.min(100, uniqueClassCount * 20),
+          (samplesWithHands / total) * 100
+        ];
+      }
+
+      function computeWeightedScore(features, weights) {
+        const weightSum = weights.reduce((acc, w) => acc + w, 0);
+        if (weightSum <= 0) return null;
+        return features.reduce((acc, f, idx) => acc + f * weights[idx], 0) / weightSum;
+      }
+
+      function getScoreInterpretation(score) {
+        if (score <= 30) return 'gerak minim / scene hampir statis';
+        if (score <= 60) return 'aktivitas sedang';
+        if (score <= 80) return 'aktivitas tinggi dan cukup terkontrol';
+        return 'aktivitas tinggi, halus, kaya objek dan interaksi tangan';
+      }
+
+      function buildSecondTimeline(samples) {
+        const perSecond = [];
+        for (let i = 0; i < samples.length; i += 4) {
+          const chunk = samples.slice(i, i + 4);
+          const avg = chunk.reduce((acc, item) => acc + item.m, 0) / chunk.length;
+          perSecond.push(Number(avg.toFixed(2)));
+        }
+        return perSecond;
+      }
+
+      function buildAndRenderReport(durationSeconds) {
+        const uniqueClasses = Array.from(sessionUniqueClasses);
+        const features = computeSessionFeatures(sessionSamples, uniqueClasses.length);
+        const motionTimelineRaw = sessionSamples.map((s) => s.m);
+        const timelinePerSecond = buildSecondTimeline(sessionSamples);
+
+        lastReportData = {
+          features,
+          durationSeconds: Number(durationSeconds.toFixed(1)),
+          sampleCount: sessionSamples.length,
+          classes: uniqueClasses,
+          motionTimelineRaw,
+          timelinePerSecond
+        };
+
+        aiAnalysisResultEl.className = 'ai-output';
+        aiAnalysisResultEl.textContent = '';
+
+        reportCardEl.classList.add('visible');
+        renderReportView();
+        reportCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      function renderReportView() {
+        if (!lastReportData) return;
+
+        const weights = readWeightsFromUI();
+        const score = computeWeightedScore(lastReportData.features, weights);
+
+        if (score === null) {
+          scoreHeadlineEl.textContent = 'Skor --/100';
+          scoreInterpretationEl.textContent = 'Total bobot harus lebih dari 0 untuk menghitung skor.';
+        } else {
+          scoreHeadlineEl.textContent = `Skor ${score.toFixed(1)}/100`;
+          scoreInterpretationEl.textContent = getScoreInterpretation(score);
+        }
+
+        sessionSummaryEl.replaceChildren();
+        const metaLines = [
+          `Durasi: ${lastReportData.durationSeconds} detik (${lastReportData.sampleCount} sampel)`,
+          `Objek unik (${lastReportData.classes.length}): ${
+            lastReportData.classes.length > 0 ? lastReportData.classes.join(', ') : 'Tidak ada'
+          }`
+        ];
+        for (const line of metaLines) {
+          const div = document.createElement('div');
+          div.textContent = line;
+          sessionSummaryEl.appendChild(div);
+        }
+
+        const featureLabels = ['F1 Aktivitas', 'F2 Kehalusan', 'F3 Variasi Objek', 'F4 Aktivitas Tangan'];
+        featureBarsEl.replaceChildren();
+        lastReportData.features.forEach((val, idx) => {
+          const row = document.createElement('div');
+          row.className = 'feature-row';
+          const header = document.createElement('div');
+          header.className = 'feature-header';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = featureLabels[idx];
+          const valueSpan = document.createElement('span');
+          valueSpan.textContent = `${val.toFixed(1)}/100 (bobot ${weights[idx].toFixed(2)})`;
+          header.appendChild(nameSpan);
+          header.appendChild(valueSpan);
+
+          const track = document.createElement('div');
+          track.className = 'progress-track';
+          const fill = document.createElement('div');
+          fill.className = 'progress-fill';
+          fill.style.width = `${Math.max(0, Math.min(100, val)).toFixed(1)}%`;
+
+          track.appendChild(fill);
+          row.appendChild(header);
+          row.appendChild(track);
+          featureBarsEl.appendChild(row);
+        });
+
+        drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
+      }
+
+      function drawTimelineChart(values, durationSeconds) {
+        const rect = timelineCanvas.getBoundingClientRect();
+        const cssWidth = Math.max(300, Math.round(rect.width || 600));
+        const cssHeight = 210;
+        const dpr = window.devicePixelRatio || 1;
+
+        timelineCanvas.width = cssWidth * dpr;
+        timelineCanvas.height = cssHeight * dpr;
+
+        const ctx = timelineCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        const styles = getComputedStyle(document.documentElement);
+        const accentColor = styles.getPropertyValue('--accent').trim() || '#16a34a';
+        const mutedColor = styles.getPropertyValue('--text-muted').trim() || '#64748b';
+        const borderColor = styles.getPropertyValue('--border').trim() || '#cbd5e1';
+
+        const padLeft = 44;
+        const padRight = 16;
+        const padTop = 18;
+        const padBottom = 28;
+        const plotW = cssWidth - padLeft - padRight;
+        const plotH = cssHeight - padTop - padBottom;
+
+        const maxValue = Math.max(20, ...values, 100);
+        const yTicks = [0, Math.round(maxValue / 2), Math.round(maxValue)];
+
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        for (const tick of yTicks) {
+          const y = padTop + plotH - (tick / maxValue) * plotH;
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(cssWidth - padRight, y);
+          ctx.stroke();
+
+          ctx.fillStyle = mutedColor;
+          ctx.fillText(`${tick}%`, padLeft - 8, y);
+        }
+
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = mutedColor;
+        ctx.fillText('0 dtk', padLeft, padTop + plotH + 8);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${durationSeconds} dtk`, cssWidth - padRight, padTop + plotH + 8);
+
+        if (values.length === 0) return;
+
+        const points = values.map((val, idx) => {
+          const x = values.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (values.length - 1)) * plotW;
+          const y = padTop + plotH - (Math.min(maxValue, Math.max(0, val)) / maxValue) * plotH;
+          return { x, y };
+        });
+
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, padTop + plotH);
+        for (const pt of points) ctx.lineTo(pt.x, pt.y);
+        ctx.lineTo(points[points.length - 1].x, padTop + plotH);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.16)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+
+      async function requestAiAnalysis() {
+        if (!lastReportData) return;
+
+        const weights = readWeightsFromUI();
+        const score = computeWeightedScore(lastReportData.features, weights);
+        if (score === null) {
+          aiAnalysisResultEl.textContent = 'Total bobot harus lebih dari 0 sebelum meminta analisis AI.';
+          aiAnalysisResultEl.className = 'ai-output visible error';
+          return;
+        }
+
+        const payload = {
+          fitur: {
+            aktivitas: Number(lastReportData.features[0].toFixed(2)),
+            kehalusan: Number(lastReportData.features[1].toFixed(2)),
+            variasi_objek: Number(lastReportData.features[2].toFixed(2)),
+            aktivitas_tangan: Number(lastReportData.features[3].toFixed(2))
+          },
+          bobot: {
+            aktivitas: Number(weights[0].toFixed(2)),
+            kehalusan: Number(weights[1].toFixed(2)),
+            variasi_objek: Number(weights[2].toFixed(2)),
+            aktivitas_tangan: Number(weights[3].toFixed(2))
+          },
+          skor: Number(score.toFixed(1)),
+          durasi_detik: lastReportData.durationSeconds,
+          kelas: lastReportData.classes,
+          timeline_gerak: lastReportData.timelinePerSecond
+        };
+
+        analyzeAiBtn.disabled = true;
+        analyzeAiBtn.textContent = 'Menganalisis...';
+        aiAnalysisResultEl.className = 'ai-output visible';
+        aiAnalysisResultEl.textContent = 'Menghubungi Groq Qwen3.8 (Reasoning + Function Calling)...';
+
+        try {
+          const response = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await response.json().catch(() => null);
+          if (!response.ok) {
+            throw new Error(data?.error || `Server mengembalikan status HTTP ${response.status}.`);
+          }
+
+          const lines = [];
+          lines.push(`Model: ${data?.model || '-'}`);
+          if (Array.isArray(data?.toolCalls) && data.toolCalls.length > 0) {
+            lines.push(`Function Calls: ${data.toolCalls.map((t) => t.name).join(', ')}`);
+          }
+          if (data?.reasoning) {
+            lines.push(`\n[Reasoning]\n${data.reasoning}`);
+          }
+          lines.push(`\n[Analisis]\n${data?.analysis || 'Tidak ada teks analisis.'}`);
+
+          aiAnalysisResultEl.className = 'ai-output visible';
+          aiAnalysisResultEl.textContent = lines.join('\n');
+        } catch (error) {
+          aiAnalysisResultEl.className = 'ai-output visible error';
+          aiAnalysisResultEl.textContent = `Gagal mendapatkan analisis AI: ${error?.message || 'kesalahan jaringan'}`;
+        } finally {
+          analyzeAiBtn.disabled = false;
+          analyzeAiBtn.textContent = 'Analisis AI (Groq Qwen3.8 + Reasoning)';
+        }
+      }
+
+      async function callRlGetEndpoint(queryString) {
+        rlOutputBoxEl.className = 'rl-output visible';
+        rlOutputBoxEl.textContent = `Memuat GET /api/rl${queryString}...`;
+        try {
+          const res = await fetch(`/api/rl${queryString}`);
+          const data = await res.json();
+          rlOutputBoxEl.textContent = JSON.stringify(data, null, 2);
+        } catch (err) {
+          rlOutputBoxEl.textContent = `Gagal memanggil /api/rl: ${err?.message || 'error'}`;
+        }
+      }
+
+      function loadTrainingDataset() {
+        try {
+          const raw = localStorage.getItem(TRAINING_STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(
+            (item) =>
+              item &&
+              Array.isArray(item.f) &&
+              item.f.length === 4 &&
+              item.f.every((n) => Number.isFinite(n)) &&
+              Number.isFinite(item.y)
+          );
+        } catch {
+          return [];
+        }
+      }
+
+      function saveTrainingDataset(dataset) {
+        try {
+          localStorage.setItem(TRAINING_STORAGE_KEY, JSON.stringify(dataset));
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function updateTrainingCountDisplay() {
+        const dataset = loadTrainingDataset();
+        trainingCountTextEl.textContent = `Data training tersimpan: ${dataset.length} sesi (minimal ${MIN_TRAINING_SESSIONS} sesi berlabel).`;
+      }
+
+      function handleSaveTrainingSample() {
+        if (!lastReportData) {
+          showStatusMessage('Buat laporan sesi terlebih dahulu sebelum menyimpan data training.', 'warn');
+          return;
+        }
+        const labelValue = Number.parseFloat(labelInputEl.value);
+        if (!Number.isFinite(labelValue) || labelValue < 0 || labelValue > 100) {
+          showStatusMessage('Masukkan nilai label yang valid antara 0 sampai 100.', 'warn');
+          return;
+        }
+        const dataset = loadTrainingDataset();
+        dataset.push({
+          f: lastReportData.features.map((v) => Number(v.toFixed(2))),
+          y: Number(labelValue.toFixed(2))
+        });
+        if (!saveTrainingDataset(dataset)) {
+          showStatusMessage('Gagal menyimpan data training ke localStorage browser.', 'error');
+          return;
+        }
+        labelInputEl.value = '';
+        clearConfirmArmed = false;
+        clearTrainingBtn.textContent = 'Hapus Data Training';
+        updateTrainingCountDisplay();
+        trainingResultTextEl.textContent = `Sesi berlabel (${labelValue}) berhasil disimpan.`;
+      }
+
+      function handleTrainWeights() {
+        const dataset = loadTrainingDataset();
+        if (dataset.length < MIN_TRAINING_SESSIONS) {
+          trainingResultTextEl.textContent = `Minimal ${MIN_TRAINING_SESSIONS} sesi berlabel diperlukan untuk training (saat ini baru ${dataset.length}).`;
+          showStatusMessage(`Data training belum cukup (${dataset.length}/${MIN_TRAINING_SESSIONS} sesi berlabel).`, 'warn');
+          return;
+        }
+
+        let weights = readWeightsFromUI();
+        const initSum = weights.reduce((acc, w) => acc + w, 0);
+        weights = initSum > 0 ? weights.map((w) => w / initSum) : [0.25, 0.25, 0.25, 0.25];
+
+        const iterations = 3000;
+        const learningRate = 0.02;
+        const sampleTotal = dataset.length;
+
+        for (let iter = 0; iter < iterations; iter += 1) {
+          const gradients = [0, 0, 0, 0];
+          for (const sample of dataset) {
+            let predictedScaled = 0;
+            for (let k = 0; k < 4; k += 1) predictedScaled += weights[k] * (sample.f[k] / 100);
+            const errorScaled = predictedScaled - sample.y / 100;
+            for (let k = 0; k < 4; k += 1) gradients[k] += errorScaled * (sample.f[k] / 100);
+          }
+          for (let k = 0; k < 4; k += 1) {
+            weights[k] = Math.max(0, weights[k] - learningRate * (gradients[k] / sampleTotal));
+          }
+        }
+
+        const trainedSum = weights.reduce((acc, w) => acc + w, 0);
+        weights = trainedSum <= 0 ? [...DEFAULT_WEIGHTS] : weights.map((w) => w / trainedSum);
+
+        weights.forEach((w, idx) => { weightInputs[idx].value = w.toFixed(2); });
+        updateWeightsTotalDisplay();
+        renderReportView();
+
+        trainingResultTextEl.textContent = `Bobot baru: [${weights.map((w) => w.toFixed(2)).join(', ')}] (dilatih dari ${sampleTotal} sesi).`;
+        showStatusMessage('Training selesai. Bobot dan skor laporan telah diperbarui.', 'success');
+      }
+
+      function handleClearTrainingData() {
+        if (!clearConfirmArmed) {
+          clearConfirmArmed = true;
+          clearTrainingBtn.textContent = 'Klik lagi untuk konfirmasi hapus';
+          return;
+        }
+        clearConfirmArmed = false;
+        clearTrainingBtn.textContent = 'Hapus Data Training';
+        try { localStorage.removeItem(TRAINING_STORAGE_KEY); } catch {}
+        updateTrainingCountDisplay();
+        trainingResultTextEl.textContent = 'Seluruh data training telah dihapus.';
+      }
+
+      async function openScreenTest() {
+        screenTestIndex = 0;
+        applyScreenTestColor();
+        screenTestOverlayEl.classList.add('active');
+        if (screenTestOverlayEl.requestFullscreen) {
+          try { await screenTestOverlayEl.requestFullscreen(); } catch {}
+        }
+      }
+
+      function applyScreenTestColor() {
+        const current = SCREEN_TEST_COLORS[screenTestIndex];
+        if (!current) return;
+        screenTestOverlayEl.style.backgroundColor = current.hex;
+        screenTestHintEl.textContent = `${current.name} (${screenTestIndex + 1}/${SCREEN_TEST_COLORS.length}) — Klik: warna berikutnya - Esc: keluar`;
+      }
+
+      async function closeScreenTest() {
+        if (screenTestIndex === -1 && !screenTestOverlayEl.classList.contains('active')) return;
+        screenTestIndex = -1;
+        screenTestOverlayEl.classList.remove('active');
+        if (document.fullscreenElement) {
+          try { await document.exitFullscreen(); } catch {}
+        }
+      }
+
+      function advanceScreenTest() {
+        if (screenTestIndex < 0) return;
+        screenTestIndex += 1;
+        if (screenTestIndex >= SCREEN_TEST_COLORS.length) {
+          closeScreenTest();
+          return;
+        }
+        applyScreenTestColor();
+      }
+
+      cameraBtn.addEventListener('click', activateCamera);
+      videoFileInput.addEventListener('change', handleVideoFileSelected);
+      photoFileInput.addEventListener('change', handlePhotoFileSelected);
+      startBtn.addEventListener('click', startSession);
+      stopBtn.addEventListener('click', () => stopSession({ autoStopped: false }));
+
+      videoEl.addEventListener('play', () => { if (sourceType) startProcessingLoop(); });
+      videoEl.addEventListener('ended', () => {
+        if (isSessionActive) stopSession({ autoStopped: true });
+        else stopProcessingLoop();
+      });
+
+      weightInputs.forEach((input) => {
+        input.addEventListener('input', () => {
+          updateWeightsTotalDisplay();
+          if (lastReportData) renderReportView();
+        });
+      });
+
+      resetWeightsBtn.addEventListener('click', () => {
+        DEFAULT_WEIGHTS.forEach((w, idx) => { weightInputs[idx].value = w.toFixed(2); });
+        updateWeightsTotalDisplay();
+        if (lastReportData) renderReportView();
+      });
+
+      analyzeAiBtn.addEventListener('click', requestAiAnalysis);
+      saveTrainingBtn.addEventListener('click', handleSaveTrainingSample);
+      trainWeightsBtn.addEventListener('click', handleTrainWeights);
+      clearTrainingBtn.addEventListener('click', handleClearTrainingData);
+
+      rlBenchmarkBtn.addEventListener('click', () => callRlGetEndpoint('?action=benchmark&seed=42'));
+      rlTrainBtn.addEventListener('click', () => callRlGetEndpoint(`?action=train&algo=${encodeURIComponent(rlAlgoSelectEl.value)}&seed=42`));
+      rlRustExportBtn.addEventListener('click', () => callRlGetEndpoint(`?action=export_rust_data&algo=${encodeURIComponent(rlAlgoSelectEl.value)}&seed=42`));
+
+      screenTestBtn.addEventListener('click', openScreenTest);
+      screenTestOverlayEl.addEventListener('click', advanceScreenTest);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
+      });
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
+      });
+      window.addEventListener('resize', () => {
+        if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
+      });
+
+      updateWeightsTotalDisplay();
+      updateTrainingCountDisplay();
+      initializeModels();
+    })();
+  </script>
+</body>
+</html>

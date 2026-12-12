@@ -1,0 +1,567 @@
+// Server HTTP & handler Web API HazardBot: menggabungkan saluran komunikasi Hybrid PQC,
+// penyimpanan & log terenkripsi PQC, evaluasi keselamatan multisensor (ISO/TS 15066 + IEC 61508),
+// filter etika real-time + pengawasan LLM (fail-closed), dan biometrik override dengan liveness aktif.
+
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { exportPublicBundle, loadOrCreateIdentity } from './crypto/pqcEngine.js';
+import { PqcChannelManager } from './crypto/pqcChannel.js';
+import { PqcAuditStorage, getStoragePolicyStatus } from './storage/pqcStorage.js';
+import { PqcStateStore } from './storage/pqcStateStore.js';
+import { CulturalPolicyManager } from './safety/culturalAlignment.js';
+import { evaluateMultisensorSafety } from './safety/multisensorCompliance.js';
+import { RealTimeEthicalFilter } from './safety/ethicalFilter.js';
+import { BiometricOverrideManager } from './safety/biometricOverride.js';
+import { summarizeTaxonomyList } from './safety/taxonomy.js';
+import {
+  trainAndBenchmarkAlgorithm,
+  runStandardizedComparison,
+  detectPolicyRegression,
+  exportRustTrainingDataset,
+  evaluatePolicyOnSuite,
+} from './rl/benchmark.js';
+import { PythonSensorBridge } from './worker/pythonBridge.js';
+
+const READONLY_GET_ACTIONS = new Set(['read_telemetry', 'status_check', 'query_guidance']);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+function sendJson(res, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+async function readJsonBody(req) {
+  let totalBytes = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      const err = new Error('Ukuran payload melebihi batas maksimal 2 MB.');
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const err = new Error('Body JSON tidak valid.');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
+export async function createHazardBotContext(options = {}) {
+  const rootDir = options.rootDir || PROJECT_ROOT;
+  const vaultDir = options.vaultDir || path.join(rootDir, '.pqc-vault');
+  const policyFile = options.policyFile || path.join(rootDir, 'config', 'cultural-policies.json');
+  const pythonScript = options.pythonScript || path.join(rootDir, 'python', 'sensor_worker.py');
+
+  const isServerless = Boolean(process.env.VERCEL);
+  const identity = await loadOrCreateIdentity(vaultDir, {
+    allowGenerate: options.allowGenerateKeys ?? !isServerless,
+  });
+
+  const useBlobState =
+    options.useBlobState ?? Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim() && isServerless);
+  const stateStore = new PqcStateStore(identity, { useBlob: useBlobState });
+  await stateStore.init();
+
+  const channelManager = new PqcChannelManager(identity, { stateStore });
+  const storage = new PqcAuditStorage(vaultDir, identity, {
+    requireCloud: options.requireCloud ?? process.env.POLICY_REQUIRE_CLOUD === 'true',
+  });
+  await storage.init();
+
+  const culturalManager = new CulturalPolicyManager(policyFile, vaultDir, identity);
+  await culturalManager.loadAndVerify({
+    allowInitialSign: options.allowInitialPolicySign ?? !isServerless,
+  });
+
+  const pythonBridge = new PythonSensorBridge(pythonScript);
+  const ethicalFilter = new RealTimeEthicalFilter(culturalManager, storage, {
+    fetchImpl: options.fetchImpl,
+    timeoutMs: options.llmTimeoutMs,
+  });
+  const biometricManager = new BiometricOverrideManager(
+    identity,
+    storage,
+    pythonBridge,
+    culturalManager,
+    { stateStore }
+  );
+
+  async function getCurrentSafetyStatus(locale) {
+    const latestTelemetry = await stateStore.get('safety', 'latest_telemetry');
+    return {
+      latestTelemetry,
+      safetyStatus: evaluateMultisensorSafety(latestTelemetry, culturalManager, { locale }),
+    };
+  }
+
+  async function dispatchCommand(route, body, { actor = 'operator' } = {}) {
+    const locale = culturalManager.resolveLocale(body?.locale);
+
+    if (route === 'status') {
+      const policy = getStoragePolicyStatus();
+      const [{ safetyStatus }, dataEntries, accessEntries, reviewEntries] = await Promise.all([
+        getCurrentSafetyStatus(locale),
+        storage.readRawEntries('data_storage'),
+        storage.readRawEntries('data_access_log'),
+        storage.readRawEntries('review_log'),
+      ]);
+      return {
+        pqcSuite: identity.suite,
+        serverFingerprint: identity.fingerprint,
+        policy,
+        culturalProfile: culturalManager.getProfile(locale),
+        safetyStatus,
+        recordCounts: {
+          data_storage: dataEntries.length,
+          data_access_log: accessEntries.length,
+          review_log: reviewEntries.length,
+        },
+      };
+    }
+
+    if (route === 'telemetry/evaluate') {
+      let telemetry = body.telemetry || body;
+      if (Array.isArray(body.framesB64) && body.framesB64.length >= 2) {
+        const vision = await pythonBridge.sendCommand({
+          command: 'analyze_multisensor_frames',
+          framesB64: body.framesB64,
+        });
+        if (vision?.ok && vision.metrics) {
+          telemetry = {
+            ...telemetry,
+            timestampMs: telemetry.timestampMs ?? Date.now(),
+            sensorOnline: telemetry.sensorOnline ?? true,
+            collision: {
+              distanceMeters: telemetry.collision?.distanceMeters,
+              risk: Math.max(
+                Number(telemetry.collision?.risk ?? 0),
+                Number(vision.metrics.collisionRiskEstimate ?? 0)
+              ),
+            },
+            emotion: telemetry.emotion || vision.metrics.emotion,
+            intent: telemetry.intent || vision.metrics.intent,
+            visionFlow: vision.metrics,
+          };
+        }
+      }
+
+      await stateStore.set('safety', 'latest_telemetry', telemetry);
+      const safetyStatus = evaluateMultisensorSafety(telemetry, culturalManager, { locale });
+
+      if (safetyStatus.state !== 'SAFE') {
+        await storage.appendEncryptedRecord(
+          'data_storage',
+          { kind: 'safety_event', safetyStatus, telemetrySummary: telemetry },
+          { recordType: 'multisensor_alert', actor }
+        );
+      }
+
+      return { safetyStatus, telemetry };
+    }
+
+    if (route === 'action/evaluate') {
+      const { safetyStatus } = await getCurrentSafetyStatus(locale);
+      const hasValidOverride = biometricManager.verifyOverrideToken(
+        body.overrideToken,
+        body.actionType
+      );
+      const evaluation = await ethicalFilter.evaluateWithLlmOversight({
+        actionType: body.actionType,
+        commandText: body.commandText,
+        safetyStatus,
+        locale,
+        actor,
+        hasValidOverride,
+      });
+      return {
+        evaluation,
+        safetyStatus,
+        overrideVerified: hasValidOverride,
+      };
+    }
+
+    if (route === 'biometric/supervisor') {
+      return biometricManager.registerSupervisor(body.supervisorId, body.pin);
+    }
+
+    if (route === 'biometric/enroll') {
+      return biometricManager.enrollFace(body.operatorId, body.framesB64);
+    }
+
+    if (route === 'biometric/challenge') {
+      return biometricManager.issueLivenessChallenge(body.operatorId);
+    }
+
+    if (route === 'biometric/verify') {
+      const { safetyStatus } = await getCurrentSafetyStatus(locale);
+      return biometricManager.verifyFaceAndIssueOverride({
+        operatorId: body.operatorId,
+        challengeId: body.challengeId,
+        framesB64: body.framesB64,
+        actionType: body.actionType,
+        safetyStatus,
+        locale,
+      });
+    }
+
+    if (route === 'biometric/apd-fallback') {
+      const { safetyStatus } = await getCurrentSafetyStatus(locale);
+      return biometricManager.verifyApdFallbackAndIssueOverride({
+        operatorId: body.operatorId,
+        supervisorId: body.supervisorId,
+        supervisorPin: body.supervisorPin,
+        actionType: body.actionType,
+        safetyStatus,
+        locale,
+      });
+    }
+
+    if (route === 'audit/verify') {
+      const storeName = body.storeName || 'review_log';
+      return storage.readAndVerifyStore(storeName, { actor, logAccess: true });
+    }
+
+    if (route === 'taxonomy') {
+      const labels = Array.isArray(body?.labels)
+        ? body.labels
+        : String(body?.labels || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+      return summarizeTaxonomyList(labels);
+    }
+
+    if (route === 'rl') {
+      const action = String(body?.action || 'overview').toLowerCase();
+      const seed = Number.parseInt(body?.seed || '42', 10) || 42;
+      const algo = String(body?.algo || 'sac').toLowerCase();
+
+      const getBaselineEval = () =>
+        evaluatePolicyOnSuite(
+          {
+            act(state) {
+              const distMeters = state[0] * 5.0;
+              const gasPpm = state[2] * 100.0;
+              if (distMeters <= 0.8 || gasPpm >= 50) return 0;
+              if (distMeters <= 2.0) return 0.22;
+              return 0.75 * (1 - 0.35 * state[3]);
+            },
+          },
+          { seed: seed + 500 }
+        );
+
+      if (action === 'overview') {
+        return {
+          service: 'HazardBot Industrial RL Training & Safety Gate Infrastructure',
+          algorithms: ['ppo', 'sac', 'td_mpc'],
+          model: ethicalFilter.llmModel,
+          endpoints: {
+            health: 'GET /api/health',
+            status: 'GET /api/status?locale=id',
+            telemetry: 'GET /api/telemetry?locale=id',
+            rlOverview: 'GET /api/rl?action=overview',
+            rlBenchmark: 'GET /api/rl?action=benchmark&seed=42',
+            rlTrain: 'GET /api/rl?action=train&algo=sac&seed=42',
+            rlRegression: 'GET /api/rl?action=regression&algo=ppo&seed=42',
+            rlExportRust: 'GET /api/rl?action=export_rust_data&algo=sac&seed=42',
+            taxonomy: 'GET /api/taxonomy?labels=person,ballpoint,apple,cat',
+            audit: 'GET /api/audit?storeName=review_log',
+            actionReadonly: 'GET /api/action?actionType=query_guidance&commandText=status&locale=id',
+          },
+        };
+      }
+
+      if (action === 'benchmark') {
+        return runStandardizedComparison({ seed });
+      }
+
+      if (action === 'train') {
+        const trained = trainAndBenchmarkAlgorithm(algo, { seed });
+        const baseline = getBaselineEval();
+        return {
+          ...trained,
+          regressionReport: detectPolicyRegression(trained.benchmark, baseline),
+        };
+      }
+
+      if (action === 'regression') {
+        const trained = trainAndBenchmarkAlgorithm(algo, { seed });
+        const baseline = getBaselineEval();
+        return {
+          algorithm: trained.algorithm,
+          candidateEval: trained.benchmark,
+          baselineEval: baseline,
+          regressionReport: detectPolicyRegression(trained.benchmark, baseline),
+        };
+      }
+
+      if (action === 'export_rust_data') {
+        return exportRustTrainingDataset({ algo, seed });
+      }
+
+      const err = new Error(`Aksi RL tidak dikenal: ${action}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const err = new Error(`Rute perintah tidak dikenal: ${route}`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  async function handleGetApiRoute(pathname, searchParams) {
+    const locale = searchParams.get('locale') || 'id';
+
+    if (pathname === '/api/health') {
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          service: 'HazardBot Industrial Safety Gateway',
+          pqcSuite: identity.suite,
+          fingerprint: identity.fingerprint,
+          llmModel: ethicalFilter.llmModel,
+          storagePolicy: getStoragePolicyStatus(),
+        },
+      };
+    }
+
+    if (pathname === '/api' || pathname === '/api/overview') {
+      const payload = await dispatchCommand('rl', { action: 'overview', locale });
+      return { status: 200, payload };
+    }
+
+    if (pathname === '/api/pqc/identity') {
+      return { status: 200, payload: exportPublicBundle(identity) };
+    }
+
+    if (pathname === '/api/status') {
+      return { status: 200, payload: await dispatchCommand('status', { locale }) };
+    }
+
+    if (pathname === '/api/telemetry') {
+      return { status: 200, payload: await getCurrentSafetyStatus(locale) };
+    }
+
+    if (pathname === '/api/rl') {
+      const payload = await dispatchCommand('rl', {
+        action: searchParams.get('action') || 'overview',
+        algo: searchParams.get('algo') || 'sac',
+        seed: searchParams.get('seed') || '42',
+        locale,
+      });
+      return { status: 200, payload };
+    }
+
+    if (pathname === '/api/taxonomy') {
+      const payload = await dispatchCommand('taxonomy', {
+        labels: searchParams.get('labels') || '',
+        locale,
+      });
+      return { status: 200, payload };
+    }
+
+    if (pathname === '/api/audit') {
+      const storeName = searchParams.get('storeName') || 'review_log';
+      const payload = await dispatchCommand(
+        'audit/verify',
+        { storeName, locale },
+        { actor: 'http-get-audit' }
+      );
+      return { status: 200, payload };
+    }
+
+    if (pathname === '/api/action') {
+      const actionType = String(searchParams.get('actionType') || 'query_guidance').trim();
+      if (!READONLY_GET_ACTIONS.has(actionType)) {
+        return {
+          status: 403,
+          payload: {
+            error: 'Aksi kritis dilarang lewat GET; wajib melalui POST /api/pqc/channel atau POST /api/action/evaluate dengan override biometrik.',
+          },
+        };
+      }
+      const commandText = searchParams.get('commandText') || 'Pemeriksaan status operasional';
+      const payload = await dispatchCommand(
+        'action/evaluate',
+        { actionType, commandText, locale },
+        { actor: 'http-get-action' }
+      );
+      return { status: 200, payload };
+    }
+
+    return null;
+  }
+
+  // Handler Web Standard (Request -> Response) untuk Vercel Functions & Node server.
+  async function handleWebRequest(request) {
+    try {
+      const url = new URL(request.url, 'http://localhost');
+      const pathname = url.pathname;
+
+      if (request.method === 'GET' && pathname === '/') {
+        const html = await fs.readFile(path.join(rootDir, 'public', 'index.html'), 'utf8');
+        return new Response(html, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      }
+
+      if (request.method === 'GET' && pathname.startsWith('/api')) {
+        const getResult = await handleGetApiRoute(pathname, url.searchParams);
+        if (getResult) {
+          return Response.json(getResult.payload, {
+            status: getResult.status,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
+      }
+
+      if (request.method === 'POST') {
+        const raw = await request.text();
+        if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
+          return Response.json({ error: 'Ukuran payload melebihi batas maksimal 2 MB.' }, { status: 413 });
+        }
+        let body = {};
+        if (raw.trim()) {
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            return Response.json({ error: 'Body JSON tidak valid.' }, { status: 400 });
+          }
+        }
+
+        if (pathname === '/api/pqc/handshake') {
+          const receipt = await channelManager.acceptHandshake(body);
+          return Response.json(receipt, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (pathname === '/api/pqc/channel') {
+          const { payload, clientFingerprint, encryptResponse } = await channelManager.unwrapRequest(body);
+          const result = await dispatchCommand(payload.route, payload.body || {}, {
+            actor: `pqc-peer:${clientFingerprint.slice(0, 12)}`,
+          });
+          const encrypted = await encryptResponse({ ok: true, result });
+          return Response.json(encrypted, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+        }
+
+        if (pathname.startsWith('/api/')) {
+          const routeParam = url.searchParams.get('route');
+          const route = routeParam || pathname.slice('/api/'.length);
+          const result = await dispatchCommand(route, body, { actor: body.operatorId || 'web-console' });
+          return Response.json(result, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+        }
+      }
+
+      return Response.json({ error: 'Endpoint tidak ditemukan.' }, { status: 404 });
+    } catch (error) {
+      const status = error?.statusCode || 400;
+      return Response.json(
+        { error: error?.message || 'Kesalahan server.' },
+        { status, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      const pathname = url.pathname;
+
+      if (req.method === 'GET' && pathname === '/') {
+        const html = await fs.readFile(path.join(rootDir, 'public', 'index.html'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname.startsWith('/api')) {
+        const getResult = await handleGetApiRoute(pathname, url.searchParams);
+        if (getResult) {
+          sendJson(res, getResult.status, getResult.payload);
+          return;
+        }
+      }
+
+      if (req.method === 'POST' && pathname === '/api/pqc/handshake') {
+        const body = await readJsonBody(req);
+        const receipt = await channelManager.acceptHandshake(body);
+        sendJson(res, 200, receipt);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/pqc/channel') {
+        const frame = await readJsonBody(req);
+        const { payload, clientFingerprint, encryptResponse } = await channelManager.unwrapRequest(frame);
+        const result = await dispatchCommand(payload.route, payload.body || {}, {
+          actor: `pqc-peer:${clientFingerprint.slice(0, 12)}`,
+        });
+        sendJson(res, 200, await encryptResponse({ ok: true, result }));
+        return;
+      }
+
+      if (req.method === 'POST' && pathname.startsWith('/api/')) {
+        const route = pathname.slice('/api/'.length);
+        const body = await readJsonBody(req);
+        const result = await dispatchCommand(route, body, { actor: body.operatorId || 'web-console' });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      sendJson(res, 404, { error: 'Endpoint tidak ditemukan.' });
+    } catch (error) {
+      const status = error?.statusCode || 400;
+      sendJson(res, status, { error: error?.message || 'Kesalahan server.' });
+    }
+  });
+
+  async function close() {
+    await pythonBridge.stop();
+    if (server.listening) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  return {
+    server,
+    identity,
+    storage,
+    stateStore,
+    culturalManager,
+    pythonBridge,
+    ethicalFilter,
+    biometricManager,
+    dispatchCommand,
+    handleWebRequest,
+    close,
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const port = Number(process.env.PORT || 3100);
+  const ctx = await createHazardBotContext();
+  ctx.server.listen(port, '127.0.0.1', () => {
+    console.log(`HazardBot server aktif di http://127.0.0.1:${port}`);
+    console.log(`PQC Suite: ${ctx.identity.suite}`);
+    console.log(`Fingerprint: ${ctx.identity.fingerprint}`);
+  });
+}

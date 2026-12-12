@@ -1,0 +1,9 @@
+.pqc-vault/
+.env
+.env.local
+node_modules/
+__pycache__/
+*.pyc
+
+.vercel
+.env*

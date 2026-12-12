@@ -1,0 +1,199 @@
+"""Layanan Python OpenCV privat (Vercel Services) untuk analisis multisensor dan verifikasi wajah + liveness."""
+
+import base64
+import hashlib
+import hmac
+import os
+import time
+
+import cv2
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request
+
+FACE_CASCADE = cv2.CascadeClassifier(
+    os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+)
+EYE_CASCADE = cv2.CascadeClassifier(
+    os.path.join(cv2.data.haarcascades, "haarcascade_eye.xml")
+)
+
+app = FastAPI()
+
+
+def verify_internal_signature(raw_body: bytes, request: Request) -> None:
+    secret = os.environ.get("VISION_HMAC_SECRET", "").strip()
+    if not secret:
+        raise HTTPException(status_code=500, detail="VISION_HMAC_SECRET belum dikonfigurasi (fail-closed).")
+
+    timestamp_str = request.headers.get("x-vision-timestamp", "")
+    sig_hex = request.headers.get("x-vision-signature", "")
+    try:
+        ts_ms = int(timestamp_str)
+    except ValueError as err:
+        raise HTTPException(status_code=403, detail="Header timestamp tidak valid.") from err
+
+    if abs(int(time.time() * 1000) - ts_ms) > 30000:
+        raise HTTPException(status_code=403, detail="Timestamp permintaan vision kedaluwarsa.")
+
+    signed_payload = f"{timestamp_str}.".encode("utf-8") + raw_body
+    expected_mac = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_mac, sig_hex):
+        raise HTTPException(status_code=403, detail="Tanda tangan HMAC permintaan vision tidak valid.")
+
+
+def decode_b64_image(raw_b64: str) -> np.ndarray:
+    if not isinstance(raw_b64, str) or not raw_b64.strip():
+        raise ValueError("Data gambar base64 kosong.")
+    payload = raw_b64.split(",", 1)[1] if "," in raw_b64 else raw_b64
+    binary = base64.b64decode(payload)
+    arr = np.frombuffer(binary, dtype=np.uint8)
+    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if frame is None:
+        raise ValueError("Gagal mendekode buffer gambar.")
+    return frame
+
+
+def extract_embedding_and_face_meta(frame: np.ndarray) -> dict:
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(48, 48))
+
+    if len(faces) == 0:
+        return {"ok": False, "error": "Wajah tidak terdeteksi (kemungkinan terhalang APD atau pencahayaan kurang)."}
+    if len(faces) > 1:
+        return {"ok": False, "error": "Terdeteksi lebih dari satu wajah; hanya satu operator yang diizinkan."}
+
+    x, y, w, h = [int(v) for v in faces[0]]
+    roi = gray[y : y + h, x : x + w]
+    roi_eq = cv2.equalizeHist(cv2.resize(roi, (64, 64), interpolation=cv2.INTER_AREA))
+
+    upper_roi = roi[0 : max(1, int(h * 0.6)), :]
+    eyes = EYE_CASCADE.detectMultiScale(upper_roi, scaleFactor=1.1, minNeighbors=3, minSize=(14, 14))
+
+    gx = cv2.Sobel(roi_eq, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(roi_eq, cv2.CV_32F, 0, 1, ksize=3)
+    grad_mag = cv2.magnitude(gx, gy)
+
+    patch_intensity = cv2.resize(roi_eq.astype(np.float32), (8, 8), interpolation=cv2.INTER_AREA).flatten()
+    patch_grad = cv2.resize(grad_mag, (8, 8), interpolation=cv2.INTER_AREA).flatten()
+    vec = np.concatenate([patch_intensity / 255.0, patch_grad / (float(np.max(patch_grad)) + 1e-6)])
+    norm = float(np.linalg.norm(vec))
+    if norm > 0.0:
+        vec = vec / norm
+
+    img_h, img_w = gray.shape
+    return {
+        "ok": True,
+        "embedding": [round(float(v), 6) for v in vec],
+        "eyeCount": int(len(eyes)),
+        "centerX": float((x + w / 2.0) / float(img_w)),
+        "centerY": float((y + h / 2.0) / float(img_h)),
+    }
+
+
+def dispatch_command(req: dict) -> dict:
+    cmd = req.get("command")
+    if cmd == "ping":
+        return {"ok": True, "opencv": cv2.__version__, "numpy": np.__version__}
+
+    if cmd == "extract_face_embedding":
+        frames_b64 = req.get("framesB64") or []
+        if not frames_b64:
+            return {"ok": False, "error": "Tidak ada frame yang dikirim."}
+        embeddings = []
+        for raw in frames_b64:
+            meta = extract_embedding_and_face_meta(decode_b64_image(raw))
+            if not meta["ok"]:
+                return meta
+            embeddings.append(np.asarray(meta["embedding"], dtype=np.float64))
+        mean_vec = np.mean(embeddings, axis=0)
+        norm = float(np.linalg.norm(mean_vec))
+        if norm > 0.0:
+            mean_vec = mean_vec / norm
+        return {"ok": True, "embedding": [round(float(v), 6) for v in mean_vec]}
+
+    if cmd == "verify_face_liveness":
+        challenge_type = str(req.get("challengeType") or "blink")
+        frames_b64 = req.get("framesB64") or []
+        if len(frames_b64) < 3:
+            return {"ok": False, "livenessPassed": False, "error": "Minimal 3 frame berurutan diperlukan untuk liveness aktif."}
+        metas = []
+        for raw in frames_b64:
+            meta = extract_embedding_and_face_meta(decode_b64_image(raw))
+            if not meta["ok"]:
+                return {"ok": False, "livenessPassed": False, "error": meta["error"]}
+            metas.append(meta)
+
+        eye_counts = [m["eyeCount"] for m in metas]
+        xs = [m["centerX"] for m in metas]
+        x_span = max(xs) - min(xs)
+        x_delta = xs[-1] - xs[0]
+
+        liveness_passed = False
+        if challenge_type == "blink":
+            liveness_passed = (max(eye_counts) >= 1 and min(eye_counts) == 0)
+        elif challenge_type == "turn_left":
+            liveness_passed = (x_delta <= -0.04 or x_span >= 0.06)
+        elif challenge_type == "turn_right":
+            liveness_passed = (x_delta >= 0.04 or x_span >= 0.06)
+
+        if not liveness_passed:
+            return {"ok": True, "livenessPassed": False, "error": f"Tantangan liveness '{challenge_type}' belum terpenuhi."}
+
+        mean_vec = np.mean([np.asarray(m["embedding"], dtype=np.float64) for m in metas], axis=0)
+        norm = float(np.linalg.norm(mean_vec))
+        if norm > 0.0:
+            mean_vec = mean_vec / norm
+        return {"ok": True, "livenessPassed": True, "challengeType": challenge_type, "embedding": [round(float(v), 6) for v in mean_vec]}
+
+    if cmd == "analyze_multisensor_frames":
+        frames_b64 = req.get("framesB64") or []
+        if len(frames_b64) < 2:
+            return {"ok": False, "error": "Minimal 2 frame diperlukan untuk analisis optical flow multisensor."}
+        prev_gray = None
+        flow_mags = []
+        divergences = []
+        h_grid, w_grid = 240, 320
+        yy, xx = np.mgrid[0:h_grid, 0:w_grid].astype(np.float32)
+        rx, ry = xx - (w_grid / 2.0), yy - (h_grid / 2.0)
+        rnorm = np.sqrt(rx * rx + ry * ry) + 1e-6
+        ux, uy = rx / rnorm, ry / rnorm
+
+        for raw in frames_b64:
+            resized = cv2.resize(decode_b64_image(raw), (w_grid, h_grid), interpolation=cv2.INTER_AREA)
+            gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
+            if prev_gray is not None:
+                flow = cv2.calcOpticalFlowFarneback(prev_gray, gray, None, 0.5, 3, 15, 3, 5, 1.2, 0)
+                mag, _ = cv2.cartToPolar(flow[..., 0], flow[..., 1])
+                flow_mags.append(float(np.mean(mag)))
+                divergences.append(float(np.mean(flow[..., 0] * ux + flow[..., 1] * uy)))
+            prev_gray = gray
+
+        mean_mag = float(np.mean(flow_mags))
+        mean_div = float(np.mean(divergences))
+        mag_jitter = float(np.std(flow_mags)) if len(flow_mags) > 1 else 0.0
+
+        intent_label = "approaching_hazard" if (mean_div > 0.35 and mean_mag > 1.2) else ("retreating" if (mean_div < -0.35 and mean_mag > 1.0) else "stationary")
+        stress_score = min(1.0, (mean_mag * 0.12) + (mag_jitter * 0.25))
+        emotion_label = "panicked" if stress_score >= 0.85 else ("stressed" if stress_score >= 0.70 else "calm")
+        collision_risk = min(1.0, max(0.0, (mean_mag * 0.15) + max(0.0, mean_div * 0.4)))
+
+        return {
+            "ok": True,
+            "metrics": {
+                "meanFlowMagnitude": round(mean_mag, 4),
+                "radialDivergence": round(mean_div, 4),
+                "collisionRiskEstimate": round(collision_risk, 4),
+                "emotion": {"label": emotion_label, "stressScore": round(stress_score, 4)},
+                "intent": {"label": intent_label},
+            },
+        }
+
+    return {"ok": False, "error": f"Perintah vision tidak dikenal: {cmd}"}
+
+
+@app.post("/dispatch")
+async def handle_dispatch(request: Request):
+    raw_body = await request.body()
+    verify_internal_signature(raw_body, request)
+    payload = await request.json()
+    return dispatch_command(payload)

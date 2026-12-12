@@ -1,0 +1,19 @@
+# Environment & Rahasia (JANGAN PERNAH COMMIT)
+.env
+.env.*
+**/.env
+**/.env.*
+.vercel/
+**/.vercel/
+.pqc-vault/
+**/.pqc-vault/
+
+# Dependensi & Artefak Build
+node_modules/
+**/node_modules/
+rust/target/
+**/__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store

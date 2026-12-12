@@ -1,0 +1,137 @@
+// Endpoint API GET & POST untuk infrastruktur Reinforcement Learning (PPO, SAC, TD-MPC),
+// benchmark terstandar, deteksi regresi otomatis, taksonomi objek, dan ekspor dataset untuk Rust.
+
+import {
+  trainAndBenchmarkAlgorithm,
+  runStandardizedComparison,
+  detectPolicyRegression,
+  exportRustTrainingDataset,
+  evaluatePolicyOnSuite,
+} from '../lib/rl/benchmark.js';
+import { summarizeTaxonomyList } from '../lib/taxonomy.js';
+
+function jsonResponse(payload, status = 200) {
+  return Response.json(payload, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
+function getBaselineEval(seed) {
+  const baselinePolicy = {
+    act(state) {
+      const distMeters = state[0] * 5.0;
+      const gasPpm = state[2] * 100.0;
+      if (distMeters <= 0.8 || gasPpm >= 50) return 0;
+      if (distMeters <= 2.0) return 0.22;
+      return 0.75 * (1 - 0.35 * state[3]);
+    },
+  };
+  return evaluatePolicyOnSuite(baselinePolicy, { seed: seed + 500 });
+}
+
+function handleAction(action, params) {
+  const seed = Number.parseInt(params.seed || '42', 10) || 42;
+  const algo = String(params.algo || 'sac').toLowerCase();
+
+  if (action === 'overview') {
+    return {
+      service: 'MotionLens RL Training, Benchmark & Rust Data Endpoint',
+      algorithms: ['ppo', 'sac', 'td_mpc'],
+      endpoints: {
+        overview: 'GET /api/rl?action=overview',
+        benchmarkAll: 'GET /api/rl?action=benchmark&seed=42',
+        trainSingle: 'GET /api/rl?action=train&algo=sac&seed=42',
+        regressionCheck: 'GET /api/rl?action=regression&algo=ppo&seed=42',
+        exportRustData: 'GET /api/rl?action=export_rust_data&algo=sac&seed=42',
+        taxonomy: 'GET /api/rl?action=taxonomy&labels=person,ballpoint,apple,cat',
+      },
+      rustCliPipeExample:
+        'curl -s "https://<domain>/api/rl?action=export_rust_data&algo=sac" | cargo run -- -',
+    };
+  }
+
+  if (action === 'taxonomy') {
+    const labels = String(params.labels || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return summarizeTaxonomyList(labels);
+  }
+
+  if (action === 'train') {
+    const trained = trainAndBenchmarkAlgorithm(algo, { seed });
+    const baseline = getBaselineEval(seed);
+    const regression = detectPolicyRegression(trained.benchmark, baseline);
+    return {
+      algorithm: trained.algorithm,
+      wallTimeMs: trained.wallTimeMs,
+      trainingMetrics: trained.trainingMetrics,
+      benchmark: trained.benchmark,
+      metricToFieldConnections: trained.metricToFieldConnections,
+      regressionReport: regression,
+    };
+  }
+
+  if (action === 'benchmark') {
+    return runStandardizedComparison({ seed });
+  }
+
+  if (action === 'regression') {
+    const trained = trainAndBenchmarkAlgorithm(algo, { seed });
+    const baseline = getBaselineEval(seed);
+    return {
+      algorithm: trained.algorithm,
+      candidateEval: trained.benchmark,
+      baselineEval: baseline,
+      regressionReport: detectPolicyRegression(trained.benchmark, baseline),
+    };
+  }
+
+  if (action === 'export_rust_data') {
+    return exportRustTrainingDataset({ algo, seed });
+  }
+
+  return null;
+}
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url, 'http://localhost');
+
+    if (request.method === 'GET') {
+      const action = url.searchParams.get('action') || 'overview';
+      const params = {
+        seed: url.searchParams.get('seed'),
+        algo: url.searchParams.get('algo'),
+        labels: url.searchParams.get('labels'),
+      };
+      const result = handleAction(action, params);
+      if (!result) {
+        return jsonResponse({ error: `Aksi GET RL tidak dikenal: ${action}` }, 400);
+      }
+      return jsonResponse(result, 200);
+    }
+
+    if (request.method === 'POST') {
+      let body = {};
+      try {
+        const text = await request.text();
+        if (text.trim()) body = JSON.parse(text);
+      } catch {
+        return jsonResponse({ error: 'Body JSON tidak valid.' }, 400);
+      }
+      const action = body.action || 'benchmark';
+      const result = handleAction(action, body);
+      if (!result) {
+        return jsonResponse({ error: `Aksi POST RL tidak dikenal: ${action}` }, 400);
+      }
+      return jsonResponse(result, 200);
+    }
+
+    return jsonResponse(
+      { error: 'Metode tidak diizinkan. Gunakan GET atau POST.' },
+      405
+    );
+  },
+};

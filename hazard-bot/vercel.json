@@ -1,0 +1,35 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": ".",
+      "entrypoint": "api/index.js",
+      "functions": {
+        "api/index.js": {
+          "includeFiles": "{config/**,public/**}",
+          "excludeFiles": "{vision/**,tests/**,.pqc-vault/**,python/**}"
+        }
+      },
+      "bindings": [
+        {
+          "type": "service",
+          "service": "vision",
+          "format": "url",
+          "env": "VISION_INTERNAL_URL"
+        }
+      ]
+    },
+    "vision": {
+      "root": "vision",
+      "entrypoint": "main:app",
+      "functions": {
+        "main.py": {
+          "maxDuration": 30
+        }
+      }
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

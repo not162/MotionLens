@@ -1,0 +1,45 @@
+{
+  "version": "1.0.0",
+  "standards": ["ISO/TS 15066", "ISO 42001"],
+  "default_locale": "id",
+  "locales": {
+    "id": {
+      "language_name": "Bahasa Indonesia",
+      "cultural_style": "kolaboratif_berjenjang",
+      "unit_system": "SI",
+      "require_explicit_hazard_ack": true,
+      "respectful_escalation_prefix": "Perhatian Operator — Protokol Keselamatan:",
+      "messages": {
+        "estop_collision": "PENGHENTIAN DARURAT (ISO/TS 15066): Objek/personel terlalu dekat dengan zona bahaya.",
+        "estop_gas": "PENGHENTIAN DARURAT: Konsentrasi gas berbahaya melampaui ambang aman.",
+        "estop_stale": "PENGHENTIAN DARURAT (FAIL-CLOSED): Sinyal sensor keselamatan terputus atau kedaluwarsa.",
+        "caution_emotion": "PERINGATAN KEHATI-HATIAN: Terdeteksi indikator stres/kelelahan tinggi. Kecepatan diturunkan dan konfirmasi diperlukan.",
+        "caution_intent": "PERINGATAN NIAT GERAK: Terdeteksi pergerakan mendekati zona aktif. Harap konfirmasi kesiapan.",
+        "llm_fail_closed": "AKSI KRITIS DITOLAK (FAIL-CLOSED): Pengawasan etika LLM tidak tersedia atau melewati batas waktu.",
+        "ethical_block": "AKSI DIBLOKIR FILTER ETIKA: Perintah melanggar standar keselamatan kerja atau kepatuhan ISO 42001.",
+        "biometric_denied": "OVERRIDE DITOLAK: Verifikasi wajah/liveness gagal atau tidak memenuhi syarat zona aman.",
+        "biometric_apd_fallback": "Mode cadangan APD diizinkan khusus di zona aman dengan otorisasi ganda supervisor.",
+        "override_granted": "Override biometrik disetujui untuk masa berlaku terbatas dan dicatat ke log terenkripsi PQC."
+      }
+    },
+    "en": {
+      "language_name": "English",
+      "cultural_style": "direct_procedural",
+      "unit_system": "SI",
+      "require_explicit_hazard_ack": true,
+      "respectful_escalation_prefix": "Operator Notice — Safety Protocol:",
+      "messages": {
+        "estop_collision": "EMERGENCY STOP (ISO/TS 15066): Personnel or obstacle breached minimum separation distance.",
+        "estop_gas": "EMERGENCY STOP: Hazardous gas concentration exceeded safe operational limit.",
+        "estop_stale": "EMERGENCY STOP (FAIL-CLOSED): Safety sensor telemetry is stale or disconnected.",
+        "caution_emotion": "CAUTION ADVISORY: Elevated stress or fatigue signal detected. Speed reduced; operator confirmation required.",
+        "caution_intent": "INTENT ADVISORY: Movement toward hazardous zone detected. Confirm safe clearance before proceeding.",
+        "llm_fail_closed": "CRITICAL ACTION BLOCKED (FAIL-CLOSED): LLM ethical oversight unavailable or timed out.",
+        "ethical_block": "ACTION BLOCKED BY ETHICAL FILTER: Request violates workplace safety or ISO 42001 compliance rules.",
+        "biometric_denied": "OVERRIDE DENIED: Facial verification or active liveness failed, or safe-zone precondition unmet.",
+        "biometric_apd_fallback": "PPE fallback authorized strictly within safe zone via dual-supervisor PIN approval.",
+        "override_granted": "Biometric override granted for short TTL and recorded in PQC-encrypted audit logs."
+      }
+    }
+  }
+}

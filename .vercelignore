@@ -1,0 +1,8 @@
+hazard-bot/
+python/
+rust/
+tests/
+prompt_motionlens.txt
+.env
+.env.*
+.git/

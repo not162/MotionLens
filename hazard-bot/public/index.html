@@ -330,7 +330,42 @@
         }
       });
 
+      let latestBioPersonPct = 0;
+      let latestBioMotionPct = 0;
+      let lastBioCapturePushMs = 0;
+      let isBioCaptureInFlight = false;
+
+      function pushBioCameraCapture(trigger = 'stream', force = false) {
+        const now = performance.now();
+        if (isBioCaptureInFlight) return;
+        if (!force && now - lastBioCapturePushMs < 1400) return;
+        lastBioCapturePushMs = now;
+        isBioCaptureInFlight = true;
+        const deviceProfile = {
+          hardwareConcurrency: Number(navigator.hardwareConcurrency) || 4,
+          deviceMemoryGB: Number(navigator.deviceMemory) || 4,
+          facingMode: bioFacingMode,
+        };
+        const f1 = Math.min(100, latestBioMotionPct * 3);
+        const f2 = Math.max(0, 100 - latestBioMotionPct);
+        const f3 = latestBioPersonPct > 2 ? 60 : 20;
+        const f4 = latestBioPersonPct > 2 ? 75 : 25;
+        fetch('/api/rl', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'camera_capture',
+            captureDataset: [{ f: [f1, f2, f3, f4], polarity: latestBioMotionPct < 45 ? 'good' : 'bad', trigger }],
+            ratiosPct: { person: latestBioPersonPct, motion: latestBioMotionPct, hand: 0, fruit: 0, living: 0, object: 0 },
+            motionIntensity: latestBioMotionPct,
+            handCount: 0,
+            deviceProfile,
+          }),
+        }).catch(() => {}).finally(() => { isBioCaptureInFlight = false; });
+      }
+
       function captureFrames(count, delayMs) {
+        pushBioCameraCapture('capture_frames', true);
         return new Promise((resolve, reject) => {
           if (!bioVideoEl.videoWidth) {
             reject(new Error('Kamera belum aktif.'));
@@ -416,8 +451,11 @@
         bioSegCtx.drawImage(bioMaskOffCanvas, 0, 0, bioSegCanvas.width, bioSegCanvas.height);
 
         const total = W * H;
-        hbPersonPctEl.textContent = `${Math.round((personPx / total) * 100)}%`;
-        hbMotionPctEl.textContent = `${Math.round((motionPx / total) * 100)}%`;
+        latestBioPersonPct = Math.round((personPx / total) * 100);
+        latestBioMotionPct = Math.round((motionPx / total) * 100);
+        hbPersonPctEl.textContent = `${latestBioPersonPct}%`;
+        hbMotionPctEl.textContent = `${latestBioMotionPct}%`;
+        pushBioCameraCapture('realtime_stream', false);
         bioSegRafId = requestAnimationFrame(renderBioSemanticOverlay);
       }
 
@@ -448,6 +486,7 @@
           applyBioMirrorState();
           if (bioSegRafId) cancelAnimationFrame(bioSegRafId);
           bioSegRafId = requestAnimationFrame(renderBioSemanticOverlay);
+          pushBioCameraCapture('camera_permission_granted', true);
           biometricOutputEl.textContent = `Kamera biometrik aktif (${bioFacingMode === 'user' ? 'Depan' : 'Belakang'}).`;
         } catch (err) {
           biometricOutputEl.textContent = `Gagal membuka kamera: ${err.message}`;

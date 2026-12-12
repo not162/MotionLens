@@ -8,9 +8,10 @@ Aplikasi web visi komputer client-side **MotionLens** (deteksi objek real-time, 
 - **Kamera Depan/Belakang, Mirror & Responsif Otomatis Smartphone**: Tombol balik kamera (`user` vs `environment`), mirror horizontal terkoordinasi untuk video/foto/overlay, serta layout responsif otomatis yang menyesuaikan ukuran layar smartphone (`375px–440px`), foldable (`690px–852px`), tablet, hingga desktop tanpa pemilih dimensi manual.
 - **Pelacakan Tangan**: Menggunakan `@mediapipe/hands@0.4.1675469240` (`maxNumHands=2`, `modelComplexity=0`) beserta perhitungan kecepatan gerak pergelangan tangan.
 - **Deteksi Gerakan & Uji Layar**: Frame differencing `64x48` (`0–100%`) dan overlay layar penuh berurutan (Merah, Hijau, Biru, Putih, Hitam).
-- **Analisis AI Qwen3.8 + Function Calling (`api/analyze.js`)**: Mendukung `GET` dan `POST` dengan model default `qwen/qwen3.8-27b`, reasoning terstruktur (`reasoning_format: 'parsed'`), dan 3 tool (`classify_object_taxonomy`, `get_rl_policy_summary`, `evaluate_rust_training_readiness`).
+- **Analisis AI Qwen3.8 + Function Calling (`api/analyze.js`)**: Mendukung `GET` dan `POST` dengan model default `qwen/qwen3.8-27b`, reasoning multi-ronde terstruktur (`reasoning_format: 'parsed'`), dan 4 tool (`classify_object_taxonomy`, `get_rl_policy_summary`, `evaluate_rust_training_readiness`, `get_probabilistic_seg_and_calibration`).
 - **Sistem Belakang Layar (Tanpa Tampil di Views User)**:
-  - **Looped Transformer Mini (`lib/ml/loopedTransformer.js`)**: Jaringan transformer rekuren terikat-bobot (*weight-tied* 4 loop dengan *sparse Turán attention* & *early-exit halting*) + siklus otomatis *pre-training → auto-labelling (good_response vs bad_response) → training → validasi anti-degradasi* menggunakan 10 formula batas matematika (Cohn–Elkies sphere packing, spherical codes, non-sofic commutator defect, Connes spectral invariance, permanent circuit bound $n^4/\log n$, quantum parallel repetition, CVP lattice hardness, Ehrhart convex polytope centroid, multicolor Ramsey diversity Erdős #183, dan Turán extremal sparsity Erdős #146/#180).
+  - **Segmentasi Probabilistik & Capture Real-Time Kamera (`lib/ml/probabilisticSeg.js`, `index.html`, `hazard-bot/vision/main.py`)**: Menghitung distribusi posterior Softmax 7 kelas semantik, entropi Shannon ternormalisasi, serta margin kepercayaan Top-2. Setiap izin akses kamera diberikan & stream aktif berjalan, dataset fitur numerik ringan (tanpa mengunggah piksel mentah) otomatis dikirim untuk kalibrasi **Pre-Training → Labelling → Training → Post-Training (DPO-lite & Temperature Scaling) → Validasi**.
+  - **Looped Transformer Mini & Cek Kompatibilitas Perangkat (`lib/ml/loopedTransformer.js`)**: Memeriksa dukungan CPU/RAM (`probeDeviceSupport`, terverifikasi pada CPU Intel Core i5-6300U + RAM 7.7 GB) agar jumlah loop (`supportedMaxLoops` 3–4), *sparse Turán attention* (`sparsityKeepRatio`), *early-exit halting*, dan interval capture kamera adaptif tetap ringan. Menggunakan 10 formula batas matematika (Cohn–Elkies sphere packing, spherical codes, non-sofic commutator defect, Connes spectral invariance, permanent circuit bound $n^4/\log n$, quantum parallel repetition, CVP lattice hardness, Ehrhart convex polytope centroid, multicolor Ramsey diversity Erdős #183, dan Turán extremal sparsity Erdős #146/#180).
   - **Pembobotan Skor & Infrastruktur RL (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**: Berjalan sepenuhnya di belakang layar (kartu RL dan kontrol bobot manual dihapus dari views user), dipercepat cache deterministik, mencakup **PPO**, **SAC**, **TD-MPC**, **World-Model MBPO**, **BC/IQL/GAIL**, **Bootstrapped-SAC**, **Production RLOps**, serta ekspor `mode: "rl_eval"` ke Rust.
 
 ## Struktur Proyek
@@ -24,7 +25,7 @@ motionlens/
     rl.js             -> Serverless Function GET & POST (PPO, SAC, TD-MPC, MBPO, BC/IQL/GAIL, pipeline ML, Rust export)
   lib/
     taxonomy.js       -> Klasifikasi person/fruit/living_other/object_non_living
-    ml/               -> loopedTransformer.js (10 math priors, pre-train, train, label, validate)
+    ml/               -> loopedTransformer.js & probabilisticSeg.js (probe device, 10 math priors, pre/train/post-train)
     rl/               -> environments.js, algorithms.js, imitation.js, productionOps.js, benchmark.js
   python/
     analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy)
@@ -47,6 +48,9 @@ motionlens/
 - `GET /api/rl?action=train&algo=sac&seed=42` — Latih dan evaluasi satu algoritma RL.
 - `GET /api/rl?action=regression&algo=ppo&seed=42` — Uji regresi kebijakan terhadap baseline.
 - `GET /api/rl?action=export_rust_data&algo=sac&seed=42` — Ekspor dataset `mode: "rl_eval"` untuk Rust.
+- `GET /api/rl?action=device_support` — Cek profil & kompatibilitas perangkat untuk Looped Transformer Mini.
+- `GET /api/rl?action=probabilistic_seg&person=20&hand=10&motion=16` — Estimasi posterior Softmax & entropi Shannon segmentasi probabilistik.
+- `POST /api/rl` (`{"action":"camera_capture",...}`) — Ingest dataset fitur kamera real-time ke pipeline pre-train → labelling → train → post-train → validasi.
 
 ## Deploy Terpisah Preview vs Production (Vercel)
 

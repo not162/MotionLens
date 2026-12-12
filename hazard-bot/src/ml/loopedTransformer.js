@@ -1,7 +1,41 @@
 // Mesin Pre-Training, Training, Labelling (Good/Bad Response), Validasi, & Looped Transformer Mini
 // Berjalan di belakang layar untuk kalibrasi pembobotan skor, pengurangan latency, dan pencegahan degradasi.
 
+import os from 'node:os';
 import { createRng } from '../rl/environments.js';
+import { summarizeCaptureBatch } from './probabilisticSeg.js';
+
+export function probeDeviceSupport(clientDevice = null) {
+  const cpus = os.cpus() || [];
+  const serverCores = cpus.length || 2;
+  const totalMemGB = Number((os.totalmem() / 1073741824).toFixed(2));
+  const freeMemGB = Number((os.freemem() / 1073741824).toFixed(2));
+
+  const effectiveCores = clientDevice?.hardwareConcurrency
+    ? Math.min(serverCores, Number(clientDevice.hardwareConcurrency) || serverCores)
+    : serverCores;
+  const clientRamGB = Number(clientDevice?.deviceMemoryGB || totalMemGB);
+
+  const isConstrained = effectiveCores <= 2 || freeMemGB < 1.3 || clientRamGB <= 4;
+  const deviceTier = isConstrained ? 'cpu_constrained_optimized' : effectiveCores <= 4 ? 'balanced_cpu' : 'high_throughput';
+
+  return {
+    platform: os.platform(),
+    arch: os.arch(),
+    cpuModel: cpus[0]?.model || 'unknown',
+    serverCores,
+    effectiveCores,
+    totalMemGB,
+    freeMemGB,
+    deviceTier,
+    loopedTransformerSupported: true,
+    supportedMaxLoops: isConstrained ? 3 : 4,
+    sparsityKeepRatio: isConstrained ? 0.5 : 0.6,
+    earlyExitEps: isConstrained ? 0.0022 : 0.001,
+    cameraCaptureIntervalMs: isConstrained ? 1200 : 800,
+    maxCaptureBuffer: isConstrained ? 48 : 80,
+  };
+}
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -368,6 +402,8 @@ export function autoLabelResponses(samples = [], seed = 42) {
     const f = item.f.map((v) => clamp(Number(v) || 0, 0, 100));
     const heuristic = 0.35 * f[0] + 0.25 * f[1] + 0.20 * f[2] + 0.20 * f[3];
     const explicit = item.explicitFeedback;
+    const entropy = clamp(Number(item.entropy ?? item.uncertainty?.normalizedEntropy ?? 0.35), 0, 1);
+    const reliabilityWeight = clamp(Number(item.reliabilityWeight ?? (1 - 0.65 * entropy)), 0.25, 1);
     const isGood = explicit ? explicit === 'good' : (heuristic >= 58 && f[1] >= 45);
     const labelScore = item.y !== undefined ? clamp(Number(item.y), 0, 100) : (
       isGood ? clamp(heuristic + 4, 60, 99) : clamp(heuristic - 6, 8, 56)
@@ -377,8 +413,22 @@ export function autoLabelResponses(samples = [], seed = 42) {
       y: Number(labelScore.toFixed(2)),
       polarity: isGood ? 'good_response' : 'bad_response',
       rewardSign: isGood ? 1 : -1,
+      entropy: Number(entropy.toFixed(4)),
+      reliabilityWeight: Number(reliabilityWeight.toFixed(4)),
+      source: item.source || 'synthetic_prior',
     };
   });
+}
+
+function computeCalibrationEce(dataset, model, temperature = 1.0) {
+  let errSum = 0;
+  for (const row of dataset) {
+    const out = model.forward(row.f);
+    const prob = sigmoid(((out.score0to100 - 58) * 0.12) / Math.max(0.25, temperature));
+    const target = row.polarity === 'good_response' ? 1 : 0;
+    errSum += Math.abs(prob - target);
+  }
+  return errSum / Math.max(1, dataset.length);
 }
 
 export function runBehindTheScenesTrainingPipeline({
@@ -386,26 +436,34 @@ export function runBehindTheScenesTrainingPipeline({
   goodResponses = 14,
   badResponses = 3,
   priorWeights = [0.35, 0.25, 0.20, 0.20],
-  epochs = 28,
+  epochs = 24,
   seed = 42,
+  deviceProfile = null,
 } = {}) {
   const pipelineT0 = performance.now();
+  const deviceSupport = probeDeviceSupport(deviceProfile);
+  const adaptedLoops = deviceSupport.supportedMaxLoops;
 
-  // Stage 1: Mathematical Pre-Training (Good vs Bad Response + 10 Rumus Matematika)
+  // Stage 1: Mathematical Pre-Training (Good vs Bad Response + 10 Rumus Matematika + Hardware Budget)
   const pretrain = computeMathPretrainPriors({
     goodResponses,
     badResponses,
     baseWeights: priorWeights,
-    numLoops: 4,
+    numLoops: adaptedLoops,
   });
 
-  // Stage 2: Auto-Labelling (split train / validation)
+  // Stage 2: Camera Capture Integration & Auto-Labelling (Segmentasi Probabilistik Uncertainty-Aware)
   const labeled = autoLabelResponses(samples, seed);
+  const probSegBatch = summarizeCaptureBatch(labeled);
   const splitIdx = Math.max(4, Math.floor(labeled.length * 0.75));
   const trainSet = labeled.slice(0, splitIdx);
   const valSet = labeled.slice(splitIdx);
 
-  const model = new LoopedTransformerMini({ seed, maxLoops: 4 });
+  const model = new LoopedTransformerMini({
+    seed,
+    maxLoops: adaptedLoops,
+    sparsityKeepRatio: deviceSupport.sparsityKeepRatio,
+  });
   model.scoreWeights = [...pretrain.calibratedWeights];
   const anchorWeights = [...pretrain.calibratedWeights];
 
@@ -414,7 +472,7 @@ export function runBehindTheScenesTrainingPipeline({
     let correct = 0;
     const latencies = [];
     for (const row of dataset) {
-      const out = m.forward(row.f);
+      const out = m.forward(row.f, { earlyExitEps: deviceSupport.earlyExitEps });
       sq += (out.score0to100 - row.y) ** 2;
       if (out.predictedPolarity === row.polarity) correct += 1;
       latencies.push(out.latencyMs);
@@ -431,33 +489,70 @@ export function runBehindTheScenesTrainingPipeline({
 
   const pretrainValMetrics = evalRmse(model, valSet);
 
-  // Stage 3: Contrastive Good/Bad Training + Ehrhart-Connes Anti-Degradation Bound
-  const lr = 0.045;
+  // Stage 3: Supervised & Contrastive Training pada Looped Transformer Mini
+  const lr = 0.042;
   for (let ep = 0; ep < epochs; ep += 1) {
     for (const row of trainSet) {
-      const pred = model.forward(row.f);
+      const pred = model.forward(row.f, { earlyExitEps: deviceSupport.earlyExitEps });
       const errNorm = (pred.score0to100 - row.y) / 100;
-      const sampleWeight = row.polarity === 'bad_response' ? 1.35 : 1.0;
+      const sampleWeight = (row.polarity === 'bad_response' ? 1.35 : 1.0) * row.reliabilityWeight;
 
-      // Update linear score weights bounded cleanly around pre-trained Ehrhart centroid
       const nextRaw = model.scoreWeights.map((w, idx) => {
         const anchorPull = 0.02 * (w - anchorWeights[idx]);
         return w - lr * sampleWeight * (errNorm * (row.f[idx] / 100) + anchorPull);
       });
       model.scoreWeights = projectToEhrhartSimplex(nextRaw, 0.08);
-      model.scoreBias = clamp(model.scoreBias - lr * errNorm * 0.35, -1.2, 1.2);
+      model.scoreBias = clamp(model.scoreBias - lr * errNorm * 0.35 * row.reliabilityWeight, -1.2, 1.2);
+    }
+  }
+  const midTrainWeights = [...model.scoreWeights];
+
+  // Stage 4: Post-Training (Contrastive DPO Margin + Probabilistic Entropy Weighting + Temperature Calibration)
+  let dpoMarginUpdates = 0;
+  const goodRows = trainSet.filter((r) => r.polarity === 'good_response');
+  const badRows = trainSet.filter((r) => r.polarity === 'bad_response');
+  const pairCount = Math.min(goodRows.length, badRows.length);
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (let pIdx = 0; pIdx < pairCount; pIdx += 1) {
+      const gRow = goodRows[pIdx];
+      const bRow = badRows[pIdx];
+      const gPred = model.forward(gRow.f, { earlyExitEps: deviceSupport.earlyExitEps });
+      const bPred = model.forward(bRow.f, { earlyExitEps: deviceSupport.earlyExitEps });
+      const marginGap = (gPred.score0to100 - bPred.score0to100) / 100;
+      if (marginGap < 0.25) {
+        const pairReliability = Math.min(gRow.reliabilityWeight, bRow.reliabilityWeight);
+        const stepSize = 0.025 * pairReliability * (0.25 - marginGap);
+        const adjusted = model.scoreWeights.map((w, idx) => {
+          const diffF = (gRow.f[idx] - bRow.f[idx]) / 100;
+          return w + stepSize * diffF;
+        });
+        model.scoreWeights = projectToEhrhartSimplex(adjusted, 0.08);
+        dpoMarginUpdates += 1;
+      }
     }
   }
 
-  // Stage 4: Validasi & Gerbang Anti-Degradasi
+  // Optimasi Temperature Scaling pasca-training untuk kalibrasi probabilitas good/bad
+  const eceBefore = computeCalibrationEce(valSet, model, 1.0);
+  let bestTemp = 1.0;
+  let bestEce = eceBefore;
+  for (const candTemp of [0.5, 0.7, 0.85, 1.0, 1.25, 1.5, 1.85]) {
+    const ece = computeCalibrationEce(valSet, model, candTemp);
+    if (ece < bestEce) {
+      bestEce = ece;
+      bestTemp = candTemp;
+    }
+  }
+
+  // Stage 5: Validasi Akhir & Gerbang Anti-Degradasi
   const trainedValMetrics = evalRmse(model, valSet);
-  const sampleOut = model.forward(valSet[0]?.f || [65, 80, 50, 75]);
+  const sampleOut = model.forward(valSet[0]?.f || [65, 80, 50, 75], { earlyExitEps: deviceSupport.earlyExitEps });
   const mathBounds = evaluateTenMathBounds({
     weights: model.scoreWeights,
     pretrainWeights: anchorWeights,
     latentVecs: sampleOut.latentTrajectory,
     loopOperator: model.wQ,
-    numLoops: model.maxLoops,
+    numLoops: adaptedLoops,
     dModel: model.dModel,
     goodResponses,
     badResponses,
@@ -473,12 +568,13 @@ export function runBehindTheScenesTrainingPipeline({
   const rolledBack = !(noRmseDegradation && boundsPass);
   const validatedWeights = rolledBack ? anchorWeights : model.scoreWeights;
 
-  const sampleInference = model.forward([70, 82, 60, 80]);
+  const sampleInference = model.forward([70, 82, 60, 80], { earlyExitEps: deviceSupport.earlyExitEps });
 
   return {
     status: rolledBack ? 'ROLLED_BACK_TO_ANCHOR' : 'VALIDATED',
     antiDegradationPassed: !rolledBack,
     hiddenFromUserViews: true,
+    deviceSupport,
     pipelineMs: Number((performance.now() - pipelineT0).toFixed(3)),
     stages: {
       pretraining: {
@@ -494,15 +590,23 @@ export function runBehindTheScenesTrainingPipeline({
         validationCount: valSet.length,
         goodLabeledCount: labeled.filter((r) => r.polarity === 'good_response').length,
         badLabeledCount: labeled.filter((r) => r.polarity === 'bad_response').length,
+        probabilisticSegSummary: probSegBatch,
       },
       training: {
         epochs,
         modelType: 'LoopedTransformerMini',
         dModel: model.dModel,
         numHeads: model.numHeads,
-        maxLoops: model.maxLoops,
+        maxLoops: adaptedLoops,
         earlyExited: sampleInference.earlyExited,
         loopsExecuted: sampleInference.loopsExecuted,
+        midTrainWeights,
+      },
+      posttraining: {
+        dpoMarginUpdates,
+        calibratedTemperature: bestTemp,
+        eceBefore: Number(eceBefore.toFixed(4)),
+        eceAfter: Number(bestEce.toFixed(4)),
         validatedWeights,
       },
       validation: {

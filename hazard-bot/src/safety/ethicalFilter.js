@@ -3,9 +3,11 @@
 // Lapis 2: Pengawasan LLM (Groq / OpenAI-compatible) — bila offline/timeout pada aksi kritis -> FAIL-CLOSED BLOCK.
 // Seluruh hasil evaluasi ditulis ke review_log terenkripsi Hybrid PQC.
 
-import { SUPPORTED_RL_ALGORITHMS, trainAndBenchmarkAlgorithm } from '../rl/benchmark.js';
+import { SUPPORTED_RL_ALGORITHMS, trainAndBenchmarkAlgorithm, getBehindTheScenesSummary, extractValidatedWeights } from '../rl/benchmark.js';
 import { summarizeTaxonomyList } from './taxonomy.js';
 import { DEFAULT_SAFETY_THRESHOLDS } from './multisensorCompliance.js';
+import { probeDeviceSupport } from '../ml/loopedTransformer.js';
+import { computeProbabilisticSegmentationSummary } from '../ml/probabilisticSeg.js';
 
 const DEFAULT_LLM_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_LLM_MODEL = 'qwen/qwen3.8-27b';
@@ -51,6 +53,21 @@ const ETHICAL_OVERSIGHT_TOOLS = [
           labels: { type: 'array', items: { type: 'string' } },
         },
         required: ['labels'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_probabilistic_seg_and_calibration',
+      description: 'Mengambil status segmentasi probabilistik (Softmax + entropi Shannon), kompatibilitas perangkat Looped Transformer Mini, dan bobot tervalidasi.',
+      parameters: {
+        type: 'object',
+        properties: {
+          personPct: { type: 'number' },
+          handPct: { type: 'number' },
+          motionPct: { type: 'number' },
+        },
       },
     },
   },
@@ -212,7 +229,7 @@ export class RealTimeEthicalFilter {
       { role: 'user', content: JSON.stringify(oversightPayload) },
     ];
     const toolCallsExecuted = [];
-    let lastReasoning = '';
+    const reasoningChunks = [];
 
     const runLocalTool = (toolName, rawArgs) => {
       let args = {};
@@ -237,11 +254,31 @@ export class RealTimeEthicalFilter {
         return {
           algorithm: res.algorithm,
           meanBenchmarkReturn: res.benchmark.meanBenchmarkReturn,
-          fieldMetrics: res.benchmark.fieldMetrics,
+          safetyComplianceRate: res.benchmark.fieldMetrics?.safetyComplianceRate ?? null,
         };
       }
       if (toolName === 'classify_detected_objects') {
-        return summarizeTaxonomyList(Array.isArray(args.labels) ? args.labels : []);
+        const tax = summarizeTaxonomyList(Array.isArray(args.labels) ? args.labels.slice(0, 15) : []);
+        return { counts: tax.counts };
+      }
+      if (toolName === 'get_probabilistic_seg_and_calibration') {
+        const dev = probeDeviceSupport();
+        const bts = getBehindTheScenesSummary({ seed: 42 });
+        const seg = computeProbabilisticSegmentationSummary({
+          ratiosPct: {
+            person: Number(args.personPct ?? 12),
+            hand: Number(args.handPct ?? 6),
+            motion: Number(args.motionPct ?? 15),
+          },
+          motionIntensity: Number(args.motionPct ?? 15),
+        });
+        return {
+          deviceTier: dev.deviceTier,
+          loopedTransformerSupported: dev.loopedTransformerSupported,
+          validatedWeights: extractValidatedWeights(bts),
+          normalizedEntropy: seg.normalizedEntropy,
+          confidenceMargin: seg.confidenceMargin,
+        };
       }
       return { error: `Tool tidak dikenal: ${toolName}` };
     };
@@ -250,7 +287,7 @@ export class RealTimeEthicalFilter {
       let parsed = null;
 
       for (let round = 0; round < 3; round += 1) {
-        const response = await this.fetchImpl(this.llmEndpoint, {
+        const reqInit = {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -259,14 +296,20 @@ export class RealTimeEthicalFilter {
           body: JSON.stringify({
             model: this.llmModel,
             temperature: 0.1,
-            reasoning_effort: 'default',
+            max_completion_tokens: 550,
+            reasoning_effort: 'low',
             reasoning_format: 'parsed',
             tools: ETHICAL_OVERSIGHT_TOOLS,
-            tool_choice: 'auto',
+            tool_choice: round === 0 ? 'auto' : 'none',
             messages,
           }),
           signal: AbortSignal.timeout(this.timeoutMs),
-        });
+        };
+        let response = await this.fetchImpl(this.llmEndpoint, reqInit);
+        if (response.status === 429) {
+          await new Promise((r) => setTimeout(r, 1500));
+          response = await this.fetchImpl(this.llmEndpoint, reqInit);
+        }
 
         if (!response.ok) {
           throw new Error(`HTTP_${response.status}`);
@@ -274,15 +317,22 @@ export class RealTimeEthicalFilter {
 
         const body = await response.json();
         const choiceMsg = body?.choices?.[0]?.message || {};
-        if (choiceMsg.reasoning) {
-          lastReasoning = String(choiceMsg.reasoning).slice(0, 1200);
+        let rawChoiceText = choiceMsg?.content?.trim() || '';
+        let reasoningPiece = String(choiceMsg.reasoning || choiceMsg.reasoning_content || '').trim();
+        const thinkMatch = rawChoiceText.match(/<think>([\s\S]*?)<\/think>/i);
+        if (thinkMatch) {
+          if (!reasoningPiece) reasoningPiece = thinkMatch[1].trim();
+          rawChoiceText = rawChoiceText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        }
+        if (reasoningPiece) {
+          reasoningChunks.push(reasoningPiece.slice(0, 800));
         }
 
         const toolCalls = Array.isArray(choiceMsg.tool_calls) ? choiceMsg.tool_calls : [];
         if (toolCalls.length > 0) {
           messages.push({
             role: 'assistant',
-            content: choiceMsg.content || '',
+            content: rawChoiceText || '',
             tool_calls: toolCalls,
           });
           for (const tc of toolCalls) {
@@ -298,8 +348,7 @@ export class RealTimeEthicalFilter {
           continue;
         }
 
-        const rawText = choiceMsg?.content?.trim() || '';
-        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        const jsonMatch = rawChoiceText.match(/\{[\s\S]*\}/);
         if (!jsonMatch) {
           throw new Error('INVALID_LLM_JSON');
         }
@@ -316,6 +365,8 @@ export class RealTimeEthicalFilter {
         ? parsed.decision
         : 'BLOCK';
 
+      const combinedReasoning = reasoningChunks.join('\n---\n').slice(0, 1500);
+
       const result = {
         decision,
         layer: 'llm_oversight',
@@ -325,7 +376,7 @@ export class RealTimeEthicalFilter {
         reason: String(parsed.reason || this.culturalManager.getMessage(locale, 'ethical_block')),
         standards: Array.isArray(parsed.standards) ? parsed.standards : ['ISO 42001', 'ISO/TS 15066'],
         toolCallsExecuted,
-        ...(lastReasoning ? { reasoning: lastReasoning } : {}),
+        ...(combinedReasoning ? { reasoning: combinedReasoning } : {}),
       };
 
       await this.recordReview(actor, actionType, locale, result, 'llm_evaluated');

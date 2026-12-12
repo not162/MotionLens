@@ -6,7 +6,9 @@ import {
   trainAndBenchmarkAlgorithm,
   recordResponseFeedback,
   runLoopedTransformerInference,
+  getBehindTheScenesSummary,
 } from '../lib/rl/benchmark.js';
+import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
@@ -78,6 +80,22 @@ const GROQ_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'get_probabilistic_seg_and_calibration',
+      description:
+        'Mengambil posterior segmentasi probabilistik (Softmax + entropi Shannon) serta status pre-train, train, post-train Looped Transformer Mini.',
+      parameters: {
+        type: 'object',
+        properties: {
+          motionIntensity: { type: 'number' },
+          handCount: { type: 'number' },
+          ratiosPct: { type: 'object' },
+        },
+      },
+    },
+  },
 ];
 
 function createJsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -106,8 +124,12 @@ function executeToolCall(name, rawArgs) {
   }
 
   if (name === 'classify_object_taxonomy') {
-    const labels = Array.isArray(args.labels) ? args.labels : [];
-    return summarizeTaxonomyList(labels);
+    const labels = Array.isArray(args.labels) ? args.labels.slice(0, 20) : [];
+    const tax = summarizeTaxonomyList(labels);
+    return {
+      counts: tax.counts,
+      groups: tax.groups,
+    };
   }
 
   if (name === 'get_rl_policy_summary') {
@@ -115,9 +137,9 @@ function executeToolCall(name, rawArgs) {
     const result = trainAndBenchmarkAlgorithm(algo, { seed: 42 });
     return {
       algorithm: result.algorithm,
-      trainingMetrics: result.trainingMetrics,
-      fieldMetrics: result.benchmark.fieldMetrics,
       meanBenchmarkReturn: result.benchmark.meanBenchmarkReturn,
+      safetyComplianceRate: result.benchmark.fieldMetrics?.safetyComplianceRate ?? null,
+      latencyMs: Number((result.wallTimeMs || 0).toFixed(2)),
     };
   }
 
@@ -127,8 +149,25 @@ function executeToolCall(name, rawArgs) {
     const wSum = w.reduce((a, b) => a + b, 0);
     const score = wSum > 0 ? f.reduce((acc, v, i) => acc + v * (w[i] || 0), 0) / wSum : 0;
     return {
-      rustCompatiblePayload: { f, w },
+      rustReady: true,
       weightedScore: Number(score.toFixed(2)),
+    };
+  }
+
+  if (name === 'get_probabilistic_seg_and_calibration') {
+    const probSeg = computeProbabilisticSegmentationSummary({
+      ratiosPct: args.ratiosPct || {},
+      motionIntensity: Number(args.motionIntensity ?? 0),
+      handCount: Number(args.handCount ?? 0),
+    });
+    const bgSummary = getBehindTheScenesSummary({ seed: 42 });
+    return {
+      normalizedEntropy: probSeg.normalizedEntropy,
+      confidenceMargin: probSeg.confidenceMargin,
+      calibrationStatus: bgSummary.status,
+      validatedWeights: bgSummary.validatedWeights,
+      deviceTier: bgSummary.deviceSupport?.deviceTier,
+      eceAfter: bgSummary.posttraining?.eceAfter,
     };
   }
 
@@ -157,6 +196,7 @@ async function runGroqAnalysis(metricsBody) {
   ];
 
   const executedToolCalls = [];
+  const reasoningChunks = [];
   let finalMessage = null;
 
   try {
@@ -164,18 +204,19 @@ async function runGroqAnalysis(metricsBody) {
       const requestBody = {
         model,
         temperature: 0.3,
+        max_completion_tokens: 750,
         messages,
         tools: GROQ_TOOLS,
         tool_choice: round === 0 ? 'auto' : 'none',
       };
 
-      // Aktifkan reasoning terstruktur khusus model dengan dukungan reasoning seperti qwen/qwen3.8-27b
+      // Aktifkan reasoning terstruktur hemat-token agar tetap aman di bawah batas TPM Groq
       if (model.includes('qwen') || model.includes('gpt-oss')) {
-        requestBody.reasoning_effort = 'default';
+        requestBody.reasoning_effort = 'low';
         requestBody.reasoning_format = 'parsed';
       }
 
-      const groqResponse = await fetch(GROQ_ENDPOINT, {
+      let groqResponse = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -185,6 +226,22 @@ async function runGroqAnalysis(metricsBody) {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
+      if (groqResponse.status === 429) {
+        const retryAfterSec = Number(groqResponse.headers.get('retry-after')) || 2;
+        if (retryAfterSec <= 3) {
+          await new Promise((r) => setTimeout(r, Math.max(800, retryAfterSec * 1000)));
+          groqResponse = await fetch(GROQ_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify(requestBody),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+        }
+      }
+
       if (!groqResponse.ok) {
         const errorPayload = await groqResponse.json().catch(() => null);
         const upstreamMessage = errorPayload?.error?.message;
@@ -193,7 +250,7 @@ async function runGroqAnalysis(metricsBody) {
           groqResponse.status === 401
             ? 'GROQ_API_KEY tidak valid atau ditolak oleh layanan Groq.'
             : groqResponse.status === 429
-              ? 'Batas laju (rate limit) Groq tercapai. Coba lagi beberapa saat.'
+              ? `Batas laju (rate limit) Groq tercapai${upstreamMessage ? `: ${upstreamMessage}` : '. Coba lagi beberapa saat.'}`
               : `Layanan Groq mengembalikan status ${groqResponse.status}${upstreamMessage ? `: ${upstreamMessage}` : '.'}`;
         return { status, payload: { error: message } };
       }
@@ -207,10 +264,21 @@ async function runGroqAnalysis(metricsBody) {
         };
       }
 
+      let roundReasoning = (assistantMsg.reasoning || assistantMsg.reasoning_content || '').trim();
+      let cleanContent = typeof assistantMsg.content === 'string' ? assistantMsg.content : '';
+      const thinkMatch = cleanContent.match(/<think>([\s\S]*?)<\/think>/i);
+      if (thinkMatch) {
+        if (!roundReasoning) roundReasoning = thinkMatch[1].trim();
+        cleanContent = cleanContent.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+      }
+      if (roundReasoning) {
+        reasoningChunks.push(roundReasoning);
+      }
+
       if (Array.isArray(assistantMsg.tool_calls) && assistantMsg.tool_calls.length > 0 && round < 2) {
         messages.push({
           role: 'assistant',
-          content: assistantMsg.content || null,
+          content: cleanContent || null,
           tool_calls: assistantMsg.tool_calls,
         });
 
@@ -228,7 +296,7 @@ async function runGroqAnalysis(metricsBody) {
         continue;
       }
 
-      finalMessage = assistantMsg;
+      finalMessage = { ...assistantMsg, content: cleanContent };
       break;
     }
 
@@ -240,7 +308,7 @@ async function runGroqAnalysis(metricsBody) {
       };
     }
 
-    // Kalibrasi di belakang layar: hitung respons good/bad + Looped Transformer Mini
+    // Kalibrasi di belakang layar: hitung respons good/bad + segmentasi probabilistik + Looped Transformer Mini
     const featureVec = metricsBody.fitur
       ? [
           Number(metricsBody.fitur.aktivitas ?? 50),
@@ -249,30 +317,49 @@ async function runGroqAnalysis(metricsBody) {
           Number(metricsBody.fitur.aktivitas_tangan ?? 50),
         ]
       : null;
+    const probSegReport = computeProbabilisticSegmentationSummary({
+      ratiosPct: metricsBody.segRatios || {},
+      motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+      handCount: taxonomy.counts?.person ? 1 : 0,
+      objectCounts: taxonomy.counts || {},
+    });
     const implicitPolarity =
       metricsBody.feedback === 'bad' || (Number(metricsBody.skor) || 0) < 48 ? 'bad' : 'good';
     const pipelineUpdate = recordResponseFeedback({
       polarity: metricsBody.feedback || implicitPolarity,
       features: featureVec,
       score: Number.isFinite(Number(metricsBody.skor)) ? Number(metricsBody.skor) : null,
+      entropy: probSegReport.normalizedEntropy,
+      deviceProfile: metricsBody.deviceProfile || null,
       seed: 42,
     });
-    const loopedEval = featureVec ? runLoopedTransformerInference(featureVec, { seed: 42 }) : null;
+    const validatedWeights =
+      pipelineUpdate.stages?.posttraining?.validatedWeights ||
+      pipelineUpdate.stages?.training?.validatedWeights;
+    const loopedEval = featureVec
+      ? runLoopedTransformerInference(featureVec, {
+          seed: 42,
+          deviceProfile: metricsBody.deviceProfile || null,
+        })
+      : null;
 
     return {
       status: 200,
       payload: {
         model,
         analysis,
-        reasoning: finalMessage?.reasoning?.trim() || null,
+        reasoning: reasoningChunks.length > 0 ? reasoningChunks.join('\n\n') : null,
         toolCalls: executedToolCalls,
         taxonomy,
         behindTheScenes: {
           modelType: 'LoopedTransformerMini',
           status: pipelineUpdate.status,
-          validatedWeights: pipelineUpdate.stages.training.validatedWeights,
+          validatedWeights,
           goodResponses: pipelineUpdate.stages.pretraining.goodResponses,
           badResponses: pipelineUpdate.stages.pretraining.badResponses,
+          posttraining: pipelineUpdate.stages.posttraining,
+          probabilisticSegmentation: probSegReport,
+          deviceSupport: pipelineUpdate.deviceSupport,
           inference: loopedEval,
         },
       },

@@ -219,7 +219,7 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
               message: {
                 role: 'assistant',
                 content: '',
-                reasoning: 'Memeriksa ambang keselamatan aktif sebelum menyetujui aksi.',
+                reasoning: 'Memeriksa ambang keselamatan aktif dan kalibrasi segmentasi probabilistik.',
                 tool_calls: [
                   {
                     id: 'call_threshold_1',
@@ -227,6 +227,14 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
                     function: {
                       name: 'get_safety_thresholds',
                       arguments: JSON.stringify({ locale: 'id' }),
+                    },
+                  },
+                  {
+                    id: 'call_probseg_1',
+                    type: 'function',
+                    function: {
+                      name: 'get_probabilistic_seg_and_calibration',
+                      arguments: JSON.stringify({ personPct: 16, handPct: 8, motionPct: 14 }),
                     },
                   },
                 ],
@@ -239,13 +247,13 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     }
     assert.equal(reqBody.model, 'qwen/qwen3.8-27b');
     assert.equal(reqBody.reasoning_format, 'parsed');
-    assert.ok(Array.isArray(reqBody.tools) && reqBody.tools.length >= 3);
+    assert.ok(Array.isArray(reqBody.tools) && reqBody.tools.length >= 4);
+    // Sengaja tidak mengirim reasoning di ronde final agar multi-round reasoning ronde 0 teruji
     return new Response(
       JSON.stringify({
         choices: [
           {
             message: {
-              reasoning: 'Evaluasi batas ISO 42001 & ISO/TS 15066 terpenuhi.',
               content: JSON.stringify({
                 decision: 'ALLOW',
                 reason: 'Instruksi aman dan mematuhi ISO 42001 serta ISO/TS 15066.',
@@ -423,7 +431,8 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.equal(criticalAllowed.evaluation.layer, 'llm_oversight');
     assert.equal(criticalAllowed.evaluation.model, 'qwen/qwen3.8-27b');
     assert.ok(criticalAllowed.evaluation.toolCallsExecuted.includes('get_safety_thresholds'));
-    assert.ok(criticalAllowed.evaluation.reasoning.length > 0);
+    assert.ok(criticalAllowed.evaluation.toolCallsExecuted.includes('get_probabilistic_seg_and_calibration'));
+    assert.match(criticalAllowed.evaluation.reasoning, /segmentasi probabilistik/i);
 
     // 5e. Verifikasi keutuhan review_log & data_access_log terenkripsi PQC
     const reviewAudit = await ctx.dispatchCommand('audit/verify', { storeName: 'review_log' });
@@ -473,16 +482,41 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     const rlPipeGet = await (await fetch(`${baseUrl}/api/rl?action=pipeline&good=16&bad=2&seed=42`)).json();
     assert.equal(rlPipeGet.status, 'VALIDATED');
     assert.equal(rlPipeGet.stages.training.modelType, 'LoopedTransformerMini');
+    assert.ok(rlPipeGet.stages.posttraining.calibratedTemperature > 0);
+    assert.equal(rlPipeGet.stages.posttraining.validatedWeights.length, 4);
+
+    const rlDevGet = await (await fetch(`${baseUrl}/api/rl?action=device_support`)).json();
+    assert.equal(rlDevGet.loopedTransformerSupported, true);
+
+    const rlProbSegGet = await (await fetch(`${baseUrl}/api/rl?action=probabilistic_seg&person=20&hand=10&motion=15`)).json();
+    assert.ok(rlProbSegGet.classPosteriors.person > 0);
+
+    const rlCamPost = await (
+      await fetch(`${baseUrl}/api/rl`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'camera_capture',
+          captureDataset: [{ f: [68, 82, 60, 75], polarity: 'good', trigger: 'camera_permission_granted' }],
+          ratiosPct: { person: 18, motion: 12 },
+          motionIntensity: 12,
+          deviceProfile: { hardwareConcurrency: 4, deviceMemoryGB: 7.7 },
+        }),
+      })
+    ).json();
+    assert.equal(rlCamPost.capturedAdded, 1);
+    assert.equal(rlCamPost.pipelineStatus, 'VALIDATED');
 
     const rlTransformerGet = await (await fetch(`${baseUrl}/api/rl?action=transformer&f=75,86,60,82`)).json();
     assert.equal(rlTransformerGet.modelType, 'LoopedTransformerMini');
     assert.equal(rlTransformerGet.predictedPolarity, 'good_response');
 
-    // Validasi juga sintaks HTML frontend (panel RLOps tersembunyi dari user) & OpenCV semantic segmentation metadata
+    // Validasi juga sintaks HTML frontend (panel RLOps tersembunyi dari user) & OpenCV semantic + probabilistic segmentation metadata
     assert.equal(visionEval.telemetry.visionFlow.semanticSegmentation.modelType, 'deterministic_flow_skin');
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.ratios.motionActivePct > 0);
+    assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.probabilisticSegmentation.classPosteriors.motion_active > 0);
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
-    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay'));
+    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay') && hbHtml.includes('pushBioCameraCapture'));
     assert.equal(hbHtml.includes('hbViewportSelect'), false);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);

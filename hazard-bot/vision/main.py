@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import math
 import os
 import time
 
@@ -181,6 +182,24 @@ def dispatch_command(req: dict) -> dict:
         person_only_px = int(np.sum(skin_mask & (~motion_mask)))
         motion_px = int(np.sum(motion_mask))
         bg_px = int(w_grid * h_grid) - person_only_px - motion_px
+        bg_frac = max(1e-4, bg_px / total_px)
+        person_frac = max(1e-4, person_only_px / total_px)
+        motion_frac = max(1e-4, motion_px / total_px)
+
+        # Posterior Softmax segmentasi probabilistik + entropi Shannon
+        tau = 1.15
+        logits = [
+            math.log(bg_frac) / tau,
+            (math.log(person_frac) + person_frac * 2.1) / tau,
+            (math.log(motion_frac) + motion_frac * 1.5) / tau,
+        ]
+        max_z = max(logits)
+        exps = [math.exp(max(-25.0, min(25.0, z - max_z))) for z in logits]
+        sum_exp = sum(exps) or 1.0
+        probs = [e / sum_exp for e in exps]
+        norm_entropy = max(0.0, min(1.0, -sum(max(1e-9, p) * math.log(max(1e-9, p)) for p in probs) / math.log(3.0)))
+        sorted_probs = sorted(probs, reverse=True)
+        conf_margin = max(0.0, min(1.0, sorted_probs[0] - sorted_probs[1]))
 
         intent_label = "approaching_hazard" if (mean_div > 0.35 and mean_mag > 1.2) else ("retreating" if (mean_div < -0.35 and mean_mag > 1.0) else "stationary")
         stress_score = min(1.0, (mean_mag * 0.12) + (mag_jitter * 0.25))
@@ -206,6 +225,16 @@ def dispatch_command(req: dict) -> dict:
                         "backgroundPct": round((bg_px / total_px) * 100.0, 2),
                         "personPct": round((person_only_px / total_px) * 100.0, 2),
                         "motionActivePct": round((motion_px / total_px) * 100.0, 2),
+                    },
+                    "probabilisticSegmentation": {
+                        "temperature": tau,
+                        "classPosteriors": {
+                            "background": round(probs[0], 4),
+                            "person": round(probs[1], 4),
+                            "motion_active": round(probs[2], 4),
+                        },
+                        "normalizedEntropy": round(norm_entropy, 4),
+                        "confidenceMargin": round(conf_margin, 4),
                     },
                 },
             },

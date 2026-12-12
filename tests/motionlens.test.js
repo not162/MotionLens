@@ -193,7 +193,7 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
       assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
       const sent = JSON.parse(init.body);
       assert.equal(sent.model, 'qwen/qwen3.8-27b');
-      assert.equal(sent.reasoning_effort, 'default');
+      assert.equal(sent.reasoning_effort, 'low');
       assert.equal(sent.reasoning_format, 'parsed');
 
       round += 1;
@@ -204,6 +204,7 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
               {
                 message: {
                   role: 'assistant',
+                  reasoning: 'Memanggil tool taksonomi objek, Readiness Rust, dan Segmentasi Probabilistik.',
                   content: null,
                   tool_calls: [
                     {
@@ -225,6 +226,14 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
                         }),
                       },
                     },
+                    {
+                      id: 'call_prob_1',
+                      type: 'function',
+                      function: {
+                        name: 'get_probabilistic_seg_and_calibration',
+                        arguments: JSON.stringify({ person: 18, hand: 10, motion: 16 }),
+                      },
+                    },
                   ],
                 },
               },
@@ -234,13 +243,13 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
         );
       }
 
+      // Ronde final sengaja tanpa field reasoning untuk memastikan reasoning ronde-0 tetap dipertahankan
       return new Response(
         JSON.stringify({
           choices: [
             {
               message: {
                 role: 'assistant',
-                reasoning: 'Objek meliputi manusia, buah, dan pulpen (benda mati).',
                 content: 'Ringkasan: Aktivitas seimbang. Kekuatan: Interaksi tangan tinggi.',
               },
             },
@@ -261,17 +270,21 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
           durasi_detik: 10,
           kelas: ['person', 'ballpoint', 'apple'],
           timeline_gerak: [12, 14, 15],
+          segRatios: { person: 18, hand: 10, fruit: 5, living: 0, object: 8, motion: 16 },
+          deviceProfile: { hardwareConcurrency: 4, deviceMemoryGB: 8 },
         }),
       })
     );
     assert.equal(postOk.status, 200);
     const okJson = await postOk.json();
     assert.equal(okJson.model, 'qwen/qwen3.8-27b');
-    assert.equal(okJson.toolCalls.length, 2);
-    assert.match(okJson.reasoning, /pulpen/);
+    assert.equal(okJson.toolCalls.length, 3);
+    assert.match(okJson.reasoning, /Segmentasi Probabilistik/);
     assert.match(okJson.analysis, /Ringkasan/);
     assert.equal(okJson.behindTheScenes.modelType, 'LoopedTransformerMini');
     assert.equal(okJson.behindTheScenes.validatedWeights.length, 4);
+    assert.ok(okJson.behindTheScenes.probabilisticSegmentation.classPosteriors.person > 0);
+    assert.ok(okJson.behindTheScenes.deviceSupport.loopedTransformerSupported === true);
     assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
   } finally {
     globalThis.fetch = origFetch;
@@ -305,6 +318,9 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'segModeSelect',
     'computeFrameMotionAndSegmentation',
     'syncBackgroundCalibration',
+    'probeClientDeviceCapabilities',
+    'computeClientProbabilisticSeg',
+    'flushRealtimeCameraCapture',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
@@ -392,4 +408,63 @@ test('7. Verifikasi 10 rumus matematika pre-training, LoopedTransformerMini, ant
   await rlHandler.fetch(new Request('https://localhost/api/rl?action=benchmark&seed=42'));
   const cachedElapsedMs = performance.now() - t0;
   assert.ok(cachedElapsedMs < 35, `Expected cached RL response < 35ms, got ${cachedElapsedMs}ms`);
+});
+
+test('8. Verifikasi Segmentasi Probabilistik, cek kompatibilitas device, post-training & capture real-time kamera', async () => {
+  const { PROBABILISTIC_CLASSES, computeProbabilisticSegmentationSummary } = await import('../lib/ml/probabilisticSeg.js');
+  const { probeDeviceSupport } = await import('../lib/ml/loopedTransformer.js');
+
+  assert.equal(PROBABILISTIC_CLASSES.length, 7);
+  const seg = computeProbabilisticSegmentationSummary({
+    ratiosPct: { person: 22, hand: 12, fruit: 5, living: 0, object: 10, motion: 18 },
+    motionIntensity: 18,
+    handCount: 1,
+  });
+  const probSum = Object.values(seg.classPosteriors).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(probSum - 1.0) < 0.02, `Softmax sum harus ~1.0, dapat ${probSum}`);
+  assert.ok(seg.normalizedEntropy >= 0 && seg.normalizedEntropy <= 1);
+  assert.ok(seg.confidenceMargin >= 0 && seg.confidenceMargin <= 1);
+
+  const constrained = probeDeviceSupport({ hardwareConcurrency: 4, deviceMemoryGB: 7.7 });
+  assert.equal(constrained.loopedTransformerSupported, true);
+  assert.ok(constrained.supportedMaxLoops <= 4);
+
+  const devRes = await rlHandler.fetch(new Request('https://localhost/api/rl?action=device_support'));
+  assert.equal(devRes.status, 200);
+  const devJson = await devRes.json();
+  assert.equal(devJson.loopedTransformerSupported, true);
+
+  const segRes = await rlHandler.fetch(new Request('https://localhost/api/rl?action=probabilistic_seg&person=25&hand=10&motion=16'));
+  assert.equal(segRes.status, 200);
+  const segJson = await segRes.json();
+  assert.ok(segJson.classPosteriors.person > 0);
+
+  const capRes = await rlHandler.fetch(
+    new Request('https://localhost/api/rl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'camera_capture',
+        captureDataset: [
+          { f: [68, 84, 60, 100], entropy: 0.42, polarity: 'good', trigger: 'camera_permission_granted' },
+          { f: [54, 72, 40, 80], entropy: 0.51, polarity: 'good', trigger: 'realtime_stream' },
+        ],
+        ratiosPct: { person: 20, hand: 12, fruit: 0, living: 0, object: 8, motion: 16 },
+        motionIntensity: 16,
+        handCount: 1,
+        objectCounts: { person: 1, cup: 1 },
+        deviceProfile: { hardwareConcurrency: 4, deviceMemoryGB: 7.7, facingMode: 'environment' },
+      }),
+    })
+  );
+  assert.equal(capRes.status, 200);
+  const capJson = await capRes.json();
+  assert.equal(capJson.capturedAdded, 2);
+  assert.equal(capJson.pipelineStatus, 'VALIDATED');
+  assert.equal(capJson.stages.pretraining.anchorWeights.length, 4);
+  assert.equal(capJson.stages.training.modelType, 'LoopedTransformerMini');
+  assert.ok(capJson.stages.posttraining.calibratedTemperature > 0);
+  assert.ok(capJson.stages.posttraining.eceAfter <= capJson.stages.posttraining.eceBefore + 1e-6);
+  assert.equal(capJson.stages.posttraining.validatedWeights.length, 4);
+  assert.equal(capJson.validatedWeights.length, 4);
 });

@@ -896,11 +896,17 @@
       handCropCanvas.height = 224;
       const handCropCtx = handCropCanvas.getContext('2d');
 
-      // State kalibrasi pembobotan, Looped Transformer & RL tersembunyi di belakang layar
+      // State kalibrasi pembobotan, Looped Transformer, segmentasi probabilistik & RL di belakang layar
       let calibratedWeights = [...DEFAULT_WEIGHTS];
       let hiddenGoodResponses = 14;
       let hiddenBadResponses = 3;
       let frameTimeEmaMs = 16;
+      let adaptiveCaptureIntervalMs = 1200;
+      let lastCaptureSampleMs = 0;
+      let lastCaptureFlushMs = 0;
+      let prevCaptureMotion = 0;
+      let isCaptureSyncInFlight = false;
+      const realtimeCaptureBuffer = [];
 
       // State aplikasi
       let objectModel = null;
@@ -954,21 +960,156 @@
         statusMessageEl.className = `status-banner visible ${type}`;
       }
 
-      // Sinkronisasi di belakang layar: pre-train / feedback good vs bad response / Looped Transformer Mini
+      function probeClientDeviceCapabilities() {
+        const cores = Number(navigator.hardwareConcurrency) || 4;
+        const deviceMemoryGB = Number(navigator.deviceMemory) || 4;
+        const isConstrained = cores <= 4 || deviceMemoryGB <= 8;
+        return {
+          hardwareConcurrency: cores,
+          deviceMemoryGB,
+          facingMode: cameraFacingMode,
+          deviceTier: isConstrained ? 'constrained' : 'standard'
+        };
+      }
+
+      // Segmentasi probabilistik client-side (Softmax posterior & entropi Shannon tanpa unggah piksel)
+      function computeClientProbabilisticSeg() {
+        const person = Number(latestSemanticRatios.person || 0) / 100;
+        const hand = Number(latestSemanticRatios.hand || 0) / 100;
+        const fruit = Number(latestSemanticRatios.fruit || 0) / 100;
+        const living = Number(latestSemanticRatios.living || 0) / 100;
+        const obj = Number(latestSemanticRatios.object || 0) / 100;
+        const motionFrac = Math.min(1, Math.max(Number(latestSemanticRatios.motion || 0), currentMotionIntensity || 0) / 100);
+        const bg = Math.max(0.05, 1 - Math.min(1, person + hand + fruit + living + obj + motionFrac));
+
+        const handPresence = latestHandLandmarks.length > 0 ? 1 : 0;
+        const logits = [
+          Math.log(bg + 1e-4),
+          Math.log(person + 1e-4) + person * 2.1,
+          Math.log(hand + 1e-4) + handPresence * 0.45,
+          Math.log(fruit + 1e-4) + fruit * 1.8,
+          Math.log(living + 1e-4) + living * 1.7,
+          Math.log(obj + 1e-4) + obj * 1.4,
+          Math.log(motionFrac + 1e-4) + motionFrac * 1.5
+        ];
+        const tau = 1.15;
+        const scaled = logits.map((z) => z / tau);
+        const maxZ = Math.max(...scaled);
+        const exps = scaled.map((s) => Math.exp(Math.max(-25, Math.min(25, s - maxZ))));
+        const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
+        const probs = exps.map((e) => e / sumExp);
+
+        let entropy = 0;
+        for (const p of probs) {
+          const safeP = Math.max(1e-9, p);
+          entropy -= safeP * Math.log(safeP);
+        }
+        const normalizedEntropy = Math.max(0, Math.min(1, entropy / Math.log(probs.length)));
+        const f1 = Math.min(100, (currentMotionIntensity || 0) * 5);
+        const f2 = Math.max(0, 100 - Math.abs((currentMotionIntensity || 0) - prevCaptureMotion) * 10);
+        const f3 = Math.min(100, Math.max(1, sessionUniqueClasses.size || latestObjectDetections.length) * 20);
+        const f4 = latestHandLandmarks.length > 0 ? 100 : (Number(latestSemanticRatios.hand || 0) > 0 ? 60 : 0);
+        prevCaptureMotion = currentMotionIntensity || 0;
+
+        return {
+          features: [
+            Number(f1.toFixed(2)),
+            Number(f2.toFixed(2)),
+            Number(f3.toFixed(2)),
+            Number(f4.toFixed(2))
+          ],
+          normalizedEntropy: Number(normalizedEntropy.toFixed(4)),
+          polarity: normalizedEntropy < 0.72 ? 'good' : 'bad'
+        };
+      }
+
+      // Mengirim dataset numerik ringan ke pipeline pre-train -> train -> post-train saat izin kamera diberikan & streaming
+      async function flushRealtimeCameraCapture({ trigger = 'stream', force = false } = {}) {
+        if (isCaptureSyncInFlight) return;
+        const now = performance.now();
+        if (!force && realtimeCaptureBuffer.length === 0 && now - lastCaptureFlushMs < adaptiveCaptureIntervalMs) {
+          return;
+        }
+
+        const probObs = computeClientProbabilisticSeg();
+        if (realtimeCaptureBuffer.length === 0) {
+          realtimeCaptureBuffer.push({
+            f: probObs.features,
+            entropy: probObs.normalizedEntropy,
+            polarity: probObs.polarity,
+            trigger
+          });
+        }
+        const batch = realtimeCaptureBuffer.splice(0, 8);
+        isCaptureSyncInFlight = true;
+        lastCaptureFlushMs = now;
+
+        const objectCounts = {};
+        for (const det of [...latestObjectDetections, ...latestSecondaryDetections]) {
+          if (det?.class) {
+            objectCounts[det.class] = (objectCounts[det.class] || 0) + 1;
+          }
+        }
+
+        try {
+          const res = await fetch('/api/rl', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'camera_capture',
+              captureDataset: batch,
+              ratiosPct: { ...latestSemanticRatios },
+              motionIntensity: Number((currentMotionIntensity || 0).toFixed(2)),
+              handCount: latestHandLandmarks.length,
+              objectCounts,
+              deviceProfile: probeClientDeviceCapabilities()
+            })
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Number.isFinite(data?.deviceSupport?.cameraCaptureIntervalMs)) {
+            adaptiveCaptureIntervalMs = Math.max(800, data.deviceSupport.cameraCaptureIntervalMs);
+          }
+          const nextWeights =
+            data?.stages?.posttraining?.validatedWeights ||
+            data?.stages?.training?.validatedWeights ||
+            data?.validatedWeights;
+          if (Array.isArray(nextWeights) && nextWeights.length === 4 && nextWeights.every(Number.isFinite)) {
+            calibratedWeights = nextWeights;
+            if (lastReportData) renderReportView();
+          }
+        } catch {
+          // Diam-diam agar offline/error tidak mengganggu kamera maupun FPS
+        } finally {
+          isCaptureSyncInFlight = false;
+        }
+      }
+
+      // Sinkronisasi di belakang layar: pre-train / train / post-train / Looped Transformer Mini
       async function syncBackgroundCalibration(polarity = null, features = null, score = null) {
         if (polarity === 'good') hiddenGoodResponses += 1;
         else if (polarity === 'bad') hiddenBadResponses += 1;
 
+        const deviceProfile = probeClientDeviceCapabilities();
         try {
-          const endpoint = polarity
-            ? `/api/rl?action=feedback&polarity=${encodeURIComponent(polarity)}${
-                Array.isArray(features) ? `&f=${features.map((v) => v.toFixed(1)).join(',')}` : ''
-              }${score !== null ? `&score=${score.toFixed(1)}` : ''}`
-            : `/api/rl?action=pretrain`;
-          const res = await fetch(endpoint);
+          const res = await fetch('/api/rl', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(
+              polarity
+                ? { action: 'feedback', polarity, f: features, score, deviceProfile }
+                : { action: 'pretrain', deviceProfile }
+            )
+          });
           if (!res.ok) return;
           const data = await res.json();
-          const nextWeights = data?.stages?.training?.validatedWeights || data?.validatedWeights;
+          if (Number.isFinite(data?.deviceSupport?.cameraCaptureIntervalMs)) {
+            adaptiveCaptureIntervalMs = Math.max(800, data.deviceSupport.cameraCaptureIntervalMs);
+          }
+          const nextWeights =
+            data?.stages?.posttraining?.validatedWeights ||
+            data?.stages?.training?.validatedWeights ||
+            data?.validatedWeights;
           if (Array.isArray(nextWeights) && nextWeights.length === 4 && nextWeights.every(Number.isFinite)) {
             calibratedWeights = nextWeights;
             if (lastReportData) renderReportView();
@@ -1488,6 +1629,21 @@
 
           drawOverlay(segActive);
           updateTelemetryDisplay();
+          if (sourceType === 'camera' && now - lastCaptureSampleMs >= Math.max(350, adaptiveCaptureIntervalMs / 2)) {
+            lastCaptureSampleMs = now;
+            const obs = computeClientProbabilisticSeg();
+            if (realtimeCaptureBuffer.length < 16) {
+              realtimeCaptureBuffer.push({
+                f: obs.features,
+                entropy: obs.normalizedEntropy,
+                polarity: obs.polarity,
+                trigger: 'realtime_stream'
+              });
+            }
+            if (realtimeCaptureBuffer.length >= 2 || now - lastCaptureFlushMs >= adaptiveCaptureIntervalMs) {
+              flushRealtimeCameraCapture({ trigger: 'realtime_stream' });
+            }
+          }
           frameTimeEmaMs = frameTimeEmaMs * 0.8 + (performance.now() - loopStart) * 0.2;
         }
 
@@ -1512,6 +1668,8 @@
       function cleanupVideoSource() {
         sourceGeneration += 1;
         stopProcessingLoop();
+        realtimeCaptureBuffer.length = 0;
+        isCaptureSyncInFlight = false;
         if (sampleTimerId !== null) {
           clearInterval(sampleTimerId);
           sampleTimerId = null;
@@ -1625,6 +1783,7 @@
 
           syncActionButtons();
           startProcessingLoop();
+          flushRealtimeCameraCapture({ trigger: 'camera_permission_granted', force: true });
           const modeLabel = cameraFacingMode === 'user' ? 'Depan' : 'Belakang';
           showStatusMessage(`Kamera ${modeLabel} aktif. Tekan "Mulai" untuk merekam sesi analisis.`, 'success');
         } catch (error) {
@@ -2044,7 +2203,9 @@
           skor: Number(score.toFixed(1)),
           durasi_detik: lastReportData.durationSeconds,
           kelas: lastReportData.classes,
-          timeline_gerak: lastReportData.timelinePerSecond
+          timeline_gerak: lastReportData.timelinePerSecond,
+          segRatios: { ...latestSemanticRatios },
+          deviceProfile: probeClientDeviceCapabilities()
         };
 
         analyzeAiBtn.disabled = true;
@@ -2068,6 +2229,7 @@
           const serverWeights = data?.behindTheScenes?.validatedWeights;
           if (Array.isArray(serverWeights) && serverWeights.length === 4 && serverWeights.every(Number.isFinite)) {
             calibratedWeights = serverWeights;
+            if (lastReportData) renderReportView();
           }
 
           const lines = [];

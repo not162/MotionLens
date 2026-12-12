@@ -10,12 +10,15 @@ import {
   runProductionOpsReport,
   runBackgroundTransformerPipeline,
   recordResponseFeedback,
+  ingestRealTimeCameraCapture,
   runLoopedTransformerInference,
   getBehindTheScenesSummary,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
 } from '../lib/rl/benchmark.js';
+import { probeDeviceSupport } from '../lib/ml/loopedTransformer.js';
+import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 import { summarizeTaxonomyList } from '../lib/taxonomy.js';
 
 function jsonResponse(payload, status = 200) {
@@ -54,6 +57,9 @@ function handleAction(action, params) {
         sampleEfficiency: 'GET /api/rl?action=sample_efficiency&seed=42',
         productionOps: 'GET /api/rl?action=production_ops&algo=ppo&seed=42',
         backgroundPipeline: 'GET /api/rl?action=pipeline&good=14&bad=3&seed=42',
+        cameraCapture: 'GET /api/rl?action=camera_capture&person=18&hand=10&object=6&motion=22',
+        probabilisticSeg: 'GET /api/rl?action=probabilistic_seg&person=18&hand=10&object=6&motion=22',
+        deviceSupport: 'GET /api/rl?action=device_support',
         loopedTransformer: 'GET /api/rl?action=transformer&f=72,85,60,78',
         responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
         behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
@@ -107,17 +113,63 @@ function handleAction(action, params) {
     });
   }
 
+  if (action === 'device_support') {
+    return probeDeviceSupport(params.deviceProfile || null);
+  }
+
+  if (action === 'probabilistic_seg') {
+    return computeProbabilisticSegmentationSummary({
+      ratiosPct: params.ratiosPct || {
+        person: Number(params.person ?? 15),
+        hand: Number(params.hand ?? 8),
+        fruit: Number(params.fruit ?? 0),
+        living: Number(params.living ?? 0),
+        object: Number(params.object ?? 6),
+        motion: Number(params.motion ?? 12),
+      },
+      motionIntensity: Number(params.motion ?? 12),
+      handCount: Number(params.hands ?? 1),
+    });
+  }
+
+  if (action === 'camera_capture') {
+    const rawF = Array.isArray(params.f)
+      ? params.f.map(Number)
+      : (params.f ? String(params.f).split(',').map(Number) : [64, 78, 40, 75]);
+    const defaultCapture = Array.isArray(params.captureDataset)
+      ? params.captureDataset
+      : [{ f: rawF.length === 4 ? rawF : [64, 78, 40, 75], polarity: params.polarity || 'good' }];
+
+    return ingestRealTimeCameraCapture({
+      captureDataset: defaultCapture,
+      ratiosPct: params.ratiosPct || {
+        person: Number(params.person ?? 15),
+        hand: Number(params.hand ?? 8),
+        fruit: Number(params.fruit ?? 0),
+        living: Number(params.living ?? 0),
+        object: Number(params.object ?? 6),
+        motion: Number(params.motion ?? 14),
+      },
+      motionIntensity: Number(params.motion ?? 14),
+      handCount: Number(params.hands ?? 1),
+      objectCounts: params.objectCounts || {},
+      deviceProfile: params.deviceProfile || null,
+      seed,
+    });
+  }
+
   if (action === 'pipeline') {
     return runBackgroundTransformerPipeline({
       samples: Array.isArray(params.samples) ? params.samples : null,
       goodResponses: params.good !== undefined && params.good !== null ? Number(params.good) : null,
       badResponses: params.bad !== undefined && params.bad !== null ? Number(params.bad) : null,
+      deviceProfile: params.deviceProfile || null,
       seed,
     });
   }
 
   if (action === 'pretrain') {
-    return getBehindTheScenesSummary({ seed });
+    return getBehindTheScenesSummary({ seed, deviceProfile: params.deviceProfile || null });
   }
 
   if (action === 'transformer') {
@@ -138,6 +190,8 @@ function handleAction(action, params) {
       polarity: params.polarity || 'good',
       features,
       score,
+      entropy: params.entropy !== undefined && params.entropy !== null ? Number(params.entropy) : null,
+      deviceProfile: params.deviceProfile || null,
       seed,
     });
   }
@@ -194,6 +248,13 @@ export default {
         f: url.searchParams.get('f'),
         polarity: url.searchParams.get('polarity'),
         score: url.searchParams.get('score'),
+        person: url.searchParams.get('person'),
+        hand: url.searchParams.get('hand'),
+        fruit: url.searchParams.get('fruit'),
+        living: url.searchParams.get('living'),
+        object: url.searchParams.get('object'),
+        motion: url.searchParams.get('motion'),
+        hands: url.searchParams.get('hands'),
       };
       const result = handleAction(action, params);
       if (!result) {

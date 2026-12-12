@@ -17,8 +17,10 @@ import {
 import {
   computeMathPretrainPriors,
   LoopedTransformerMini,
+  probeDeviceSupport,
   runBehindTheScenesTrainingPipeline,
 } from '../ml/loopedTransformer.js';
+import { computeProbabilisticSegmentationSummary } from '../ml/probabilisticSeg.js';
 
 const RESULT_CACHE = new Map();
 const MAX_CACHE_ENTRIES = 48;
@@ -39,9 +41,19 @@ function getMemoized(cacheKey, computeFn) {
 const BEHIND_THE_SCENES_STATE = {
   goodResponses: 14,
   badResponses: 3,
+  cameraCaptureEvents: 0,
   feedbackLog: [],
   latestPipeline: null,
+  latestProbabilisticSeg: null,
 };
+
+export function extractValidatedWeights(pipelineReport) {
+  return (
+    pipelineReport?.stages?.posttraining?.validatedWeights ||
+    pipelineReport?.stages?.training?.validatedWeights ||
+    [0.35, 0.25, 0.20, 0.20]
+  );
+}
 
 const BENCHMARK_SCENARIOS = [
   { name: 'nominal', episodes: 8 },
@@ -414,6 +426,7 @@ export function runBackgroundTransformerPipeline({
   samples = null,
   goodResponses = null,
   badResponses = null,
+  deviceProfile = null,
   seed = 42,
 } = {}) {
   const g = goodResponses !== null ? Number(goodResponses) : BEHIND_THE_SCENES_STATE.goodResponses;
@@ -422,7 +435,7 @@ export function runBackgroundTransformerPipeline({
     ? samples
     : (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 6 ? BEHIND_THE_SCENES_STATE.feedbackLog : null);
 
-  if (!mergedSamples) {
+  if (!mergedSamples && !deviceProfile) {
     return getMemoized(`pipe:${g}:${b}:${seed}`, () => {
       const report = runBehindTheScenesTrainingPipeline({ goodResponses: g, badResponses: b, seed });
       BEHIND_THE_SCENES_STATE.latestPipeline = report;
@@ -434,58 +447,132 @@ export function runBackgroundTransformerPipeline({
     samples: mergedSamples,
     goodResponses: g,
     badResponses: b,
+    deviceProfile,
     seed,
   });
   BEHIND_THE_SCENES_STATE.latestPipeline = report;
   return report;
 }
 
-export function recordResponseFeedback({ polarity = 'good', features = null, score = null, seed = 42 } = {}) {
+export function recordResponseFeedback({
+  polarity = 'good',
+  features = null,
+  score = null,
+  entropy = null,
+  deviceProfile = null,
+  seed = 42,
+} = {}) {
   const isGood = polarity === 'good' || polarity === 'good_response';
   if (isGood) BEHIND_THE_SCENES_STATE.goodResponses += 1;
   else BEHIND_THE_SCENES_STATE.badResponses += 1;
 
   if (Array.isArray(features) && features.length === 4) {
-    if (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 120) {
+    if (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 64) {
       BEHIND_THE_SCENES_STATE.feedbackLog.shift();
     }
     BEHIND_THE_SCENES_STATE.feedbackLog.push({
       f: features.map(Number),
       y: score !== null && Number.isFinite(Number(score)) ? Number(score) : undefined,
+      entropy: entropy !== null && Number.isFinite(Number(entropy)) ? Number(entropy) : undefined,
       explicitFeedback: isGood ? 'good' : 'bad',
     });
   }
 
-  return runBackgroundTransformerPipeline({ seed });
+  return runBackgroundTransformerPipeline({ deviceProfile, seed });
 }
 
-export function runLoopedTransformerInference(features = [70, 82, 60, 80], { seed = 42 } = {}) {
-  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ seed });
-  const model = new LoopedTransformerMini({ seed });
-  model.scoreWeights = [...pipeline.stages.training.validatedWeights];
-  const inference = model.forward(features);
+// Menangkap dataset real-time saat izin akses kamera diberikan & stream berjalan -> Pre-Train -> Train -> Post-Train
+export function ingestRealTimeCameraCapture({
+  captureDataset = [],
+  ratiosPct = {},
+  motionIntensity = 0,
+  handCount = 0,
+  objectCounts = {},
+  deviceProfile = null,
+  seed = 42,
+} = {}) {
+  BEHIND_THE_SCENES_STATE.cameraCaptureEvents += 1;
+  const probSeg = computeProbabilisticSegmentationSummary({
+    ratiosPct,
+    motionIntensity,
+    handCount,
+    objectCounts,
+  });
+  BEHIND_THE_SCENES_STATE.latestProbabilisticSeg = probSeg;
+
+  const incoming = Array.isArray(captureDataset) ? captureDataset : [];
+  for (const item of incoming.slice(0, 24)) {
+    if (!item || !Array.isArray(item.f) || item.f.length !== 4) continue;
+    const f = item.f.map(Number);
+    const heuristic = 0.35 * f[0] + 0.25 * f[1] + 0.20 * f[2] + 0.20 * f[3];
+    const isGood = item.polarity ? item.polarity === 'good' : (heuristic >= 55 && f[1] >= 42);
+    if (isGood) BEHIND_THE_SCENES_STATE.goodResponses += 1;
+    else BEHIND_THE_SCENES_STATE.badResponses += 1;
+
+    if (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 64) {
+      BEHIND_THE_SCENES_STATE.feedbackLog.shift();
+    }
+    BEHIND_THE_SCENES_STATE.feedbackLog.push({
+      f,
+      y: Number.isFinite(Number(item.y)) ? Number(item.y) : undefined,
+      entropy: Number.isFinite(Number(item.entropy)) ? Number(item.entropy) : probSeg.normalizedEntropy,
+      explicitFeedback: isGood ? 'good' : 'bad',
+      source: 'realtime_camera_capture',
+    });
+  }
+
+  const pipelineReport = runBackgroundTransformerPipeline({ deviceProfile, seed });
+  return {
+    capturedAdded: incoming.length,
+    totalCameraCaptureEvents: BEHIND_THE_SCENES_STATE.cameraCaptureEvents,
+    probabilisticSegmentation: probSeg,
+    deviceSupport: pipelineReport.deviceSupport,
+    pipelineStatus: pipelineReport.status,
+    validatedWeights: extractValidatedWeights(pipelineReport),
+    stages: pipelineReport.stages,
+  };
+}
+
+export function runLoopedTransformerInference(features = [70, 82, 60, 80], { seed = 42, deviceProfile = null } = {}) {
+  const support = probeDeviceSupport(deviceProfile);
+  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ deviceProfile, seed });
+  const model = new LoopedTransformerMini({
+    seed,
+    maxLoops: support.supportedMaxLoops,
+    sparsityKeepRatio: support.sparsityKeepRatio,
+  });
+  model.scoreWeights = [...extractValidatedWeights(pipeline)];
+  const inference = model.forward(features, { earlyExitEps: support.earlyExitEps });
   return {
     modelType: 'LoopedTransformerMini',
+    deviceSupport: support,
     validatedWeights: model.scoreWeights,
     ...inference,
   };
 }
 
-export function getBehindTheScenesSummary({ seed = 42 } = {}) {
-  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ seed });
+export function getBehindTheScenesSummary({ seed = 42, deviceProfile = null } = {}) {
+  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ deviceProfile, seed });
   const priors = computeMathPretrainPriors({
     goodResponses: BEHIND_THE_SCENES_STATE.goodResponses,
     badResponses: BEHIND_THE_SCENES_STATE.badResponses,
+    numLoops: pipeline.deviceSupport?.supportedMaxLoops || 4,
   });
   return {
     hiddenFromUserViews: true,
+    cameraCaptureEvents: BEHIND_THE_SCENES_STATE.cameraCaptureEvents,
     goodResponses: BEHIND_THE_SCENES_STATE.goodResponses,
     badResponses: BEHIND_THE_SCENES_STATE.badResponses,
     feedbackBufferSize: BEHIND_THE_SCENES_STATE.feedbackLog.length,
-    validatedWeights: pipeline.stages.training.validatedWeights,
+    validatedWeights: extractValidatedWeights(pipeline),
     antiDegradationPassed: pipeline.antiDegradationPassed,
     status: pipeline.status,
+    deviceSupport: pipeline.deviceSupport,
+    latestProbabilisticSegmentation:
+      BEHIND_THE_SCENES_STATE.latestProbabilisticSeg ||
+      computeProbabilisticSegmentationSummary({ ratiosPct: { person: 12, hand: 8, motion: 15 }, handCount: 1 }),
     qprConfidence: priors.qprConfidence,
+    posttraining: pipeline.stages.posttraining,
     mathBounds: pipeline.stages.validation.mathBounds,
   };
 }

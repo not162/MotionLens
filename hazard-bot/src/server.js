@@ -27,10 +27,14 @@ import {
   recordResponseFeedback,
   runLoopedTransformerInference,
   getBehindTheScenesSummary,
+  ingestRealTimeCameraCapture,
+  extractValidatedWeights,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
 } from './rl/benchmark.js';
+import { probeDeviceSupport } from './ml/loopedTransformer.js';
+import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
 
 const READONLY_GET_ACTIONS = new Set(['read_telemetry', 'status_check', 'query_guidance']);
@@ -217,7 +221,9 @@ export async function createHazardBotContext(options = {}) {
         behindTheScenes: {
           modelType: 'LoopedTransformerMini',
           status: calibration.status,
-          validatedWeights: calibration.stages.training.validatedWeights,
+          validatedWeights: extractValidatedWeights(calibration),
+          probabilisticSegmentation: calibration.latestProbabilisticSeg || calibration.stages?.labelling?.probabilisticSegSummary || null,
+          deviceSupport: calibration.deviceSupport || null,
         },
       };
     }
@@ -310,6 +316,9 @@ export async function createHazardBotContext(options = {}) {
             rlTrain: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
             rlRegression: 'GET /api/rl?action=regression&algo=ppo&seed=42',
             rlExportRust: 'GET /api/rl?action=export_rust_data&algo=world_model_mbpo&seed=42',
+            rlDeviceSupport: 'GET /api/rl?action=device_support',
+            rlProbabilisticSeg: 'GET /api/rl?action=probabilistic_seg&person=18&hand=10&motion=14',
+            rlCameraCapture: 'POST /api/rl {"action":"camera_capture",...}',
             taxonomy: 'GET /api/taxonomy?labels=person,ballpoint,apple,cat',
             audit: 'GET /api/audit?storeName=review_log',
             actionReadonly: 'GET /api/action?actionType=query_guidance&commandText=status&locale=id',
@@ -348,17 +357,62 @@ export async function createHazardBotContext(options = {}) {
         return runProductionOpsReport({ algo: prodAlgo, seed, telemetryOverrides });
       }
 
+      if (action === 'device_support') {
+        return probeDeviceSupport(body?.deviceProfile || null);
+      }
+
+      if (action === 'probabilistic_seg') {
+        return computeProbabilisticSegmentationSummary({
+          ratiosPct: body?.ratiosPct || {
+            person: Number(body?.person ?? 15),
+            hand: Number(body?.hand ?? 8),
+            fruit: Number(body?.fruit ?? 0),
+            living: Number(body?.living ?? 0),
+            object: Number(body?.object ?? 6),
+            motion: Number(body?.motion ?? 12),
+          },
+          motionIntensity: Number(body?.motion ?? 12),
+          handCount: Number(body?.hands ?? 1),
+        });
+      }
+
+      if (action === 'camera_capture') {
+        const rawF = Array.isArray(body?.f)
+          ? body.f.map(Number)
+          : (body?.f ? String(body.f).split(',').map(Number) : [64, 78, 40, 75]);
+        const defaultCapture = Array.isArray(body?.captureDataset)
+          ? body.captureDataset
+          : [{ f: rawF.length === 4 ? rawF : [64, 78, 40, 75], polarity: body?.polarity || 'good' }];
+        return ingestRealTimeCameraCapture({
+          captureDataset: defaultCapture,
+          ratiosPct: body?.ratiosPct || {
+            person: Number(body?.person ?? 15),
+            hand: Number(body?.hand ?? 8),
+            fruit: Number(body?.fruit ?? 0),
+            living: Number(body?.living ?? 0),
+            object: Number(body?.object ?? 6),
+            motion: Number(body?.motion ?? 14),
+          },
+          motionIntensity: Number(body?.motion ?? 14),
+          handCount: Number(body?.hands ?? 1),
+          objectCounts: body?.objectCounts || {},
+          deviceProfile: body?.deviceProfile || null,
+          seed,
+        });
+      }
+
       if (action === 'pipeline') {
         return runBackgroundTransformerPipeline({
           samples: Array.isArray(body?.samples) ? body.samples : null,
           goodResponses: body?.good !== undefined && body?.good !== null ? Number(body.good) : null,
           badResponses: body?.bad !== undefined && body?.bad !== null ? Number(body.bad) : null,
+          deviceProfile: body?.deviceProfile || null,
           seed,
         });
       }
 
       if (action === 'pretrain') {
-        return getBehindTheScenesSummary({ seed });
+        return getBehindTheScenesSummary({ seed, deviceProfile: body?.deviceProfile || null });
       }
 
       if (action === 'transformer') {
@@ -379,6 +433,8 @@ export async function createHazardBotContext(options = {}) {
           polarity: body?.polarity || 'good',
           features,
           score,
+          entropy: body?.entropy !== undefined && body?.entropy !== null ? Number(body.entropy) : null,
+          deviceProfile: body?.deviceProfile || null,
           seed,
         });
       }
@@ -466,6 +522,13 @@ export async function createHazardBotContext(options = {}) {
         f: searchParams.get('f'),
         polarity: searchParams.get('polarity'),
         score: searchParams.get('score'),
+        person: searchParams.get('person'),
+        hand: searchParams.get('hand'),
+        fruit: searchParams.get('fruit'),
+        living: searchParams.get('living'),
+        object: searchParams.get('object'),
+        motion: searchParams.get('motion'),
+        hands: searchParams.get('hands'),
         locale,
       });
       return { status: 200, payload };

@@ -41,18 +41,12 @@
     }
     .wrap {
       width: 100%;
-      max-width: var(--device-preview-width, 1080px);
+      max-width: 1080px;
       margin: 0 auto;
       padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       display: grid;
       gap: 12px;
-      transition: max-width 0.2s ease;
     }
-    .wrap.mobile-simulated {
-      padding: 10px 10px 36px;
-      border-inline: 1px dashed var(--accent);
-    }
-    .wrap.mobile-simulated .grid-2 { grid-template-columns: 1fr; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -63,9 +57,14 @@
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
     @media (max-width: 480px) {
+      .wrap { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 10px; }
       .card { padding: 12px; }
       h1 { font-size: 1.25rem; }
-      button { min-height: 44px; font-size: 0.9rem; }
+      button { min-height: 44px; font-size: 0.88rem; }
+    }
+    @media (max-width: 390px) {
+      .card { padding: 10px; }
+      button { font-size: 0.82rem; padding: 8px 9px; }
     }
     h1, h2 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; }
@@ -104,36 +103,19 @@
   </style>
 </head>
 <body>
-  <main id="hbWrap" class="wrap">
+  <main class="wrap">
     <section class="card">
       <div class="row">
         <div>
           <h1 id="titleText">HazardBot — Konsol Dukungan Industri Berbahaya</h1>
           <div id="pqcBadge" class="pill">Memuat status PQC...</div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
-          <div>
-            <label for="hbViewportSelect">Dimensi Layar</label>
-            <select id="hbViewportSelect">
-              <option value="auto">Auto (Responsif)</option>
-              <option value="375">iPhone SE (375×667)</option>
-              <option value="393">iPhone 16 (393×852)</option>
-              <option value="440">iPhone 16 Pro Max (440×956)</option>
-              <option value="412">Pixel 9 / 10 / A55 (412×915)</option>
-              <option value="427">Pixel 9 Pro (427×952)</option>
-              <option value="852">Pixel 9 Pro Fold (852×841)</option>
-              <option value="690">Galaxy Z Fold 6 (690×829)</option>
-              <option value="768">iPad Mini (768×1024)</option>
-              <option value="1280">Nest Hub Max (1280×800)</option>
-            </select>
-          </div>
-          <div>
-            <label for="localeSelect">Bahasa / Locale</label>
-            <select id="localeSelect">
-              <option value="id">Indonesia (id)</option>
-              <option value="en">English (en)</option>
-            </select>
-          </div>
+        <div>
+          <label for="localeSelect">Bahasa / Locale</label>
+          <select id="localeSelect">
+            <option value="id">Indonesia (id)</option>
+            <option value="en">English (en)</option>
+          </select>
         </div>
       </div>
       <pre id="policySummary"></pre>
@@ -258,8 +240,6 @@
       let bioSegRafId = null;
       let prevBioSegPixels = null;
 
-      const hbWrapEl = document.getElementById('hbWrap');
-      const hbViewportSelectEl = document.getElementById('hbViewportSelect');
       const localeEl = document.getElementById('localeSelect');
       const pqcBadgeEl = document.getElementById('pqcBadge');
       const policySummaryEl = document.getElementById('policySummary');
@@ -485,17 +465,6 @@
       mirrorBioVideoBtn.addEventListener('click', () => {
         bioMirrored = !bioMirrored;
         applyBioMirrorState();
-      });
-      hbViewportSelectEl.addEventListener('change', () => {
-        const val = hbViewportSelectEl.value;
-        if (val === 'auto') {
-          hbWrapEl.style.removeProperty('--device-preview-width');
-          hbWrapEl.classList.remove('mobile-simulated');
-        } else {
-          const w = Number.parseInt(val, 10) || 393;
-          hbWrapEl.style.setProperty('--device-preview-width', `${w}px`);
-          hbWrapEl.classList.toggle('mobile-simulated', w <= 480);
-        }
       });
 
       document.getElementById('enrollFaceBtn').addEventListener('click', async () => {

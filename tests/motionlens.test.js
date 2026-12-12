@@ -299,11 +299,9 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'viewport-fit=cover',
     'flipCameraBtn',
     'mirrorViewBtn',
-    'deviceDimensionSelect',
-    'iPhone SE (375×667)',
-    'iPhone 16 Pro Max (440×956)',
-    'Pixel 9 Pro Fold',
-    'Galaxy Z Fold 6',
+    '@media (max-width: 640px)',
+    '@media (max-width: 390px)',
+    'orientationchange',
     'segModeSelect',
     'computeFrameMotionAndSegmentation',
     'syncBackgroundCalibration',
@@ -319,6 +317,8 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'Train bobot',
     'rlBenchmarkBtn',
     'rlWorldModelBtn',
+    'deviceDimensionSelect',
+    'Dimensi Layar:',
   ]) {
     assert.equal(html.includes(hiddenToken), false, `Fitur internal dilarang tampil ke views user: ${hiddenToken}`);
   }

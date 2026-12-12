@@ -482,7 +482,8 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.equal(visionEval.telemetry.visionFlow.semanticSegmentation.modelType, 'deterministic_flow_skin');
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.ratios.motionActivePct > 0);
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
-    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('hbViewportSelect') && hbHtml.includes('renderBioSemanticOverlay'));
+    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay'));
+    assert.equal(hbHtml.includes('hbViewportSelect'), false);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

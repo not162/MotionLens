@@ -59,64 +59,49 @@
 
     .container {
       width: 100%;
-      max-width: var(--device-preview-width, 1000px);
+      max-width: 1000px;
       margin: 0 auto;
-      padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       display: grid;
       gap: 14px;
-      transition: max-width 0.2s ease;
     }
 
-    .container.mobile-simulated {
-      padding: 10px 10px 36px;
-      gap: 10px;
-      border-inline: 1px dashed var(--accent);
+    button,
+    .file-btn,
+    select {
+      touch-action: manipulation;
     }
 
-    .viewport-bar {
-      margin-top: 10px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 0.84rem;
-      color: var(--text-muted);
-    }
-
-    .viewport-bar select {
-      width: auto;
-      max-width: 100%;
-      min-height: 40px;
-      padding: 6px 10px;
-      font-size: 0.88rem;
+    /* Dukungan otomatis berbagai dimensi layar (Foldable, Tablet, Smart Display, & Smartphone) */
+    @media (max-width: 900px) {
+      .container { max-width: 100%; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(38px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+      .video-wrapper { width: min(100%, calc(62dvh * var(--video-aspect, 1.7778))); }
     }
 
     @media (max-width: 640px) {
-      .container { padding: 10px 10px 36px; gap: 10px; }
+      .container { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 10px; }
       .card { padding: 12px; border-radius: 12px; }
-      h1 { font-size: 1.35rem; }
+      h1 { font-size: 1.32rem; }
+      .subtitle { font-size: 0.86rem; }
       .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .controls-grid > button,
-      .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 10px 10px; font-size: 0.88rem; }
+      .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 10px 8px; font-size: 0.87rem; text-align: center; }
       .controls-grid > .field-group,
       .controls-grid > .full-span-mobile { grid-column: 1 / -1; width: 100%; }
-      .video-stage { min-height: 200px; }
-      .video-wrapper { width: min(100%, calc(56dvh * var(--video-aspect, 1.7778))); }
+      .video-stage { min-height: 190px; }
+      .video-wrapper { width: min(100%, calc(54dvh * var(--video-aspect, 1.7778))); }
       .telemetry-bar { padding: 8px 10px; gap: 6px; }
       .live-status-text { font-size: 0.92rem; }
+      .telemetry-meta { gap: 8px; font-size: 0.8rem; }
+      .semantic-legend { padding: 7px 9px; gap: 6px 10px; font-size: 0.78rem; }
+      .score-hero { padding: 12px; gap: 10px; }
     }
 
-    @media (max-width: 400px) {
+    @media (max-width: 390px) {
       .card { padding: 10px; }
-      button, .file-btn { font-size: 0.84rem; padding: 9px 8px; }
+      button, .file-btn { font-size: 0.82rem; padding: 9px 6px; }
+      .badge { font-size: 0.8rem; padding: 5px 10px; }
     }
-
-    .container.mobile-simulated .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .container.mobile-simulated .controls-grid > button,
-    .container.mobile-simulated .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 9px 8px; font-size: 0.85rem; }
-    .container.mobile-simulated .controls-grid > .field-group { grid-column: 1 / -1; }
-    .container.mobile-simulated .weights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
     .card {
       background: var(--surface);
@@ -637,43 +622,14 @@
   </style>
 </head>
 <body>
-  <main id="mainContainer" class="container">
+  <main class="container">
     <section class="card">
       <div class="header-row">
         <div>
           <h1><span class="brand-dot" aria-hidden="true"></span>MotionLens</h1>
-          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Segmentasi Semantik Deterministik, RL &amp; Uji Layar</p>
+          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Segmentasi Semantik Deterministik, &amp; Uji Layar</p>
         </div>
         <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
-      </div>
-      <div class="viewport-bar">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-          <label for="deviceDimensionSelect" style="margin:0;">Dimensi Layar:</label>
-          <select id="deviceDimensionSelect" aria-label="Pilih dimensi layar perangkat">
-            <option value="auto">Auto (Responsif Penuh)</option>
-            <optgroup label="Mobile">
-              <option value="375">iPhone SE (375×667)</option>
-              <option value="393">iPhone 16 (393×852)</option>
-              <option value="440">iPhone 16 Pro Max (440×956)</option>
-              <option value="412">Pixel 9 / Pixel 10 (412×915)</option>
-              <option value="427">Pixel 9 Pro (427×952)</option>
-              <option value="412-a55">Samsung Galaxy A55 (412×915)</option>
-            </optgroup>
-            <optgroup label="Foldables">
-              <option value="852">Pixel 9 Pro Fold (852×841)</option>
-              <option value="690">Galaxy Z Fold 6 (690×829)</option>
-            </optgroup>
-            <optgroup label="Tablets &amp; Desktops">
-              <option value="768">iPad Mini (768×1024)</option>
-              <option value="1024">iPad Pro 13 (1024×1366)</option>
-              <option value="912">Surface Pro 10 (912×1368)</option>
-            </optgroup>
-            <optgroup label="Smart Displays">
-              <option value="1280">Nest Hub Max (1280×800)</option>
-            </optgroup>
-          </select>
-        </div>
-        <span id="viewportInfoText">Layar aktif: --</span>
       </div>
       <div class="privacy-note">
         Video diproses di perangkat Anda dan tidak diunggah. Hanya ringkasan angka dikirim ke AI.
@@ -876,9 +832,6 @@
         return { group: 'object_non_living', categoryLabel: 'Benda Non-Person', livingLabel: 'Benda Mati', isLiving: false, isPerson: false, isFruit: false, color: '#a855f7' };
       }
 
-      const mainContainerEl = document.getElementById('mainContainer');
-      const deviceDimensionSelectEl = document.getElementById('deviceDimensionSelect');
-      const viewportInfoTextEl = document.getElementById('viewportInfoText');
       const modelStatusEl = document.getElementById('modelStatus');
       const statusMessageEl = document.getElementById('statusMessage');
       const cameraBtn = document.getElementById('cameraBtn');
@@ -1601,26 +1554,6 @@
         drawOverlay();
       }
 
-      function applyDeviceDimensionPreset() {
-        const raw = deviceDimensionSelectEl.value;
-        if (raw === 'auto') {
-          mainContainerEl.style.removeProperty('--device-preview-width');
-          mainContainerEl.classList.remove('mobile-simulated');
-        } else {
-          const widthPx = Number.parseInt(raw, 10) || 393;
-          mainContainerEl.style.setProperty('--device-preview-width', `${widthPx}px`);
-          mainContainerEl.classList.toggle('mobile-simulated', widthPx <= 480);
-        }
-        updateViewportInfo();
-        if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
-      }
-
-      function updateViewportInfo() {
-        const containerWidth = Math.round(mainContainerEl.getBoundingClientRect().width || window.innerWidth);
-        const modeLabel = containerWidth <= 480 ? 'Smartphone' : containerWidth <= 900 ? 'Foldable/Tablet' : 'Desktop/Display';
-        viewportInfoTextEl.textContent = `Layar aktif: ${window.innerWidth}×${window.innerHeight}px · Kontainer ${containerWidth}px (${modeLabel})`;
-      }
-
       function syncActionButtons() {
         const hasVideoSource = sourceType === 'camera' || sourceType === 'file';
         startBtn.disabled = !hasVideoSource || isSessionActive || !modelsReady;
@@ -2197,7 +2130,6 @@
         applyMirrorViewState();
       });
       segModeSelectEl.addEventListener('change', () => drawOverlay());
-      deviceDimensionSelectEl.addEventListener('change', applyDeviceDimensionPreset);
       videoFileInput.addEventListener('change', handleVideoFileSelected);
       photoFileInput.addEventListener('change', handlePhotoFileSelected);
       startBtn.addEventListener('click', startSession);
@@ -2220,12 +2152,15 @@
         if (!document.fullscreenElement && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
       });
       window.addEventListener('resize', () => {
-        updateViewportInfo();
         if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
+      });
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => {
+          if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
+        }, 120);
       });
 
       applyMirrorViewState();
-      updateViewportInfo();
       initializeModels();
     })();
   </script>

@@ -1,0 +1,167 @@
+// Endpoint Terpadu Jembatan Rust (Python OpenCV -> Rust -> Training -> AI API & Computer Vision Worker)
+// Sekaligus menyediakan aksi Benchmark Akurasi Terukur.
+
+import { runRustBridge } from '../lib/bridge/rustBridge.js';
+import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
+import {
+  ingestRealTimeCameraCapture,
+  runBackgroundTransformerPipeline,
+} from '../lib/rl/benchmark.js';
+import { SECURITY_HEADERS } from '../lib/security/rateLimiter.js';
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...SECURITY_HEADERS,
+    },
+  });
+}
+
+function handleBridgeAction(action, params = {}) {
+  if (action === 'overview') {
+    const sampleBench = runComprehensiveAccuracyBenchmark();
+    return {
+      service: 'MotionLens Unified Rust Bridge (Python OpenCV <-> Training <-> AI API <-> CV Web Worker)',
+      bridgeProtocol: 'motionlens-rust-bridge-v2',
+      executionEngine: sampleBench.scoringAndCrossBridgeParity.rustExecutionEngine,
+      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark'],
+      endpoints: {
+        overview: 'GET /api/bridge?action=overview',
+        accuracyBenchmark: 'GET /api/bridge?action=accuracy_benchmark',
+        pythonToTrainingSample: 'GET /api/bridge?action=python_to_training&activity=64&smoothness=86&frames=120',
+        cvToScoringSample: 'GET /api/bridge?action=cv_to_scoring&motion=14&classes=3&hands=80',
+        postBridge: 'POST /api/bridge {"action":"python_to_training"|"cv_to_scoring"|"training_to_ai"|"accuracy_benchmark",...}',
+      },
+      latestAccuracySummary: {
+        meanPixelAccuracyPct: sampleBench.segmentation.meanPixelAccuracyPct,
+        meanIoU: sampleBench.segmentation.meanIoU,
+        taxonomyAccuracyPct: sampleBench.taxonomy.accuracyPct,
+        scoreMae: sampleBench.scoringAndCrossBridgeParity.scoreMae,
+      },
+    };
+  }
+
+  if (action === 'accuracy_benchmark') {
+    return runComprehensiveAccuracyBenchmark();
+  }
+
+  if (action === 'python_to_training') {
+    const pythonMetrics = params.pythonMetrics || {
+      activity: Number(params.activity ?? 64),
+      smoothness: Number(params.smoothness ?? 86),
+      frames: Number(params.frames ?? 120),
+      mean_flow_magnitude: Number(params.mean_flow_magnitude ?? 3.2),
+    };
+    const rustOut = runRustBridge({
+      mode: 'python_to_training',
+      pythonMetrics,
+      uniqueClassesCount: params.uniqueClassesCount !== undefined ? Number(params.uniqueClassesCount) : 3,
+      handRatioPct: params.handRatioPct !== undefined ? Number(params.handRatioPct) : 75,
+      trainingSamples: Array.isArray(params.trainingSamples) ? params.trainingSamples : undefined,
+    });
+
+    const trainingSync = ingestRealTimeCameraCapture({
+      captureDataset: [
+        {
+          f: rustOut.validatedFeatures,
+          y: rustOut.suggestedLabel,
+          polarity: rustOut.polarity,
+          trigger: 'python_rust_bridge',
+        },
+      ],
+      motionIntensity: rustOut.validatedFeatures[0] / 5,
+      seed: Number(params.seed ?? 42),
+    });
+
+    return {
+      rustBridge: rustOut,
+      trainingSync: {
+        pipelineStatus: trainingSync.pipelineStatus,
+        validatedWeights: trainingSync.validatedWeights,
+        eceAfter: trainingSync.stages?.posttraining?.eceAfter,
+      },
+    };
+  }
+
+  if (action === 'cv_to_scoring') {
+    const cvTelemetry = params.cvTelemetry || {
+      motionIntensityPct: Number(params.motion ?? 12.5),
+      meanMotionDiffPct: Number(params.diff ?? 1.4),
+      uniqueClassesCount: Number(params.classes ?? 3),
+      handPresenceRatioPct: Number(params.hands ?? 75),
+      handSpeedNormPerFrame: Number(params.hs ?? 0.015),
+    };
+    return runRustBridge({
+      mode: 'cv_to_scoring',
+      cvTelemetry,
+      w: Array.isArray(params.w) ? params.w : undefined,
+    });
+  }
+
+  if (action === 'training_to_ai') {
+    const features = Array.isArray(params.features) ? params.features.map(Number) : [65, 82, 60, 80];
+    const pipeline = runBackgroundTransformerPipeline({ seed: Number(params.seed ?? 42) });
+    const weights =
+      Array.isArray(params.weights) && params.weights.length === 4
+        ? params.weights.map(Number)
+        : pipeline.stages.posttraining.validatedWeights;
+
+    return runRustBridge({
+      mode: 'training_to_ai',
+      features,
+      weights,
+      pythonMetrics: params.pythonMetrics || null,
+    });
+  }
+
+  return null;
+}
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url, 'http://localhost');
+
+    if (request.method === 'GET') {
+      const action = String(url.searchParams.get('action') || 'overview').toLowerCase();
+      const result = handleBridgeAction(action, {
+        activity: url.searchParams.get('activity'),
+        smoothness: url.searchParams.get('smoothness'),
+        frames: url.searchParams.get('frames'),
+        mean_flow_magnitude: url.searchParams.get('mean_flow_magnitude'),
+        motion: url.searchParams.get('motion'),
+        diff: url.searchParams.get('diff'),
+        classes: url.searchParams.get('classes'),
+        hands: url.searchParams.get('hands'),
+        hs: url.searchParams.get('hs'),
+        seed: url.searchParams.get('seed'),
+      });
+      if (!result) {
+        return jsonResponse({ error: `Aksi bridge GET tidak dikenal: ${action}` }, 400);
+      }
+      return jsonResponse(result, 200);
+    }
+
+    if (request.method === 'POST') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: 'Body JSON tidak valid.' }, 400);
+      }
+      const action = String(body?.action || body?.mode || 'cv_to_scoring').toLowerCase();
+      try {
+        const result = handleBridgeAction(action, body);
+        if (!result) {
+          return jsonResponse({ error: `Aksi bridge POST tidak dikenal: ${action}` }, 400);
+        }
+        return jsonResponse(result, 200);
+      } catch (err) {
+        return jsonResponse({ error: err?.message || 'Gagal memproses jembatan Rust.' }, 400);
+      }
+    }
+
+    return jsonResponse({ error: 'Metode tidak diizinkan. Gunakan GET atau POST.' }, 405);
+  },
+};

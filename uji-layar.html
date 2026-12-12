@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Uji Layar — Utilitas Terpisah Pemeriksaan Dead &amp; Stuck Pixel</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f7f4;
+      --surface: #ffffff;
+      --surface-alt: #eef5f0;
+      --border: #d5e2d9;
+      --text: #111c15;
+      --text-muted: #4b5e52;
+      --accent: #16a34a;
+      --accent-text: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b120e;
+        --surface: #131e18;
+        --surface-alt: #1a2921;
+        --border: #283b30;
+        --text: #eef6f0;
+        --text-muted: #a3b8aa;
+        --accent: #22c55e;
+        --accent-text: #06210f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p { margin: 0 0 10px; color: var(--text-muted); font-size: 0.94rem; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    button, .link-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      background: var(--surface-alt);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    .swatches {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .swatch {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .screen-test-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 24px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .screen-test-overlay.active { display: flex; }
+    .screen-test-hint {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <h1>Utilitas Uji Layar (Terpisah)</h1>
+      <p>
+        Alat bantu independen untuk menguji kualitas panel tampilan Anda. Halaman ini dipisahkan dari modul
+        utama analisis visi komputer <strong>MotionLens</strong> agar fokus produk tetap jelas.
+      </p>
+      <ul>
+        <li><strong>Latar Terang (Putih, Merah, Hijau, Biru)</strong>: mendeteksi <em>dead pixel</em> (titik hitam) dan ketidakmerataan warna.</li>
+        <li><strong>Latar Gelap (Hitam)</strong>: mendeteksi <em>stuck pixel</em> (sub-piksel menyala terus) dan <em>backlight bleeding</em>.</li>
+      </ul>
+      <div class="swatches" aria-label="Urutan warna uji layar">
+        <span class="swatch">1. Merah</span>
+        <span class="swatch">2. Hijau</span>
+        <span class="swatch">3. Biru</span>
+        <span class="swatch">4. Putih</span>
+        <span class="swatch">5. Hitam</span>
+      </div>
+      <div class="actions">
+        <button id="screenTestBtn" type="button" class="btn-primary">Mulai Uji Layar (Layar Penuh)</button>
+        <a href="/index.html" class="link-btn">← Kembali ke MotionLens (Visi Komputer)</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="screenTestOverlay" class="screen-test-overlay" role="dialog" aria-modal="true" aria-label="Mode Uji Layar">
+    <div id="screenTestHint" class="screen-test-hint">Klik: warna berikutnya - Esc: keluar</div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const SCREEN_TEST_COLORS = [
+        { name: 'Merah', hex: '#ff0000' },
+        { name: 'Hijau', hex: '#00ff00' },
+        { name: 'Biru', hex: '#0000ff' },
+        { name: 'Putih', hex: '#ffffff' },
+        { name: 'Hitam', hex: '#000000' }
+      ];
+      let screenTestIndex = -1;
+
+      const screenTestBtn = document.getElementById('screenTestBtn');
+      const screenTestOverlayEl = document.getElementById('screenTestOverlay');
+      const screenTestHintEl = document.getElementById('screenTestHint');
+
+      function applyScreenTestColor() {
+        const current = SCREEN_TEST_COLORS[screenTestIndex];
+        if (!current) return;
+        screenTestOverlayEl.style.backgroundColor = current.hex;
+        screenTestHintEl.textContent = `${current.name} (${screenTestIndex + 1}/${SCREEN_TEST_COLORS.length}) — Klik: warna berikutnya - Esc: keluar`;
+      }
+
+      async function openScreenTest() {
+        screenTestIndex = 0;
+        applyScreenTestColor();
+        screenTestOverlayEl.classList.add('active');
+        if (screenTestOverlayEl.requestFullscreen) {
+          try { await screenTestOverlayEl.requestFullscreen(); } catch {}
+        }
+      }
+
+      async function closeScreenTest() {
+        if (screenTestIndex === -1 && !screenTestOverlayEl.classList.contains('active')) return;
+        screenTestIndex = -1;
+        screenTestOverlayEl.classList.remove('active');
+        if (document.fullscreenElement) {
+          try { await document.exitFullscreen(); } catch {}
+        }
+      }
+
+      function advanceScreenTest() {
+        if (screenTestIndex < 0) return;
+        screenTestIndex += 1;
+        if (screenTestIndex >= SCREEN_TEST_COLORS.length) {
+          closeScreenTest();
+          return;
+        }
+        applyScreenTestColor();
+      }
+
+      screenTestBtn.addEventListener('click', openScreenTest);
+      screenTestOverlayEl.addEventListener('click', advanceScreenTest);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
+      });
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
+      });
+    })();
+  </script>
+</body>
+</html>

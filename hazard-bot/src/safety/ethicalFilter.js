@@ -296,8 +296,8 @@ export class RealTimeEthicalFilter {
           body: JSON.stringify({
             model: this.llmModel,
             temperature: 0.1,
-            max_completion_tokens: 550,
-            reasoning_effort: 'low',
+            max_completion_tokens: 1400,
+            reasoning_effort: round >= 2 ? 'none' : 'low',
             reasoning_format: 'parsed',
             tools: ETHICAL_OVERSIGHT_TOOLS,
             tool_choice: round === 0 ? 'auto' : 'none',
@@ -345,6 +345,14 @@ export class RealTimeEthicalFilter {
               content: JSON.stringify(toolOut),
             });
           }
+          continue;
+        }
+
+        if (!rawChoiceText && round < 2) {
+          messages.push({
+            role: 'user',
+            content: 'Kembalikan JSON keputusan {"decision":"ALLOW"|"CAUTION"|"BLOCK","reason":"...","standards":[...]} sekarang.',
+          });
           continue;
         }
 

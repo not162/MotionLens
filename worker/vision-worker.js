@@ -1,0 +1,480 @@
+// Web Worker Visi Komputer MotionLens
+// Menjalankan inferensi TF.js (COCO-SSD & MobileNet), segmentasi semantik deterministik 80x60,
+// segmentasi probabilistik (Softmax + entropi Shannon), bridge CV->Scoring Rust-spec, dan caching model di latar belakang.
+
+'use strict';
+
+const MODEL_CACHE_NAME = 'motionlens-model-cache-v1';
+const CACHE_URL_PATTERN = /(tfhub\.dev|storage\.googleapis\.com|kaggle\.com|cdn\.jsdelivr\.net|model\.json|\.bin$|weights_manifest)/i;
+
+const cacheStats = {
+  cacheHits: 0,
+  cacheMisses: 0,
+  cacheStorageAvailable: typeof self.caches !== 'undefined',
+  indexedDbAvailable: typeof self.indexedDB !== 'undefined',
+  loadedFromCache: false,
+  backend: 'unknown',
+  loadTimeMs: 0,
+};
+
+// Interceptor fetch agar bobot model TensorFlow.js disimpan di Cache Storage browser secara otomatis
+(function installModelCacheInterceptor() {
+  if (typeof self.fetch !== 'function' || typeof self.caches === 'undefined') return;
+  const nativeFetch = self.fetch.bind(self);
+
+  self.fetch = async (input, init) => {
+    const reqUrl = typeof input === 'string' ? input : (input && input.url) || '';
+    const method = (init && init.method) || (input && input.method) || 'GET';
+    if (method.toUpperCase() !== 'GET' || !CACHE_URL_PATTERN.test(reqUrl)) {
+      return nativeFetch(input, init);
+    }
+
+    try {
+      const cache = await self.caches.open(MODEL_CACHE_NAME);
+      const cached = await cache.match(reqUrl);
+      if (cached) {
+        cacheStats.cacheHits += 1;
+        cacheStats.loadedFromCache = true;
+        return cached;
+      }
+
+      const networkResponse = await nativeFetch(input, init);
+      cacheStats.cacheMisses += 1;
+      if (networkResponse && networkResponse.ok && networkResponse.status === 200 && networkResponse.type !== 'opaque') {
+        try {
+          await cache.put(reqUrl, networkResponse.clone());
+        } catch {}
+      }
+      return networkResponse;
+    } catch {
+      return nativeFetch(input, init);
+    }
+  };
+})();
+
+importScripts(
+  'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',
+  'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js',
+  'https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js'
+);
+
+const SEG_WIDTH = 80;
+const SEG_HEIGHT = 60;
+const SEMANTIC_CLASSES = {
+  background: { id: 0, rgba: [15, 23, 42, 0] },
+  person: { id: 1, rgba: [34, 197, 94, 96] },
+  hand: { id: 2, rgba: [234, 179, 8, 115] },
+  fruit: { id: 3, rgba: [249, 115, 22, 115] },
+  living_other: { id: 4, rgba: [6, 182, 212, 110] },
+  object_non_living: { id: 5, rgba: [168, 85, 247, 115] },
+  motion_active: { id: 6, rgba: [239, 68, 68, 88] },
+};
+const SEMANTIC_BY_ID = [
+  SEMANTIC_CLASSES.background,
+  SEMANTIC_CLASSES.person,
+  SEMANTIC_CLASSES.hand,
+  SEMANTIC_CLASSES.fruit,
+  SEMANTIC_CLASSES.living_other,
+  SEMANTIC_CLASSES.object_non_living,
+  SEMANTIC_CLASSES.motion_active,
+];
+const HAND_FALLBACK_CONNECTIONS = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
+];
+
+const PERSON_TERMS = new Set(['person', 'human', 'man', 'woman', 'child', 'boy', 'girl']);
+const FRUIT_TERMS = new Set([
+  'apple', 'banana', 'orange', 'strawberry', 'pineapple', 'lemon', 'fig',
+  'pomegranate', 'custard apple', 'jackfruit', 'granny smith', 'grape',
+  'mango', 'watermelon', 'papaya', 'coconut', 'durian', 'avocado', 'lime',
+  'pear', 'peach', 'plum', 'cherry', 'kiwi', 'melon',
+]);
+const LIVING_OTHER_TERMS = new Set([
+  'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear',
+  'zebra', 'giraffe', 'potted plant', 'plant', 'flower', 'daisy', 'rose',
+  'sunflower', 'tree', 'fish', 'goldfish', 'butterfly', 'bee', 'rabbit',
+  'hamster', 'turtle', 'frog', 'chicken', 'duck', 'deer', 'monkey',
+  'squirrel', 'hen', 'cock', 'leaf',
+]);
+
+function classifyObjectTaxonomy(rawLabel) {
+  const normalized = String(rawLabel || '').trim().toLowerCase();
+  const parts = normalized.split(',').map((p) => p.trim()).filter(Boolean);
+  const matches = (set) => {
+    if (set.has(normalized)) return true;
+    for (const part of parts) {
+      if (set.has(part)) return true;
+      for (const term of set) {
+        if (part.split(/\s+/).includes(term)) return true;
+      }
+    }
+    return false;
+  };
+  if (matches(PERSON_TERMS)) return { group: 'person', isPerson: true };
+  if (matches(FRUIT_TERMS)) return { group: 'fruit', isPerson: false };
+  if (matches(LIVING_OTHER_TERMS)) return { group: 'living_other', isPerson: false };
+  return { group: 'object_non_living', isPerson: false };
+}
+
+let objectModel = null;
+let mobileNetModel = null;
+let modelsLoaded = false;
+
+let frameCanvas = null;
+let frameCtx = null;
+let segCanvas = null;
+let segCtx = null;
+let handCropCanvas = null;
+let handCropCtx = null;
+
+if (typeof OffscreenCanvas !== 'undefined') {
+  frameCanvas = new OffscreenCanvas(320, 240);
+  frameCtx = frameCanvas.getContext('2d');
+  segCanvas = new OffscreenCanvas(SEG_WIDTH, SEG_HEIGHT);
+  segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
+  handCropCanvas = new OffscreenCanvas(224, 224);
+  handCropCtx = handCropCanvas.getContext('2d');
+}
+
+const segGrid = new Uint8Array(SEG_WIDTH * SEG_HEIGHT);
+let prevSegPixels = null;
+let latestDetections = [];
+let latestSecondary = [];
+let isDetectingObj = false;
+let isDetectingCrop = false;
+
+async function initWorkerModels() {
+  const t0 = performance.now();
+  try {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      try {
+        await self.tf.setBackend('webgl');
+      } catch {
+        await self.tf.setBackend('cpu');
+      }
+    } else {
+      await self.tf.setBackend('cpu');
+    }
+    await self.tf.ready();
+    cacheStats.backend = self.tf.getBackend() || 'cpu';
+
+    const [loadedCoco, loadedMobile] = await Promise.all([
+      self.cocoSsd.load({ base: 'lite_mobilenet_v2' }),
+      self.mobilenet.load({ version: 2, alpha: 0.5 }),
+    ]);
+
+    objectModel = loadedCoco;
+    mobileNetModel = loadedMobile;
+
+    if (handCropCanvas) {
+      try {
+        await mobileNetModel.classify(handCropCanvas, 1);
+      } catch {}
+    }
+
+    modelsLoaded = true;
+    cacheStats.loadTimeMs = Math.round(performance.now() - t0);
+    self.postMessage({ type: 'WORKER_READY', cacheStats });
+  } catch (err) {
+    self.postMessage({
+      type: 'WORKER_ERROR',
+      message: err?.message || 'Gagal memuat model di Web Worker.',
+    });
+  }
+}
+
+function computeFrameSegAndRatios(sourceType, srcW, srcH, handLandmarks, segActive, segMode, isViewMirrored) {
+  if (!segCtx) {
+    return {
+      motionIntensity: 0,
+      semanticRatios: { person: 0, hand: 0, fruit: 0, living: 0, object: 0, motion: 0 },
+      segRgbaBuffer: null,
+    };
+  }
+
+  segCtx.drawImage(frameCanvas, 0, 0, SEG_WIDTH, SEG_HEIGHT);
+  const currPixels = segCtx.getImageData(0, 0, SEG_WIDTH, SEG_HEIGHT).data;
+  const totalCells = SEG_WIDTH * SEG_HEIGHT;
+  if (segActive) segGrid.fill(0);
+
+  let totalAbsDiff = 0;
+  let motionIntensity = 0;
+
+  if (sourceType !== 'image' && prevSegPixels && prevSegPixels.length === currPixels.length) {
+    for (let i = 0; i < totalCells; i += 1) {
+      const p = i * 4;
+      const delta =
+        (Math.abs(currPixels[p] - prevSegPixels[p]) +
+          Math.abs(currPixels[p + 1] - prevSegPixels[p + 1]) +
+          Math.abs(currPixels[p + 2] - prevSegPixels[p + 2])) /
+        3;
+      totalAbsDiff += delta;
+      if (segActive && delta >= 14) segGrid[i] = SEMANTIC_CLASSES.motion_active.id;
+    }
+    motionIntensity = Math.min(100, Math.max(0, (totalAbsDiff / totalCells / 255) * 100));
+  }
+
+  if (!prevSegPixels || prevSegPixels.length !== currPixels.length) {
+    prevSegPixels = new Uint8ClampedArray(currPixels);
+  } else {
+    prevSegPixels.set(currPixels);
+  }
+
+  if (!segActive) {
+    return {
+      motionIntensity,
+      semanticRatios: {
+        person: 0,
+        hand: 0,
+        fruit: 0,
+        living: 0,
+        object: 0,
+        motion: Math.round(motionIntensity),
+      },
+      segRgbaBuffer: null,
+    };
+  }
+
+  const combined = [...latestDetections, ...latestSecondary];
+  combined.sort((a, b) => ((b.bbox?.[2] || 0) * (b.bbox?.[3] || 0)) - ((a.bbox?.[2] || 0) * (a.bbox?.[3] || 0)));
+
+  for (const det of combined) {
+    const [bx, by, bw, bh] = det.bbox || [0, 0, 0, 0];
+    if (bw <= 0 || bh <= 0) continue;
+
+    const tax = classifyObjectTaxonomy(det.rawClass || det.class);
+    const classId = (SEMANTIC_CLASSES[tax.group] || SEMANTIC_CLASSES.object_non_living).id;
+    const x0 = Math.max(0, Math.floor((bx / srcW) * SEG_WIDTH));
+    const y0 = Math.max(0, Math.floor((by / srcH) * SEG_HEIGHT));
+    const x1 = Math.min(SEG_WIDTH - 1, Math.ceil(((bx + bw) / srcW) * SEG_WIDTH));
+    const y1 = Math.min(SEG_HEIGHT - 1, Math.ceil(((by + bh) / srcH) * SEG_HEIGHT));
+
+    let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+    for (let gy = y0; gy <= y1; gy += 1) {
+      for (let gx = x0; gx <= x1; gx += 1) {
+        if (gy === y0 || gy === y1 || gx === x0 || gx === x1) {
+          const p = (gy * SEG_WIDTH + gx) * 4;
+          bgR += currPixels[p];
+          bgG += currPixels[p + 1];
+          bgB += currPixels[p + 2];
+          bgCount += 1;
+        }
+      }
+    }
+    const meanBgR = bgCount ? bgR / bgCount : 0;
+    const meanBgG = bgCount ? bgG / bgCount : 0;
+    const meanBgB = bgCount ? bgB / bgCount : 0;
+    const cx = (x0 + x1) * 0.5;
+    const cy = (y0 + y1) * 0.5;
+    const rx = Math.max(1, (x1 - x0) * 0.5);
+    const ry = Math.max(1, (y1 - y0) * 0.5);
+
+    for (let gy = y0; gy <= y1; gy += 1) {
+      for (let gx = x0; gx <= x1; gx += 1) {
+        const idx = gy * SEG_WIDTH + gx;
+        const p = idx * 4;
+        const colorDist = Math.hypot(
+          currPixels[p] - meanBgR,
+          currPixels[p + 1] - meanBgG,
+          currPixels[p + 2] - meanBgB
+        );
+        const normDistSq = ((gx - cx) / rx) ** 2 + ((gy - cy) / ry) ** 2;
+        if (colorDist >= 26 || normDistSq <= 0.48) {
+          segGrid[idx] = classId;
+        }
+      }
+    }
+  }
+
+  const handId = SEMANTIC_CLASSES.hand.id;
+  for (const landmarks of handLandmarks || []) {
+    for (const [sIdx, eIdx] of HAND_FALLBACK_CONNECTIONS) {
+      const p1 = landmarks[sIdx];
+      const p2 = landmarks[eIdx];
+      if (!p1 || !p2) continue;
+      for (let t = 0; t <= 4; t += 1) {
+        const frac = t / 4;
+        const gxCenter = Math.round((p1.x + (p2.x - p1.x) * frac) * (SEG_WIDTH - 1));
+        const gyCenter = Math.round((p1.y + (p2.y - p1.y) * frac) * (SEG_HEIGHT - 1));
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const gx = gxCenter + dx;
+            const gy = gyCenter + dy;
+            if (gx >= 0 && gx < SEG_WIDTH && gy >= 0 && gy < SEG_HEIGHT) {
+              segGrid[gy * SEG_WIDTH + gx] = handId;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const rgba = new Uint8ClampedArray(SEG_WIDTH * SEG_HEIGHT * 4);
+  const counts = new Uint32Array(SEMANTIC_BY_ID.length);
+  const alphaBoost = segMode === 'mask_only' ? 1.65 : 1.0;
+
+  for (let gy = 0; gy < SEG_HEIGHT; gy += 1) {
+    for (let gx = 0; gx < SEG_WIDTH; gx += 1) {
+      const cid = segGrid[gy * SEG_WIDTH + gx];
+      counts[cid] += 1;
+      const dstGx = isViewMirrored ? (SEG_WIDTH - 1 - gx) : gx;
+      const dp = (gy * SEG_WIDTH + dstGx) * 4;
+      const c = SEMANTIC_BY_ID[cid].rgba;
+      rgba[dp] = c[0];
+      rgba[dp + 1] = c[1];
+      rgba[dp + 2] = c[2];
+      rgba[dp + 3] = Math.min(230, Math.round(c[3] * alphaBoost));
+    }
+  }
+
+  return {
+    motionIntensity,
+    semanticRatios: {
+      person: Math.round((counts[1] / totalCells) * 100),
+      hand: Math.round((counts[2] / totalCells) * 100),
+      fruit: Math.round((counts[3] / totalCells) * 100),
+      living: Math.round((counts[4] / totalCells) * 100),
+      object: Math.round((counts[5] / totalCells) * 100),
+      motion: Math.round((counts[6] / totalCells) * 100),
+    },
+    segRgbaBuffer: rgba.buffer,
+  };
+}
+
+async function runHandCropSecondary(srcW, srcH, handLandmarks) {
+  if (!mobileNetModel || !handCropCtx || !srcW || !srcH) return;
+  let cropX = srcW * 0.25;
+  let cropY = srcH * 0.15;
+  let cropSize = Math.min(srcW, srcH) * 0.6;
+
+  if (handLandmarks && handLandmarks.length > 0) {
+    const pts = handLandmarks[0];
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const pad = 0.16;
+    const nx = Math.max(0, minX - pad);
+    const ny = Math.max(0, minY - pad);
+    const nw = Math.min(1 - nx, maxX - minX + pad * 2);
+    const nh = Math.min(1 - ny, maxY - minY + pad * 2);
+    cropX = nx * srcW;
+    cropY = ny * srcH;
+    cropSize = Math.max(80, Math.max(nw * srcW, nh * srcH));
+  }
+
+  handCropCtx.clearRect(0, 0, 224, 224);
+  handCropCtx.drawImage(frameCanvas, cropX, cropY, cropSize, cropSize, 0, 0, 224, 224);
+
+  const preds = await mobileNetModel.classify(handCropCanvas, 3);
+  const cocoClasses = new Set(latestDetections.map((d) => String(d.class).toLowerCase()));
+  const extra = [];
+  for (const pred of preds || []) {
+    if ((pred.probability || 0) < 0.18) continue;
+    const primaryName = String(pred.className || '').split(',')[0].trim();
+    const tax = classifyObjectTaxonomy(pred.className);
+    if (tax.isPerson && cocoClasses.has('person')) continue;
+    if (!cocoClasses.has(primaryName.toLowerCase())) {
+      extra.push({
+        bbox: [cropX, cropY, cropSize, cropSize],
+        class: primaryName,
+        rawClass: pred.className,
+        score: pred.probability,
+        source: 'mobilenet-roi',
+      });
+      break;
+    }
+  }
+  latestSecondary = extra;
+}
+
+self.onmessage = async (event) => {
+  const msg = event.data || {};
+
+  if (msg.type === 'RESET_STATE') {
+    prevSegPixels = null;
+    latestDetections = [];
+    latestSecondary = [];
+    segGrid.fill(0);
+    return;
+  }
+
+  if (msg.type === 'PROCESS_FRAME') {
+    const bitmap = msg.imageBitmap;
+    const t0 = performance.now();
+
+    try {
+      if (!bitmap || !frameCtx || !modelsLoaded) {
+        return;
+      }
+
+      const w = bitmap.width || 320;
+      const h = bitmap.height || 240;
+      if (frameCanvas.width !== w || frameCanvas.height !== h) {
+        frameCanvas.width = w;
+        frameCanvas.height = h;
+      }
+      frameCtx.drawImage(bitmap, 0, 0, w, h);
+
+      const segActive = msg.segMode !== 'off';
+      const segOut = computeFrameSegAndRatios(
+        msg.sourceType || 'camera',
+        w,
+        h,
+        msg.handLandmarks || [],
+        segActive,
+        msg.segMode || 'overlay',
+        Boolean(msg.isViewMirrored)
+      );
+
+      if (msg.runObjectDetect && objectModel && !isDetectingObj) {
+        isDetectingObj = true;
+        try {
+          const preds = await objectModel.detect(frameCanvas);
+          latestDetections = Array.isArray(preds) ? preds : [];
+        } catch {} finally {
+          isDetectingObj = false;
+        }
+      }
+
+      if (msg.runSecondaryCrop && mobileNetModel && !isDetectingCrop) {
+        isDetectingCrop = true;
+        try {
+          await runHandCropSecondary(w, h, msg.handLandmarks || []);
+        } catch {} finally {
+          isDetectingCrop = false;
+        }
+      }
+
+      const transferables = segOut.segRgbaBuffer ? [segOut.segRgbaBuffer] : [];
+      self.postMessage(
+        {
+          type: 'FRAME_RESULT',
+          generation: msg.generation,
+          sourceType: msg.sourceType,
+          motionIntensity: segOut.motionIntensity,
+          semanticRatios: segOut.semanticRatios,
+          segRgbaBuffer: segOut.segRgbaBuffer,
+          detections: latestDetections,
+          secondaryDetections: latestSecondary,
+          workerInferenceMs: Number((performance.now() - t0).toFixed(2)),
+          cacheStats,
+        },
+        transferables
+      );
+    } finally {
+      if (bitmap && typeof bitmap.close === 'function') {
+        bitmap.close();
+      }
+    }
+  }
+};
+
+initWorkerModels();

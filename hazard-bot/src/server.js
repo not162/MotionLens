@@ -36,6 +36,9 @@ import {
 import { probeDeviceSupport } from './ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
+import { runRustBridge } from './bridge/rustBridge.js';
+import { runComprehensiveAccuracyBenchmark } from './benchmark/accuracy.js';
+import { SECURITY_HEADERS, buildRateLimitHeaders, enforceRateLimit } from './security/rateLimiter.js';
 
 const READONLY_GET_ACTIONS = new Set(['read_telemetry', 'status_check', 'query_guidance']);
 
@@ -45,11 +48,12 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
-function sendJson(res, statusCode, payload) {
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
+    ...SECURITY_HEADERS,
+    ...extraHeaders,
   });
   res.end(body);
 }
@@ -204,15 +208,22 @@ export async function createHazardBotContext(options = {}) {
         actor,
         hasValidOverride,
       });
+      const featuresVec = [
+        safetyStatus?.inSafeZone ? 78 : 25,
+        Math.round((safetyStatus?.maxSpeedRatio ?? 0.5) * 100),
+        evaluation.decision === 'ALLOW' ? 80 : 40,
+        hasValidOverride ? 95 : 50,
+      ];
       const calibration = recordResponseFeedback({
         polarity: evaluation.decision === 'BLOCK' ? 'bad' : 'good',
-        features: [
-          safetyStatus?.inSafeZone ? 78 : 25,
-          Math.round((safetyStatus?.maxSpeedRatio ?? 0.5) * 100),
-          evaluation.decision === 'ALLOW' ? 80 : 40,
-          hasValidOverride ? 95 : 50,
-        ],
+        features: featuresVec,
         seed: 42,
+      });
+      const validatedWeights = extractValidatedWeights(calibration);
+      const rustAiBridge = runRustBridge({
+        mode: 'training_to_ai',
+        features: featuresVec,
+        weights: validatedWeights,
       });
       return {
         evaluation,
@@ -221,7 +232,8 @@ export async function createHazardBotContext(options = {}) {
         behindTheScenes: {
           modelType: 'LoopedTransformerMini',
           status: calibration.status,
-          validatedWeights: extractValidatedWeights(calibration),
+          validatedWeights,
+          rustAiBridge,
           probabilisticSegmentation: calibration.latestProbabilisticSeg || calibration.stages?.labelling?.probabilisticSegSummary || null,
           deviceSupport: calibration.deviceSupport || null,
         },
@@ -552,6 +564,20 @@ export async function createHazardBotContext(options = {}) {
       return { status: 200, payload };
     }
 
+    if (pathname === '/api/bridge') {
+      const action = String(searchParams.get('action') || 'accuracy_benchmark').toLowerCase();
+      if (action === 'accuracy_benchmark') {
+        return { status: 200, payload: runComprehensiveAccuracyBenchmark() };
+      }
+      return {
+        status: 200,
+        payload: runRustBridge({
+          mode: 'cv_to_scoring',
+          cvTelemetry: { motionIntensityPct: 14, meanMotionDiffPct: 1.5, uniqueClassesCount: 3, handPresenceRatioPct: 75 },
+        }),
+      };
+    }
+
     if (pathname === '/api/action') {
       const actionType = String(searchParams.get('actionType') || 'query_guidance').trim();
       if (!READONLY_GET_ACTIONS.has(actionType)) {
@@ -629,8 +655,24 @@ export async function createHazardBotContext(options = {}) {
         if (pathname.startsWith('/api/')) {
           const routeParam = url.searchParams.get('route');
           const route = routeParam || pathname.slice('/api/'.length);
+          let extraHeaders = { ...SECURITY_HEADERS };
+          if (route === 'action/evaluate' && body?.actionType !== 'emergency_stop') {
+            const rlMeta = await enforceRateLimit(request, {
+              namespace: 'hazardbot-llm',
+              maxRequests: 24,
+              windowMs: 60000,
+              burstMax: 12,
+            });
+            extraHeaders = { ...SECURITY_HEADERS, ...buildRateLimitHeaders(rlMeta) };
+            if (!rlMeta.allowed) {
+              return Response.json(
+                { error: `Batas laju pengawasan AI tercapai. Coba lagi dalam ${rlMeta.retryAfterSec} detik.` },
+                { status: 429, headers: extraHeaders }
+              );
+            }
+          }
           const result = await dispatchCommand(route, body, { actor: body.operatorId || 'web-console' });
-          return Response.json(result, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+          return Response.json(result, { status: 200, headers: extraHeaders });
         }
       }
 
@@ -684,8 +726,24 @@ export async function createHazardBotContext(options = {}) {
       if (req.method === 'POST' && pathname.startsWith('/api/')) {
         const route = pathname.slice('/api/'.length);
         const body = await readJsonBody(req);
+        let extraHeaders = {};
+        if (route === 'action/evaluate' && body?.actionType !== 'emergency_stop') {
+          const rlMeta = await enforceRateLimit(req, {
+            namespace: 'hazardbot-llm',
+            maxRequests: 24,
+            windowMs: 60000,
+            burstMax: 12,
+          });
+          extraHeaders = buildRateLimitHeaders(rlMeta);
+          if (!rlMeta.allowed) {
+            sendJson(res, 429, {
+              error: `Batas laju pengawasan AI tercapai. Coba lagi dalam ${rlMeta.retryAfterSec} detik.`,
+            }, extraHeaders);
+            return;
+          }
+        }
         const result = await dispatchCommand(route, body, { actor: body.operatorId || 'web-console' });
-        sendJson(res, 200, result);
+        sendJson(res, 200, result, extraHeaders);
         return;
       }
 

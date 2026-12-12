@@ -9,6 +9,13 @@ import {
   getBehindTheScenesSummary,
 } from '../lib/rl/benchmark.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
+import { runRustBridge } from '../lib/bridge/rustBridge.js';
+import {
+  SECURITY_HEADERS,
+  buildRateLimitHeaders,
+  enforceRateLimit,
+  redactSecrets,
+} from '../lib/security/rateLimiter.js';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
@@ -17,7 +24,7 @@ const MAX_USER_CONTENT_CHARS = 6000;
 const REQUEST_TIMEOUT_MS = 25000;
 
 const SYSTEM_PROMPT =
-  'Kamu analis gerak video & visi komputer. Dari metrik JSON (aktivitas, kehalusan, variasi objek, aktivitas tangan, skor, daftar kelas), gunakan tool bila perlu untuk memeriksa taksonomi benda (person/human, buah, benda hidup vs benda mati) dan benchmark RL, lalu beri ringkasan, kekuatan, kelemahan, dan 3 saran perbaikan dalam Bahasa Indonesia, singkat.';
+  'Kamu analis gerak video & visi komputer. Dari metrik JSON (aktivitas, kehalusan, variasi objek, aktivitas tangan, skor, daftar kelas, satuan kecepatan, dan jembatan Rust), gunakan tool bila perlu untuk memeriksa taksonomi benda (person/human, buah, benda hidup vs benda mati), jembatan Rust, dan kebijakan kalibrasi adaptif, lalu beri ringkasan, kekuatan, kelemahan, dan 3 saran perbaikan dalam Bahasa Indonesia, singkat.';
 
 const GROQ_TOOLS = [
   {
@@ -42,16 +49,16 @@ const GROQ_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'get_rl_policy_summary',
+      name: 'get_adaptive_calibration_policy',
       description:
-        'Mengambil metrik training dan performa lapangan dari algoritma RL (PPO, SAC, TD-MPC, World-Model MBPO, BC, IQL, GAIL, Bootstrapped-SAC) pada benchmark standar.',
+        'Mengambil metrik kebijakan kalibrasi adaptif (Reinforcement Learning / RL di belakang layar: PPO, SAC, TD-MPC, World-Model MBPO, BC, IQL, GAIL, Bootstrapped-SAC).',
       parameters: {
         type: 'object',
         properties: {
           algorithm: {
             type: 'string',
             enum: ['ppo', 'sac', 'td_mpc', 'world_model_mbpo', 'bc', 'iql', 'gail', 'bootstrapped_sac'],
-            description: 'Nama algoritma RL/imitation yang dievaluasi.',
+            description: 'Nama algoritma kalibrasi/imitation yang dievaluasi.',
           },
         },
         required: ['algorithm'],
@@ -61,9 +68,9 @@ const GROQ_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'evaluate_rust_training_readiness',
+      name: 'evaluate_rust_bridge',
       description:
-        'Menghitung skor berbobot dan memeriksa kesiapan vektor fitur [F1,F2,F3,F4] untuk modul Rust scorer.',
+        'Menjalankan jembatan Rust (training_to_ai / cv_to_scoring) untuk memvalidasi skor berbobot, checksum FNV-1a, dan paritas Python/CV/Training.',
       parameters: {
         type: 'object',
         properties: {
@@ -102,7 +109,7 @@ function createJsonResponse(payload, status = 200, extraHeaders = {}) {
   return Response.json(payload, {
     status,
     headers: {
-      'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS,
       ...extraHeaders,
     },
   });
@@ -132,25 +139,28 @@ function executeToolCall(name, rawArgs) {
     };
   }
 
-  if (name === 'get_rl_policy_summary') {
+  if (name === 'get_adaptive_calibration_policy' || name === 'get_rl_policy_summary') {
     const algo = args.algorithm || 'sac';
     const result = trainAndBenchmarkAlgorithm(algo, { seed: 42 });
     return {
       algorithm: result.algorithm,
+      calibrationExplanation: 'Reinforcement Learning (RL): kalibrasi kebijakan adaptif di belakang layar.',
       meanBenchmarkReturn: result.benchmark.meanBenchmarkReturn,
       safetyComplianceRate: result.benchmark.fieldMetrics?.safetyComplianceRate ?? null,
       latencyMs: Number((result.wallTimeMs || 0).toFixed(2)),
     };
   }
 
-  if (name === 'evaluate_rust_training_readiness') {
-    const f = Array.isArray(args.features) ? args.features.map(Number) : [0, 0, 0, 0];
-    const w = Array.isArray(args.weights) ? args.weights.map(Number) : [0.35, 0.25, 0.2, 0.2];
-    const wSum = w.reduce((a, b) => a + b, 0);
-    const score = wSum > 0 ? f.reduce((acc, v, i) => acc + v * (w[i] || 0), 0) / wSum : 0;
+  if (name === 'evaluate_rust_bridge' || name === 'evaluate_rust_training_readiness') {
+    const f = Array.isArray(args.features) && args.features.length === 4 ? args.features.map(Number) : [50, 50, 40, 50];
+    const w = Array.isArray(args.weights) && args.weights.length === 4 ? args.weights.map(Number) : [0.35, 0.25, 0.2, 0.2];
+    const bridged = runRustBridge({ mode: 'training_to_ai', features: f, weights: w });
     return {
       rustReady: true,
-      weightedScore: Number(score.toFixed(2)),
+      executionEngine: bridged.executionEngine,
+      verifiedScore: bridged.verifiedScore,
+      weightedScore: bridged.verifiedScore,
+      bridgeDigest: bridged.bridgeDigest,
     };
   }
 
@@ -187,8 +197,27 @@ async function runGroqAnalysis(metricsBody) {
   }
 
   const model = (process.env.GROQ_MODEL || '').replace(/^\uFEFF/, '').trim() || DEFAULT_GROQ_MODEL;
-  const serializedMetrics = JSON.stringify(metricsBody).slice(0, MAX_USER_CONTENT_CHARS);
   const taxonomy = summarizeTaxonomyList(Array.isArray(metricsBody.kelas) ? metricsBody.kelas : []);
+  const initialFeatureVec = metricsBody.fitur
+    ? [
+        Number(metricsBody.fitur.aktivitas ?? 50),
+        Number(metricsBody.fitur.kehalusan ?? 50),
+        Number(metricsBody.fitur.variasi_objek ?? 40),
+        Number(metricsBody.fitur.aktivitas_tangan ?? 50),
+      ]
+    : [Number(metricsBody.skor ?? 50), 75, Math.min(100, (metricsBody.kelas?.length || 1) * 20), 50];
+  const rustPreAiBridge = runRustBridge({
+    mode: 'training_to_ai',
+    features: initialFeatureVec,
+    weights: Array.isArray(metricsBody.bobot) ? metricsBody.bobot : undefined,
+    pythonMetrics: metricsBody.pythonMetrics || null,
+  });
+  const enrichedBody = {
+    ...metricsBody,
+    rustBridgeVerifiedScore: rustPreAiBridge.verifiedScore,
+    rustBridgeDigest: rustPreAiBridge.bridgeDigest,
+  };
+  const serializedMetrics = JSON.stringify(enrichedBody).slice(0, MAX_USER_CONTENT_CHARS);
 
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -204,15 +233,15 @@ async function runGroqAnalysis(metricsBody) {
       const requestBody = {
         model,
         temperature: 0.3,
-        max_completion_tokens: 750,
+        max_completion_tokens: 1800,
         messages,
         tools: GROQ_TOOLS,
         tool_choice: round === 0 ? 'auto' : 'none',
       };
 
-      // Aktifkan reasoning terstruktur hemat-token agar tetap aman di bawah batas TPM Groq
+      // Aktifkan reasoning terstruktur ('low' agar ringkas namun cukup menyisakan token untuk jawaban akhir)
       if (model.includes('qwen') || model.includes('gpt-oss')) {
-        requestBody.reasoning_effort = 'low';
+        requestBody.reasoning_effort = round >= 2 ? 'none' : 'low';
         requestBody.reasoning_format = 'parsed';
       }
 
@@ -250,8 +279,8 @@ async function runGroqAnalysis(metricsBody) {
           groqResponse.status === 401
             ? 'GROQ_API_KEY tidak valid atau ditolak oleh layanan Groq.'
             : groqResponse.status === 429
-              ? `Batas laju (rate limit) Groq tercapai${upstreamMessage ? `: ${upstreamMessage}` : '. Coba lagi beberapa saat.'}`
-              : `Layanan Groq mengembalikan status ${groqResponse.status}${upstreamMessage ? `: ${upstreamMessage}` : '.'}`;
+              ? redactSecrets(`Batas laju (rate limit) Groq tercapai${upstreamMessage ? `: ${upstreamMessage}` : '. Coba lagi beberapa saat.'}`)
+              : redactSecrets(`Layanan Groq mengembalikan status ${groqResponse.status}${upstreamMessage ? `: ${upstreamMessage}` : '.'}`);
         return { status, payload: { error: message } };
       }
 
@@ -293,6 +322,14 @@ async function runGroqAnalysis(metricsBody) {
             content: JSON.stringify(resultObj),
           });
         }
+        continue;
+      }
+
+      if (!cleanContent && round < 2) {
+        messages.push({
+          role: 'user',
+          content: 'Tuliskan ringkasan analisis singkat dalam Bahasa Indonesia berdasarkan hasil metrik dan tool di atas.',
+        });
         continue;
       }
 
@@ -360,6 +397,7 @@ async function runGroqAnalysis(metricsBody) {
           posttraining: pipelineUpdate.stages.posttraining,
           probabilisticSegmentation: probSegReport,
           deviceSupport: pipelineUpdate.deviceSupport,
+          rustAiBridge: rustPreAiBridge,
           inference: loopedEval,
         },
       },
@@ -412,21 +450,53 @@ export default {
         if (!isValidMetricsBody(parsed)) {
           return createJsonResponse({ error: 'Query metrics harus berupa objek JSON yang valid.' }, 400);
         }
+        const rateMeta = await enforceRateLimit(request, {
+          namespace: 'motionlens-analyze',
+          maxRequests: 12,
+          windowMs: 60000,
+          burstMax: 5,
+        });
+        const rateHeaders = buildRateLimitHeaders(rateMeta);
+        if (!rateMeta.allowed) {
+          return createJsonResponse(
+            { error: `Batas laju permintaan AI tercapai. Coba lagi dalam ${rateMeta.retryAfterSec} detik.` },
+            429,
+            rateHeaders
+          );
+        }
         const res = await runGroqAnalysis(parsed);
-        return createJsonResponse(res.payload, res.status);
+        return createJsonResponse(res.payload, res.status, rateHeaders);
       }
 
       return createJsonResponse({
-        service: 'MotionLens AI & Taxonomy Endpoint',
+        service: 'MotionLens AI, Rust Bridge Verification & Taxonomy Endpoint',
         model: (process.env.GROQ_MODEL || '').replace(/^\uFEFF/, '').trim() || DEFAULT_GROQ_MODEL,
         groqConfigured: Boolean(process.env.GROQ_API_KEY?.trim()),
+        security: {
+          apiKeyOnClient: false,
+          serverSideEnvOnly: true,
+          rateLimitPerMinute: 12,
+          burstLimitPer10Seconds: 5,
+          distributedRateLimit: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN),
+        },
+        metricDefinitions: {
+          score: 'Skor kualitas gerak 0-100 = rata-rata berbobot dari F1 Aktivitas, F2 Kehalusan, F3 Variasi Objek, dan F4 Aktivitas Tangan.',
+          velocityUnits: {
+            browserHandSpeed: 'unit ternormalisasi per frame (norm/frame, rentang 0-1.414) dan ekivalen per detik (norm/detik).',
+            pythonOpticalFlow: 'piksel per frame (px/frame) pada resolusi Farneback 320x240.',
+          },
+          deterministicMeaning:
+            'Segmentasi semantik 80x60 dihitung dengan aturan matematis tetap (delta RGB, jarak warna bounding box, dan kerangka tangan) tanpa keacakan sehingga input piksel yang identik selalu menghasilkan mask identik.',
+        },
         methods: ['GET', 'POST'],
         tools: GROQ_TOOLS.map((t) => t.function.name),
         getUsage: {
           overview: '/api/analyze',
           taxonomy: '/api/analyze?action=taxonomy&labels=person,ballpoint,apple,cat',
+          bridgeOverview: '/api/bridge?action=overview',
+          accuracyBenchmark: '/api/bridge?action=accuracy_benchmark',
           analyzeViaQuery: '/api/analyze?metrics={"skor":78,"kelas":["person","apple"]}',
-          rlEndpoints: [
+          calibrationEndpoints: [
             '/api/rl?action=overview',
             '/api/rl?action=benchmark',
             '/api/rl?action=train&algo=sac',
@@ -442,6 +512,29 @@ export default {
         { error: 'Metode tidak diizinkan. Gunakan GET atau POST.' },
         405,
         { Allow: 'GET, POST' }
+      );
+    }
+
+    const contentType = String(request.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      return createJsonResponse(
+        { error: 'Content-Type harus application/json.' },
+        415
+      );
+    }
+
+    const rateMeta = await enforceRateLimit(request, {
+      namespace: 'motionlens-analyze',
+      maxRequests: 12,
+      windowMs: 60000,
+      burstMax: 5,
+    });
+    const rateHeaders = buildRateLimitHeaders(rateMeta);
+    if (!rateMeta.allowed) {
+      return createJsonResponse(
+        { error: `Batas laju permintaan AI tercapai. Coba lagi dalam ${rateMeta.retryAfterSec} detik.` },
+        429,
+        rateHeaders
       );
     }
 
@@ -489,6 +582,6 @@ export default {
     }
 
     const res = await runGroqAnalysis(metricsBody);
-    return createJsonResponse(res.payload, res.status);
+    return createJsonResponse(res.payload, res.status, rateHeaders);
   },
 };

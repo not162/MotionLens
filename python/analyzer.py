@@ -78,6 +78,16 @@ def analyze_video(video_path: Path) -> dict:
         "smoothness": round(smoothness, 2),
         "frames": frame_count,
         "mean_flow_magnitude": round(mean_magnitude, 4),
+        "velocity_unit": "px/frame",
+        "rust_bridge_packet": {
+            "mode": "python_to_training",
+            "pythonMetrics": {
+                "activity": round(activity, 2),
+                "smoothness": round(smoothness, 2),
+                "frames": frame_count,
+                "mean_flow_magnitude": round(mean_magnitude, 4),
+            },
+        },
     }
     if fps > 0.0:
         result["fps"] = round(fps, 2)
@@ -88,14 +98,17 @@ def analyze_video(video_path: Path) -> dict:
 
 def main() -> int:
     """Titik masuk CLI: membaca path video dari argumen dan mencetak JSON ke stdout."""
-    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    args = [a for a in sys.argv[1:] if a != "--bridge-rust"]
+    bridge_only = "--bridge-rust" in sys.argv[1:]
+
+    if len(args) < 1 or args[0] in ("-h", "--help"):
         print(
-            "Penggunaan: python analyzer.py <path_video> > metrics.json",
+            "Penggunaan: python analyzer.py <path_video> [--bridge-rust] > metrics.json",
             file=sys.stderr,
         )
-        return 0 if len(sys.argv) >= 2 else 1
+        return 0 if len(args) >= 1 else 1
 
-    video_path = Path(sys.argv[1])
+    video_path = Path(args[0])
     if not video_path.is_file():
         print(
             f"Kesalahan: file video tidak ditemukan: {video_path}",
@@ -109,7 +122,8 @@ def main() -> int:
         print(f"Kesalahan analisis video: {error}", file=sys.stderr)
         return 1
 
-    print(json.dumps(metrics, ensure_ascii=False, indent=2))
+    output_payload = metrics["rust_bridge_packet"] if bridge_only else metrics
+    print(json.dumps(output_payload, ensure_ascii=False, indent=2))
     return 0
 
 

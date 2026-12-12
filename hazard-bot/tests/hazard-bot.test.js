@@ -433,6 +433,7 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.ok(criticalAllowed.evaluation.toolCallsExecuted.includes('get_safety_thresholds'));
     assert.ok(criticalAllowed.evaluation.toolCallsExecuted.includes('get_probabilistic_seg_and_calibration'));
     assert.match(criticalAllowed.evaluation.reasoning, /segmentasi probabilistik/i);
+    assert.equal(criticalAllowed.behindTheScenes.rustAiBridge.rustVerified, true);
 
     // 5e. Verifikasi keutuhan review_log & data_access_log terenkripsi PQC
     const reviewAudit = await ctx.dispatchCommand('audit/verify', { storeName: 'review_log' });
@@ -517,7 +518,11 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.probabilisticSegmentation.classPosteriors.motion_active > 0);
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
     assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay') && hbHtml.includes('pushBioCameraCapture'));
+    assert.equal(hbHtml.includes('(PQC + RL)'), false);
     assert.equal(hbHtml.includes('hbViewportSelect'), false);
+
+    const bridgeBenchGet = await (await fetch(`${baseUrl}/api/bridge?action=accuracy_benchmark`)).json();
+    assert.ok(bridgeBenchGet.segmentation.meanIoU > 0.7);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

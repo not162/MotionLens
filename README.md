@@ -1,49 +1,69 @@
 # MotionLens & HazardBot
 
-Aplikasi web visi komputer client-side **MotionLens** (deteksi objek real-time, pelacakan tangan, intensitas gerak video, uji layar, scoring berbobot, pelatihan bobot, taksonomi benda hidup vs benda mati, infrastruktur RL PPO/SAC/TD-MPC, serta analisis AI Groq `qwen/qwen3.8-27b`) beserta modul industri **HazardBot** (Keamanan Post-Quantum Cryptography, Private Blob audit, Multisensor ISO/TS 15066 + IEC 61508, Biometric Liveness Override, dan Python FastAPI OpenCV).
+**MotionLens** adalah aplikasi web visi komputer *client-side* untuk menganalisis kualitas gerak, melacak kecepatan tangan, mendeteksi objek (Manusia, Buah, Hidup Lain, Benda Mati), menghitung segmentasi semantik deterministik `80×60`, serta mengekspor laporan (JSON, CSV, PDF) dan menjalankan benchmark akurasi terukur — dijalankan di dalam **Web Worker** dengan **Cache Storage model**. Utilitas **Uji Layar** (*dead/stuck pixel*) dipisahkan ke halaman mandiri `/uji-layar.html`.
+
+Di balik layar, **Rust Bridge** (`rust/src/main.rs` + `lib/bridge/rustBridge.js`) menghubungkan **Python OpenCV** (`python/analyzer.py`), siklus **Training & Kalibrasi Adaptif** (`LoopedTransformerMini` + kalibrasi kebijakan Reinforcement Learning/RL di `/api/rl` tanpa tampil di views pengguna), **API AI Groq** (`api/analyze.js` dengan rate limiting & proteksi secret), dan modul **Computer Vision**. Proyek industri pendamping **HazardBot** (`hazard-bot/`) menyediakan keamanan Hybrid Post-Quantum Cryptography, audit cloud, multisensor ISO/TS 15066 + IEC 61508, dan Python OpenCV.
+
+## Dokumentasi Metrik & Istilah
+
+- **Skor Kualitas Gerak (`0–100`)**: Rata-rata berbobot $\text{Skor} = \frac{w_1 F_1 + w_2 F_2 + w_3 F_3 + w_4 F_4}{\sum w_i}$ dengan 4 fitur `[0..100]`: **F1 Aktivitas** ($\min(100, \bar{m} \times 5)$), **F2 Kehalusan** ($\max(0, 100 - \overline{|\Delta m|} \times 10)$), **F3 Variasi Objek** ($\min(100, \text{kelas unik} \times 20)$), dan **F4 Aktivitas Tangan** (proporsi sampel bertangan `%`). Rentang: `0–30` (minim/statis), `31–60` (sedang), `61–80` (tinggi & terkontrol), `81–100` (tinggi, halus, kaya objek & interaksi tangan).
+- **Satuan Kecepatan**:
+  - **Browser (MediaPipe Hands)**: **`unit-norm/frame`** (perpindahan Euclidean landmark pergelangan indeks `0` pada ruang `[0..1]×[0..1]`, maks. diagonal `1.414`) dan **`unit-norm/detik`** (dibagi selang waktu antar-frame `Δt` agar konsisten di 15–60 FPS).
+  - **Python OpenCV (`python/analyzer.py`)**: **`px/frame`** (rata-rata magnitudo optical flow Farneback pada grid `320×240`).
+- **Arti "Deterministik"**: Grid segmentasi semantik `80×60` dihitung oleh aturan matematis tetap (delta RGB $\ge 14$, jarak warna tepi-ke-inti bounding box, dan kerangka tangan) tanpa faktor acak (*seed-invariant* — masukan piksel identik selalu memberi mask identik). Layer probabilistik (Softmax + entropi Shannon) hanya berjalan di belakang layar untuk kalibrasi bobot.
+- **Penjelasan "RL (Reinforcement Learning)"**: Istilah RL pada dokumentasi teknis & endpoint `/api/rl` merujuk pada modul **kalibrasi bobot dan evaluasi kebijakan adaptif** (`PPO`, `SAC`, `TD-MPC`, `World-Model MBPO`, `BC/IQL/GAIL`, `Bootstrapped-SAC`) yang bekerja otomatis di belakang layar untuk menyelaraskan penilaian dan keselamatan; modul ini sengaja tidak ditampilkan pada UI pengguna publik.
 
 ## Fitur Utama MotionLens
 
-- **Deteksi Objek & Segmentasi Semantik Deterministik**: Menggunakan `@tensorflow/tfjs@4.22.0`, `@tensorflow-models/coco-ssd@2.2.3`, dan `@tensorflow-models/mobilenet@2.1.1` (ROI di sekitar tangan & tengah frame) untuk membedakan **Manusia (`person`)**, **Buah (`fruit`)**, **Makhluk Hidup Lain**, dan **Benda Mati (`non-living`)** beserta mask *semantic segmentation* deterministik (`80×60` + legenda piksel: Manusia `#22c55e`, Tangan `#eab308`, Buah `#f97316`, Hidup Lain `#06b6d4`, Benda Mati `#a855f7`, Gerak Aktif `#ef4444`).
-- **Kamera Depan/Belakang, Mirror & Responsif Otomatis Smartphone**: Tombol balik kamera (`user` vs `environment`), mirror horizontal terkoordinasi untuk video/foto/overlay, serta layout responsif otomatis yang menyesuaikan ukuran layar smartphone (`375px–440px`), foldable (`690px–852px`), tablet, hingga desktop tanpa pemilih dimensi manual.
-- **Pelacakan Tangan**: Menggunakan `@mediapipe/hands@0.4.1675469240` (`maxNumHands=2`, `modelComplexity=0`) beserta perhitungan kecepatan gerak pergelangan tangan.
-- **Deteksi Gerakan & Uji Layar**: Frame differencing `64x48` (`0–100%`) dan overlay layar penuh berurutan (Merah, Hijau, Biru, Putih, Hitam).
-- **Analisis AI Qwen3.8 + Function Calling (`api/analyze.js`)**: Mendukung `GET` dan `POST` dengan model default `qwen/qwen3.8-27b`, reasoning multi-ronde terstruktur (`reasoning_format: 'parsed'`), dan 4 tool (`classify_object_taxonomy`, `get_rl_policy_summary`, `evaluate_rust_training_readiness`, `get_probabilistic_seg_and_calibration`).
-- **Sistem Belakang Layar (Tanpa Tampil di Views User)**:
-  - **Segmentasi Probabilistik & Capture Real-Time Kamera (`lib/ml/probabilisticSeg.js`, `index.html`, `hazard-bot/vision/main.py`)**: Menghitung distribusi posterior Softmax 7 kelas semantik, entropi Shannon ternormalisasi, serta margin kepercayaan Top-2. Setiap izin akses kamera diberikan & stream aktif berjalan, dataset fitur numerik ringan (tanpa mengunggah piksel mentah) otomatis dikirim untuk kalibrasi **Pre-Training → Labelling → Training → Post-Training (DPO-lite & Temperature Scaling) → Validasi**.
-  - **Looped Transformer Mini & Cek Kompatibilitas Perangkat (`lib/ml/loopedTransformer.js`)**: Memeriksa dukungan CPU/RAM (`probeDeviceSupport`, terverifikasi pada CPU Intel Core i5-6300U + RAM 7.7 GB) agar jumlah loop (`supportedMaxLoops` 3–4), *sparse Turán attention* (`sparsityKeepRatio`), *early-exit halting*, dan interval capture kamera adaptif tetap ringan. Menggunakan 10 formula batas matematika (Cohn–Elkies sphere packing, spherical codes, non-sofic commutator defect, Connes spectral invariance, permanent circuit bound $n^4/\log n$, quantum parallel repetition, CVP lattice hardness, Ehrhart convex polytope centroid, multicolor Ramsey diversity Erdős #183, dan Turán extremal sparsity Erdős #146/#180).
-  - **Pembobotan Skor & Infrastruktur RL (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**: Berjalan sepenuhnya di belakang layar (kartu RL dan kontrol bobot manual dihapus dari views user), dipercepat cache deterministik, mencakup **PPO**, **SAC**, **TD-MPC**, **World-Model MBPO**, **BC/IQL/GAIL**, **Bootstrapped-SAC**, **Production RLOps**, serta ekspor `mode: "rl_eval"` ke Rust.
+- **Inferensi di Web Worker + Cache Model (`worker/vision-worker.js`, `sw.js`)**: Memindahkan deteksi TF.js (`@tensorflow/tfjs@4.22.0`, `@tensorflow-models/coco-ssd@2.2.3`, `@tensorflow-models/mobilenet@2.1.1`) serta komputasi segmentasi `80×60` ke *background thread* Web Worker (dengan fallback main-thread bila `OffscreenCanvas` dibatasi), disertai caching model via Cache Storage (`motionlens-model-cache-v1`) dan Service Worker (`/sw.js` tanpa meng-cache `/api/*`).
+- **Jembatan Rust Terpadu (`rust/src/main.rs`, `lib/bridge/rustBridge.js`, `api/bridge.js`)**: Mendukung 4 mode jembatan (`python_to_training`, `cv_to_scoring`, `training_to_ai`, `accuracy_benchmark`) plus `rl_eval` dan scoring standar; otomatis memakai biner native Rust bila tersedia (`MOTIONLENS_RUST_BIN` / `rust/target/release/scorer`) atau fallback spesifikasi identik dengan checksum `fnv1a-*`.
+- **Keamanan Endpoint Groq (`api/analyze.js`, `lib/security/rateLimiter.js`)**: Tidak ada API key di klien (`GROQ_API_KEY` hanya di server env Vercel), validasi ketat `Content-Type: application/json` (`415`) & ukuran `32 KB` (`413`), sensor secret pada pesan galat, security headers (`X-Content-Type-Options: nosniff`), dan pembatasan laju sliding-window + burst guard (`12 req/menit`, `5 req/10 detik`, `HTTP 429` + header `X-RateLimit-*` & `Retry-After`, serta dukungan Upstash Redis REST opsional).
+- **Ekspor Laporan & Benchmark Akurasi (`index.html`, `lib/benchmark/accuracy.js`)**: Ekspor laporan **JSON**, **CSV** (dengan satuan kecepatan eksplisit), serta **Cetak / PDF**, ditambah benchmark akurasi terukur (Pixel Accuracy, Mean IoU `80×60`, Taksonomi Precision/Recall/F1, dan paritas Score MAE/RMSE Python–Rust–CV).
+- **Pemisahan Utilitas Uji Layar (`uji-layar.html`)**: Halaman mandiri 5 warna (Merah, Hijau, Biru, Putih, Hitam) untuk pemeriksaan *dead/stuck pixel* dan *backlight bleeding*.
+- **Looped Transformer Mini, Segmentasi Probabilistik & Capture Real-Time (`lib/ml/*`)**: Tetap berjalan di belakang layar (`probeDeviceSupport`, 10 formula batas matematika pre-training, DPO-lite post-training & temperature scaling calibration) saat izin kamera diberikan dan stream berlangsung tanpa mengunggah piksel mentah.
 
 ## Struktur Proyek
 
 ```text
 motionlens/
-  index.html          -> UI bersih (Kamera/Video/Foto/Uji Layar/Segmentasi/Laporan), kalibrasi berjalan di belakang layar
+  index.html          -> UI MotionLens (Web Worker, Cache Model, Ekspor JSON/CSV/PDF, Benchmark Akurasi, Dokumentasi Metrik)
+  uji-layar.html      -> Halaman utilitas terpisah untuk uji layar (dead pixel, stuck pixel, backlight bleeding)
+  sw.js               -> Service Worker cache shell & pustaka CDN terkunci (tanpa caching /api/*)
+  worker/
+    vision-worker.js  -> Web Worker inferensi TF.js + segmentasi deterministik 80x60 + Cache Storage bobot model
   package.json        -> {"name":"motionlens","private":true,"type":"module"}
   api/
-    analyze.js        -> Serverless Function GET & POST (Groq qwen/qwen3.8-27b + kalibrasi Looped Transformer)
-    rl.js             -> Serverless Function GET & POST (PPO, SAC, TD-MPC, MBPO, BC/IQL/GAIL, pipeline ML, Rust export)
+    analyze.js        -> Serverless Function GET & POST (Groq qwen/qwen3.8-27b + Rate Limiter + Rust AI Bridge)
+    bridge.js         -> Unified Rust Bridge endpoint (Python -> Rust -> Training/AI/CV & Benchmark Akurasi)
+    rl.js             -> Endpoint backend kalibrasi adaptif / Reinforcement Learning & pipeline Looped Transformer
   lib/
     taxonomy.js       -> Klasifikasi person/fruit/living_other/object_non_living
+    bridge/           -> rustBridge.js (native Rust subprocess + identik specification engine)
+    benchmark/        -> accuracy.js (benchmark mIoU 80x60, MAE/RMSE, Precision/Recall/F1, paritas)
+    security/         -> rateLimiter.js (sliding-window, burst guard, header X-RateLimit-*, sensor secret)
     ml/               -> loopedTransformer.js & probabilisticSeg.js (probe device, 10 math priors, pre/train/post-train)
     rl/               -> environments.js, algorithms.js, imitation.js, productionOps.js, benchmark.js
   python/
-    analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy)
+    analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy) + flag --bridge-rust
   rust/
-    Cargo.toml        -> Crate scorer (serde_json)
-    src/main.rs       -> CLI scoring berbobot & evaluasi dataset RL (mode: rl_eval)
+    Cargo.toml        -> Crate motionlens_bridge / binary scorer (serde_json)
+    src/main.rs       -> Core bridge Rust (python_to_training, cv_to_scoring, training_to_ai, accuracy_benchmark, rl_eval)
   tests/
     motionlens.test.js-> Suite pengujian terpadu MotionLens
-  hazard-bot/         -> Subproyek Vercel terpisah untuk keselamatan industri PQC + OpenCV + RL + Looped Transformer
+  hazard-bot/         -> Subproyek Vercel terpisah untuk keselamatan industri PQC + OpenCV + Rust Bridge + Rate Limiter
 ```
 
 ## Endpoint API GET & POST
 
 ### MotionLens
-- `GET /api/analyze` — Info layanan, model aktif, daftar tool, dan contoh URL.
+- `GET /api/analyze` — Info layanan, model aktif, daftar 4 tool, definisi metrik, dan status keamanan/rate limit.
 - `GET /api/analyze?action=taxonomy&labels=person,ballpoint,apple,cat` — Klasifikasi taksonomi objek.
-- `POST /api/analyze` — Analisis naratif Bahasa Indonesia + reasoning + tool calling Groq.
-- `GET /api/rl?action=overview` — Daftar aksi RL dan contoh pipe ke Rust.
+- `POST /api/analyze` — Analisis naratif Bahasa Indonesia + reasoning + tool calling Groq (tervalidasi Rust bridge + rate limit 12 req/menit).
+- `GET /api/bridge?action=overview` — Info jembatan terpadu Rust ↔ Python ↔ Training ↔ AI ↔ CV.
+- `GET /api/bridge?action=accuracy_benchmark` — Jalankan benchmark akurasi terukur (`meanIoU`, `scoreMae`, `f1Score`).
+- `GET /api/bridge?action=python_to_training&activity=64&smoothness=86&frames=120` — Simulasi penyambungan metrik Python ke kalibrasi training.
+- `POST /api/bridge` — Eksekusi mode `python_to_training`, `cv_to_scoring`, `training_to_ai`, atau `accuracy_benchmark`.
+- `GET /api/rl?action=overview` — Penjelasan & daftar endpoint kalibrasi adaptif belakang layar.
 - `GET /api/rl?action=benchmark&seed=42` — Perbandingan PPO, SAC, TD-MPC & deteksi regresi.
 - `GET /api/rl?action=train&algo=sac&seed=42` — Latih dan evaluasi satu algoritma RL.
 - `GET /api/rl?action=regression&algo=ppo&seed=42` — Uji regresi kebijakan terhadap baseline.
@@ -77,10 +97,11 @@ Atur environment variable di Vercel (jangan pernah hardcode di kode/repo):
 ## Penggunaan Modul Pendukung
 
 ```bash
-# Python Farneback optical flow
+# Python Farneback optical flow + mode JSON siap-bridge Rust
 python python/analyzer.py video.mp4 > metrics.json
+python python/analyzer.py video.mp4 --bridge-rust | node lib/bridge/rustBridge.js
 
-# Rust scorer standar & RL evaluation mode
+# Rust bridge (bila toolchain cargo terpasang)
 cd rust
 cargo run -- '{"f":[60,80,40,50],"w":[0.35,0.25,0.2,0.2]}'
 curl -s "https://<preview-atau-prod-domain>/api/rl?action=export_rust_data&algo=sac" | cargo run -- -

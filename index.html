@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>MotionLens — Deteksi Objek, Segmentasi Deterministik, RL &amp; Uji Layar</title>
+  <title>MotionLens — Analisis Kualitas Gerak, Deteksi Objek &amp; Pelacakan Tangan Real-Time</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -594,30 +594,66 @@
       font-size: 0.86rem;
     }
 
-    .screen-test-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 24px;
+    .docs-details summary {
       cursor: pointer;
-      user-select: none;
+      font-weight: 700;
+      font-size: 1.02rem;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
     }
 
-    .screen-test-overlay.active { display: flex; }
+    .docs-details summary::-webkit-details-marker { display: none; }
+    .docs-details summary::after { content: '+'; font-size: 1.2rem; color: var(--accent); }
+    .docs-details[open] summary::after { content: '−'; }
 
-    .screen-test-hint {
-      padding: 8px 16px;
-      border-radius: 999px;
-      background: rgba(0, 0, 0, 0.6);
-      color: #ffffff;
+    .docs-body {
+      margin-top: 12px;
+      display: grid;
+      gap: 10px;
       font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .docs-body h3 {
+      margin: 4px 0 2px;
+      font-size: 0.96rem;
+      color: var(--text);
+    }
+
+    .utility-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .utility-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
       font-weight: 600;
-      letter-spacing: 0.01em;
-      pointer-events: none;
-      backdrop-filter: blur(4px);
+      text-decoration: none;
+    }
+
+    .utility-link:hover { border-color: var(--accent); }
+
+    @media print {
+      body { background: #ffffff; color: #111111; }
+      .card:not(#reportCard),
+      .report-actions,
+      .utility-footer { display: none !important; }
+      #reportCard { display: block !important; box-shadow: none; border: 1px solid #cccccc; }
     }
   </style>
 </head>
@@ -627,12 +663,15 @@
       <div class="header-row">
         <div>
           <h1><span class="brand-dot" aria-hidden="true"></span>MotionLens</h1>
-          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Segmentasi Semantik Deterministik, &amp; Uji Layar</p>
+          <p class="subtitle">Analisis Kualitas Gerak, Interaksi Tangan &amp; Klasifikasi Objek Real-Time (Client-Side · Web Worker + Cache Model)</p>
         </div>
-        <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <div id="cacheStatusBadge" class="badge">Cache Model: Memeriksa...</div>
+          <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+        </div>
       </div>
       <div class="privacy-note">
-        Video diproses di perangkat Anda dan tidak diunggah. Hanya ringkasan angka dikirim ke AI.
+        <strong>Posisi Produk:</strong> MotionLens mengukur kualitas gerak, kecepatan tangan, variasi objek, dan segmentasi deterministik langsung di perangkat Anda tanpa mengunggah video. Hanya ringkasan angka tervalidasi jembatan Rust yang dikirim bila Anda menekan Analisis AI.
       </div>
     </section>
 
@@ -651,7 +690,6 @@
         </label>
         <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
         <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
-        <button id="screenTestBtn" type="button">Uji Layar</button>
         <div class="field-group full-span-mobile" style="min-width:190px;">
           <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
             <option value="overlay">Segmentasi Deterministik: Aktif</option>
@@ -680,7 +718,7 @@
         <div class="telemetry-meta">
           <span id="fpsBadge">FPS: --</span>
           <span id="sampleBadge">Sampel: 0</span>
-          <span id="handSpeedBadge">Kec. tangan: 0.000</span>
+          <span id="handSpeedBadge">Kec. tangan: 0.000 norm/dtk (0.000/frm)</span>
         </div>
       </div>
 
@@ -723,15 +761,66 @@
 
       <div class="report-actions">
         <button id="analyzeAiBtn" type="button" class="btn-primary">Analisis AI (Groq Qwen3.8 + Reasoning)</button>
+        <button id="exportJsonBtn" type="button">Ekspor JSON</button>
+        <button id="exportCsvBtn" type="button">Ekspor CSV</button>
+        <button id="exportPdfBtn" type="button">Cetak / PDF</button>
       </div>
 
       <div id="aiAnalysisResult" class="ai-output" role="region" aria-label="Hasil Analisis AI"></div>
     </section>
-  </main>
 
-  <div id="screenTestOverlay" class="screen-test-overlay" role="dialog" aria-modal="true" aria-label="Mode Uji Layar">
-    <div id="screenTestHint" class="screen-test-hint">Klik: warna berikutnya - Esc: keluar</div>
-  </div>
+    <details id="metricsDocsCard" class="card docs-details">
+      <summary>Dokumentasi Metrik: Skor (0–100), Satuan Kecepatan &amp; Arti "Deterministik"</summary>
+      <div class="docs-body">
+        <div>
+          <h3>1. Skor Kualitas Gerak (0–100)</h3>
+          <p style="margin:0;">
+            Dihitung sebagai rata-rata berbobot 4 fitur ternormalisasi: <strong>F1 Aktivitas</strong> = min(100, rata-rata gerak × 5);
+            <strong>F2 Kehalusan</strong> = max(0, 100 − rata-rata |Δgerak| × 10); <strong>F3 Variasi Objek</strong> = min(100, kelas unik × 20);
+            <strong>F4 Aktivitas Tangan</strong> = persentase sampel bertangan (%). Interpretasi: 0–30 (minim/statis), 31–60 (sedang),
+            61–80 (tinggi &amp; terkontrol), 81–100 (tinggi, halus, kaya objek &amp; interaksi tangan).
+          </p>
+        </div>
+        <div>
+          <h3>2. Satuan Kecepatan</h3>
+          <p style="margin:0;">
+            <strong>Kecepatan Tangan Web (<code>unit-norm/frame</code> &amp; <code>unit-norm/detik</code>)</strong>: jarak perpindahan Euclidean landmark
+            pergelangan (indeks 0) pada koordinat frame ternormalisasi <code>[0..1]×[0..1]</code> (maksimum diagonal 1.414). Nilai <code>norm/detik</code>
+            membagi perpindahan dengan selang waktu frame (<code>Δt</code>) agar sebanding di 15–60 FPS. Pada modul batch Python OpenCV (Farneback 320×240),
+            kecepatan optik diukur dalam <strong><code>px/frame</code> (piksel per frame)</strong> dan disalurkan lewat jembatan Rust.
+          </p>
+        </div>
+        <div>
+          <h3>3. Arti "Segmentasi Semantik Deterministik"</h3>
+          <p style="margin:0;">
+            <strong>Deterministik</strong> berarti grid mask 80×60 dibangun menggunakan aturan matematis pasti dan dapat direproduksi 100%
+            (selisih intensitas RGB piksel ≥ 14 untuk zona gerak aktif, kontras warna tepi-ke-inti bounding box untuk Manusia/Buah/Hidup Lain/Benda Mati,
+            serta proyeksi kerangka tangan). Masukan frame identik selalu menghasilkan luaran identik tanpa faktor acak, sedangkan jembatan Rust
+            menjaga keselarasan data antara Python OpenCV, kalibrasi bobot adaptif di belakang layar, dan ringkasan ke AI Groq.
+          </p>
+        </div>
+      </div>
+    </details>
+
+    <details id="accuracyBenchmarkCard" class="card docs-details">
+      <summary>Benchmark Akurasi &amp; Validasi Jembatan Python–Rust–CV</summary>
+      <div class="docs-body">
+        <p style="margin:0;">
+          Menjalankan pengujian terukur pada piksel sintetis 80×60 (Pixel Accuracy &amp; Mean IoU), akurasi taksonomi objek, serta paritas skoring
+          antar-runtime melalui endpoint <code>/api/bridge?action=accuracy_benchmark</code>.
+        </p>
+        <div class="report-actions" style="margin-bottom:0;">
+          <button id="runBenchmarkBtn" type="button" class="btn-primary">Jalankan Benchmark Akurasi</button>
+        </div>
+        <div id="benchmarkResult" class="ai-output" role="region" aria-label="Hasil Benchmark Akurasi"></div>
+      </div>
+    </details>
+
+    <footer class="card utility-footer">
+      <span><strong>Utilitas Terpisah:</strong> Pemeriksaan <em>dead pixel</em> / <em>stuck pixel</em> / kerataan warna layar tersedia pada halaman khusus.</span>
+      <a href="/uji-layar.html" id="openScreenTestLink" class="utility-link">Buka Halaman Uji Layar →</a>
+    </footer>
+  </main>
 
   <!-- Pustaka visi komputer sisi klien dengan versi terkunci -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
@@ -780,13 +869,6 @@
         [9, 13], [13, 14], [14, 15], [15, 16],
         [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]
       ];
-      const SCREEN_TEST_COLORS = [
-        { name: 'Merah', hex: '#ff0000' },
-        { name: 'Hijau', hex: '#00ff00' },
-        { name: 'Biru', hex: '#0000ff' },
-        { name: 'Putih', hex: '#ffffff' },
-        { name: 'Hitam', hex: '#000000' }
-      ];
 
       // Kamus taksonomi person/human, buah, makhluk hidup lain, dan benda mati
       const PERSON_TERMS = new Set(['person', 'human', 'man', 'woman', 'child', 'boy', 'girl']);
@@ -832,6 +914,7 @@
         return { group: 'object_non_living', categoryLabel: 'Benda Non-Person', livingLabel: 'Benda Mati', isLiving: false, isPerson: false, isFruit: false, color: '#a855f7' };
       }
 
+      const cacheStatusBadgeEl = document.getElementById('cacheStatusBadge');
       const modelStatusEl = document.getElementById('modelStatus');
       const statusMessageEl = document.getElementById('statusMessage');
       const cameraBtn = document.getElementById('cameraBtn');
@@ -842,7 +925,11 @@
       const photoFileInput = document.getElementById('photoFileInput');
       const startBtn = document.getElementById('startBtn');
       const stopBtn = document.getElementById('stopBtn');
-      const screenTestBtn = document.getElementById('screenTestBtn');
+      const exportJsonBtn = document.getElementById('exportJsonBtn');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const exportPdfBtn = document.getElementById('exportPdfBtn');
+      const runBenchmarkBtn = document.getElementById('runBenchmarkBtn');
+      const benchmarkResultEl = document.getElementById('benchmarkResult');
 
       const segPctEls = {
         person: document.getElementById('segPctPerson'),
@@ -876,9 +963,6 @@
       const analyzeAiBtn = document.getElementById('analyzeAiBtn');
       const aiAnalysisResultEl = document.getElementById('aiAnalysisResult');
 
-      const screenTestOverlayEl = document.getElementById('screenTestOverlay');
-      const screenTestHintEl = document.getElementById('screenTestHint');
-
       // Canvas offscreen 80x60 tunggal: frame differencing gerak + segmentasi semantik deterministik (hemat latency!)
       const segCanvas = document.createElement('canvas');
       segCanvas.width = SEG_WIDTH;
@@ -896,7 +980,7 @@
       handCropCanvas.height = 224;
       const handCropCtx = handCropCanvas.getContext('2d');
 
-      // State kalibrasi pembobotan, Looped Transformer, segmentasi probabilistik & RL di belakang layar
+      // State kalibrasi pembobotan, Looped Transformer, segmentasi probabilistik & adaptive calibration di belakang layar
       let calibratedWeights = [...DEFAULT_WEIGHTS];
       let hiddenGoodResponses = 14;
       let hiddenBadResponses = 3;
@@ -907,6 +991,13 @@
       let prevCaptureMotion = 0;
       let isCaptureSyncInFlight = false;
       const realtimeCaptureBuffer = [];
+
+      // State Web Worker inferensi & caching model
+      let visionWorker = null;
+      let inferenceEngine = 'main-thread'; // 'web-worker' | 'main-thread'
+      let isWorkerFrameInFlight = false;
+      let workerCacheStats = { cacheHits: 0, cacheMisses: 0, loadedFromCache: false };
+      let pendingPhotoWorkerResolve = null;
 
       // State aplikasi
       let objectModel = null;
@@ -937,7 +1028,11 @@
       let latestSecondaryDetections = [];
       let latestHandLandmarks = [];
       let prevWristPositions = [];
+      let prevHandTimestampMs = 0;
       let currentHandSpeed = 0;
+      let currentHandSpeedPerSec = 0;
+      let latestAiAnalysisText = '';
+      let latestBenchmarkReport = null;
 
       let isSessionActive = false;
       let sessionStartMs = 0;
@@ -947,8 +1042,6 @@
 
       let fpsFrames = 0;
       let fpsWindowStart = performance.now();
-
-      let screenTestIndex = -1;
 
       function showStatusMessage(message, type = 'info') {
         if (!message) {
@@ -1119,27 +1212,133 @@
         }
       }
 
-      // Memuat COCO-SSD, MobileNet, dan MediaPipe Hands + warm-up GPU/WebGL agar latensi awal rendah
+      function updateCacheBadge(stats) {
+        if (!cacheStatusBadgeEl) return;
+        const hits = Number(stats?.cacheHits || 0);
+        const misses = Number(stats?.cacheMisses || 0);
+        if (stats?.loadedFromCache || hits > 0) {
+          cacheStatusBadgeEl.textContent = `Cache Model: Aktif (${hits} hit)`;
+          cacheStatusBadgeEl.className = 'badge ready';
+        } else if (misses > 0) {
+          cacheStatusBadgeEl.textContent = `Cache Model: Tersimpan (${misses} file)`;
+          cacheStatusBadgeEl.className = 'badge ready';
+        } else if (stats?.cacheStorageAvailable) {
+          cacheStatusBadgeEl.textContent = 'Cache Model: Siap';
+          cacheStatusBadgeEl.className = 'badge';
+        } else {
+          cacheStatusBadgeEl.textContent = 'Cache Model: Terbatas';
+          cacheStatusBadgeEl.className = 'badge';
+        }
+      }
+
+      function initVisionWorkerAsync() {
+        return new Promise((resolve) => {
+          if (
+            typeof Worker === 'undefined' ||
+            typeof OffscreenCanvas === 'undefined' ||
+            typeof createImageBitmap !== 'function'
+          ) {
+            resolve({ ok: false, reason: 'OffscreenCanvas/Worker tidak tersedia' });
+            return;
+          }
+
+          let settled = false;
+          const worker = new Worker('/worker/vision-worker.js');
+          const timeoutId = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              try { worker.terminate(); } catch {}
+              resolve({ ok: false, reason: 'Timeout inisialisasi Worker' });
+            }
+          }, 35000);
+
+          worker.onmessage = (event) => {
+            const msg = event.data || {};
+            if (msg.type === 'WORKER_READY' && !settled) {
+              settled = true;
+              clearTimeout(timeoutId);
+              workerCacheStats = msg.cacheStats || workerCacheStats;
+              updateCacheBadge(workerCacheStats);
+              resolve({ ok: true, worker });
+              return;
+            }
+            if (msg.type === 'WORKER_ERROR' && !settled) {
+              settled = true;
+              clearTimeout(timeoutId);
+              try { worker.terminate(); } catch {}
+              resolve({ ok: false, reason: msg.message || 'Worker gagal memuat model' });
+              return;
+            }
+            if (msg.type === 'FRAME_RESULT') {
+              isWorkerFrameInFlight = false;
+              if (msg.generation !== sourceGeneration) {
+                if (pendingPhotoWorkerResolve) {
+                  const r = pendingPhotoWorkerResolve;
+                  pendingPhotoWorkerResolve = null;
+                  r();
+                }
+                return;
+              }
+              currentMotionIntensity = Number(msg.motionIntensity || 0);
+              if (msg.semanticRatios) latestSemanticRatios = msg.semanticRatios;
+              if (Array.isArray(msg.detections)) latestObjectDetections = msg.detections;
+              if (Array.isArray(msg.secondaryDetections)) latestSecondaryDetections = msg.secondaryDetections;
+              if (isSessionActive) {
+                for (const item of [...latestObjectDetections, ...latestSecondaryDetections]) {
+                  if (item?.class) sessionUniqueClasses.add(item.class);
+                }
+              }
+              if (msg.segRgbaBuffer) {
+                const rgba = new Uint8ClampedArray(msg.segRgbaBuffer);
+                const imgData = new ImageData(rgba, SEG_WIDTH, SEG_HEIGHT);
+                segMaskCtx.putImageData(imgData, 0, 0);
+              }
+              if (msg.cacheStats) {
+                workerCacheStats = msg.cacheStats;
+              }
+              if (pendingPhotoWorkerResolve) {
+                const r = pendingPhotoWorkerResolve;
+                pendingPhotoWorkerResolve = null;
+                r();
+              } else {
+                drawOverlay(true);
+                updateTelemetryDisplay();
+              }
+            }
+          };
+
+          worker.onerror = () => {
+            isWorkerFrameInFlight = false;
+            if (!settled) {
+              settled = true;
+              clearTimeout(timeoutId);
+              try { worker.terminate(); } catch {}
+              resolve({ ok: false, reason: 'Worker runtime error' });
+            }
+          };
+        });
+      }
+
+      // Memuat MediaPipe Hands di main thread + TF.js (COCO-SSD & MobileNet) di Web Worker dengan caching model
       async function initializeModels() {
         modelStatusEl.textContent = 'Memuat model...';
         modelStatusEl.className = 'badge';
 
-        if (!window.tf || !window.cocoSsd || !window.mobilenet || !window.Hands) {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+
+        if (!window.Hands) {
           modelStatusEl.textContent = 'Gagal memuat pustaka CDN';
           modelStatusEl.className = 'badge error';
           showStatusMessage(
-            'Pustaka AI gagal dimuat dari CDN. Periksa koneksi internet lalu muat ulang halaman.',
+            'Pustaka pelacakan tangan gagal dimuat dari CDN. Periksa koneksi internet lalu muat ulang halaman.',
             'error'
           );
           return;
         }
 
         try {
-          try { await window.tf.setBackend('webgl'); } catch {}
-          await window.tf.ready();
-
-          const cocoPromise = window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
-          const mobilePromise = window.mobilenet.load({ version: 2, alpha: 0.5 });
           const handsInstance = new window.Hands({
             locateFile: (file) => `${MEDIAPIPE_BASE_URL}${file}`
           });
@@ -1151,24 +1350,40 @@
           });
           handsInstance.onResults(handleHandResults);
 
-          const [loadedCoco, loadedMobile] = await Promise.all([
-            cocoPromise,
-            mobilePromise,
+          const [workerRes] = await Promise.all([
+            initVisionWorkerAsync(),
             handsInstance.initialize()
           ]);
-
-          objectModel = loadedCoco;
-          mobileNetModel = loadedMobile;
           handsModel = handsInstance;
 
-          // Pemanasan ringan offscreen agar inferensi frame pertama bebas lonjakan latency
-          try {
-            await loadedMobile.classify(handCropCanvas, 1);
-          } catch {}
+          if (workerRes.ok) {
+            visionWorker = workerRes.worker;
+            inferenceEngine = 'web-worker';
+            modelsReady = true;
+            modelStatusEl.textContent = workerCacheStats.loadedFromCache ? 'Siap (Cache Worker)' : 'Siap (Web Worker)';
+            modelStatusEl.className = 'badge ready';
+          } else {
+            // Fallback diam-diam ke main thread bila browser membatasi OffscreenCanvas pada Web Worker
+            if (!window.tf || !window.cocoSsd || !window.mobilenet) {
+              throw new Error(workerRes.reason || 'Pustaka TF.js fallback tidak tersedia.');
+            }
+            try { await window.tf.setBackend('webgl'); } catch {}
+            await window.tf.ready();
 
-          modelsReady = true;
-          modelStatusEl.textContent = 'Siap';
-          modelStatusEl.className = 'badge ready';
+            const [loadedCoco, loadedMobile] = await Promise.all([
+              window.cocoSsd.load({ base: 'lite_mobilenet_v2' }),
+              window.mobilenet.load({ version: 2, alpha: 0.5 })
+            ]);
+            objectModel = loadedCoco;
+            mobileNetModel = loadedMobile;
+            try { await loadedMobile.classify(handCropCanvas, 1); } catch {}
+            inferenceEngine = 'main-thread';
+            updateCacheBadge({ cacheStorageAvailable: typeof caches !== 'undefined', cacheMisses: 1 });
+            modelsReady = true;
+            modelStatusEl.textContent = 'Siap (Mode Utama)';
+            modelStatusEl.className = 'badge ready';
+          }
+
           syncActionButtons();
           syncBackgroundCalibration();
         } catch (error) {
@@ -1188,6 +1403,10 @@
           : [];
         latestHandLandmarks = detectedHands;
 
+        const now = performance.now();
+        const dtSec = prevHandTimestampMs > 0 ? Math.max(0.01, (now - prevHandTimestampMs) / 1000) : (1 / 15);
+        prevHandTimestampMs = now;
+
         const currentWrists = detectedHands
           .map((landmarks) => landmarks?.[0])
           .filter((wrist) => wrist && Number.isFinite(wrist.x) && Number.isFinite(wrist.y));
@@ -1203,8 +1422,10 @@
             if (Number.isFinite(minDist)) totalDistance += minDist;
           }
           currentHandSpeed = totalDistance / currentWrists.length;
+          currentHandSpeedPerSec = currentHandSpeed / dtSec;
         } else {
           currentHandSpeed = 0;
+          currentHandSpeedPerSec = 0;
         }
 
         prevWristPositions = currentWrists.map((w) => ({ x: w.x, y: w.y }));
@@ -1509,7 +1730,7 @@
 
         liveStatusEl.textContent = `gerak ${motionPct}% - objek ${objectCount} - tangan ${handCount}`;
         sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
-        handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeed.toFixed(3)}`;
+        handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeedPerSec.toFixed(3)} norm/dtk (${currentHandSpeed.toFixed(3)}/frm)`;
 
         // Hitung ringkasan taksonomi saat ini
         let personCount = 0;
@@ -1575,47 +1796,83 @@
           syncOverlaySize(videoEl.videoWidth, videoEl.videoHeight);
           frameCounter += 1;
           const segActive = segModeSelectEl.value !== 'off';
-          currentMotionIntensity = computeFrameMotionAndSegmentation(
-            videoEl,
-            videoEl.videoWidth,
-            videoEl.videoHeight,
-            segActive
-          );
-
           const objInterval = frameTimeEmaMs > 55 ? 5 : OBJECT_DETECT_INTERVAL_FRAMES;
           const cropInterval = frameTimeEmaMs > 55 ? 9 : HAND_CROP_CLASSIFY_INTERVAL_FRAMES;
 
-          if (objectModel && !isDetectingObjects && frameCounter % objInterval === 0) {
-            const detectGen = sourceGeneration;
-            isDetectingObjects = true;
-            objectModel
-              .detect(videoEl)
-              .then((predictions) => {
-                if (detectGen !== sourceGeneration) return;
-                latestObjectDetections = Array.isArray(predictions) ? predictions : [];
-                if (isSessionActive) {
-                  for (const item of latestObjectDetections) {
-                    if (item?.class) sessionUniqueClasses.add(item.class);
+          if (inferenceEngine === 'web-worker' && visionWorker) {
+            if (!isWorkerFrameInFlight && typeof createImageBitmap === 'function') {
+              isWorkerFrameInFlight = true;
+              const dispatchGen = sourceGeneration;
+              const runObj = frameCounter % objInterval === 0;
+              const runCrop = frameCounter % cropInterval === 0;
+              const segModeVal = segModeSelectEl.value;
+              const mirrorVal = isViewMirrored;
+              const srcTypeVal = sourceType;
+              const handsCopy = latestHandLandmarks;
+              createImageBitmap(videoEl)
+                .then((bitmap) => {
+                  if (dispatchGen !== sourceGeneration || !visionWorker) {
+                    bitmap.close();
+                    isWorkerFrameInFlight = false;
+                    return;
                   }
-                }
-              })
-              .catch(() => {})
-              .finally(() => { isDetectingObjects = false; });
-          }
+                  visionWorker.postMessage(
+                    {
+                      type: 'PROCESS_FRAME',
+                      imageBitmap: bitmap,
+                      generation: dispatchGen,
+                      sourceType: srcTypeVal,
+                      segMode: segModeVal,
+                      isViewMirrored: mirrorVal,
+                      handLandmarks: handsCopy,
+                      runObjectDetect: runObj,
+                      runSecondaryCrop: runCrop,
+                    },
+                    [bitmap]
+                  );
+                })
+                .catch(() => { isWorkerFrameInFlight = false; });
+            }
+          } else {
+            currentMotionIntensity = computeFrameMotionAndSegmentation(
+              videoEl,
+              videoEl.videoWidth,
+              videoEl.videoHeight,
+              segActive
+            );
 
-          if (mobileNetModel && !isClassifyingHandCrop && frameCounter % cropInterval === 0) {
-            const cropGen = sourceGeneration;
-            isClassifyingHandCrop = true;
-            detectSecondaryObjects(videoEl, videoEl.videoWidth, videoEl.videoHeight, cropGen)
-              .then(() => {
-                if (cropGen === sourceGeneration && isSessionActive) {
-                  for (const item of latestSecondaryDetections) {
-                    if (item?.class) sessionUniqueClasses.add(item.class);
+            if (objectModel && !isDetectingObjects && frameCounter % objInterval === 0) {
+              const detectGen = sourceGeneration;
+              isDetectingObjects = true;
+              objectModel
+                .detect(videoEl)
+                .then((predictions) => {
+                  if (detectGen !== sourceGeneration) return;
+                  latestObjectDetections = Array.isArray(predictions) ? predictions : [];
+                  if (isSessionActive) {
+                    for (const item of latestObjectDetections) {
+                      if (item?.class) sessionUniqueClasses.add(item.class);
+                    }
                   }
-                }
-              })
-              .catch(() => {})
-              .finally(() => { isClassifyingHandCrop = false; });
+                })
+                .catch(() => {})
+                .finally(() => { isDetectingObjects = false; });
+            }
+
+            if (mobileNetModel && !isClassifyingHandCrop && frameCounter % cropInterval === 0) {
+              const cropGen = sourceGeneration;
+              isClassifyingHandCrop = true;
+              detectSecondaryObjects(videoEl, videoEl.videoWidth, videoEl.videoHeight, cropGen)
+                .then(() => {
+                  if (cropGen === sourceGeneration && isSessionActive) {
+                    for (const item of latestSecondaryDetections) {
+                      if (item?.class) sessionUniqueClasses.add(item.class);
+                    }
+                  }
+                })
+                .catch(() => {})
+                .finally(() => { isClassifyingHandCrop = false; });
+            }
           }
 
           if (handsModel && !isDetectingHands) {
@@ -1627,7 +1884,7 @@
               .finally(() => { isDetectingHands = false; });
           }
 
-          drawOverlay(segActive);
+          drawOverlay(inferenceEngine === 'web-worker' ? true : segActive);
           updateTelemetryDisplay();
           if (sourceType === 'camera' && now - lastCaptureSampleMs >= Math.max(350, adaptiveCaptureIntervalMs / 2)) {
             lastCaptureSampleMs = now;
@@ -1700,8 +1957,14 @@
         latestSecondaryDetections = [];
         latestHandLandmarks = [];
         prevWristPositions = [];
+        prevHandTimestampMs = 0;
         currentMotionIntensity = 0;
         currentHandSpeed = 0;
+        currentHandSpeedPerSec = 0;
+        isWorkerFrameInFlight = false;
+        if (visionWorker) {
+          visionWorker.postMessage({ type: 'RESET_STATE' });
+        }
         overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
       }
 
@@ -1875,16 +2138,38 @@
           try {
             activeHandsGeneration = currentGen;
             if (handsModel) await handsModel.send({ image: photoEl });
-            const cocoPreds = await objectModel.detect(photoEl);
-            if (currentGen !== sourceGeneration) return;
-            latestObjectDetections = Array.isArray(cocoPreds) ? cocoPreds : [];
-            await detectSecondaryObjects(photoEl, w, h, currentGen);
+            if (inferenceEngine === 'web-worker' && visionWorker && typeof createImageBitmap === 'function') {
+              const bitmap = await createImageBitmap(photoEl);
+              await new Promise((resolve) => {
+                pendingPhotoWorkerResolve = resolve;
+                visionWorker.postMessage(
+                  {
+                    type: 'PROCESS_FRAME',
+                    imageBitmap: bitmap,
+                    generation: currentGen,
+                    sourceType: 'image',
+                    segMode: segModeSelectEl.value,
+                    isViewMirrored,
+                    handLandmarks: latestHandLandmarks,
+                    runObjectDetect: true,
+                    runSecondaryCrop: true,
+                  },
+                  [bitmap]
+                );
+              });
+              drawOverlay(true);
+            } else {
+              const cocoPreds = await objectModel.detect(photoEl);
+              if (currentGen !== sourceGeneration) return;
+              latestObjectDetections = Array.isArray(cocoPreds) ? cocoPreds : [];
+              await detectSecondaryObjects(photoEl, w, h, currentGen);
+              drawOverlay();
+            }
             for (const item of getCombinedDetections()) {
               if (item?.class) sessionUniqueClasses.add(item.class);
             }
-            drawOverlay();
             updateTelemetryDisplay();
-            showStatusMessage(`Foto "${file.name}" selesai dianalisis (COCO-SSD + MobileNet ROI + MediaPipe Hands).`, 'success');
+            showStatusMessage(`Foto "${file.name}" selesai dianalisis (${inferenceEngine === 'web-worker' ? 'Web Worker + Cache' : 'Mode Utama'}).`, 'success');
           } catch (err) {
             showStatusMessage(`Gagal menganalisis foto: ${err?.message || 'error'}`, 'error');
           }
@@ -1926,6 +2211,7 @@
             o: allDetections.length,
             h: latestHandLandmarks.length,
             hs: Number(currentHandSpeed.toFixed(4)),
+            hsv: Number(currentHandSpeedPerSec.toFixed(4)),
             c: sessionUniqueClasses.size
           });
           sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
@@ -2020,6 +2306,8 @@
         const features = computeSessionFeatures(sessionSamples, uniqueClasses.length);
         const motionTimelineRaw = sessionSamples.map((s) => s.m);
         const timelinePerSecond = buildSecondTimeline(sessionSamples);
+        const meanSpeedPerFrame = sessionSamples.reduce((a, s) => a + (s.hs || 0), 0) / sessionSamples.length;
+        const meanSpeedPerSec = sessionSamples.reduce((a, s) => a + (s.hsv || 0), 0) / sessionSamples.length;
 
         lastReportData = {
           features,
@@ -2027,8 +2315,13 @@
           sampleCount: sessionSamples.length,
           classes: uniqueClasses,
           motionTimelineRaw,
-          timelinePerSecond
+          timelinePerSecond,
+          samplesSnapshot: [...sessionSamples],
+          meanHandSpeedPerFrame: Number(meanSpeedPerFrame.toFixed(4)),
+          meanHandSpeedPerSec: Number(meanSpeedPerSec.toFixed(4)),
+          inferenceEngine,
         };
+        latestAiAnalysisText = '';
 
         aiAnalysisResultEl.className = 'ai-output';
         aiAnalysisResultEl.textContent = '';
@@ -2203,6 +2496,10 @@
           skor: Number(score.toFixed(1)),
           durasi_detik: lastReportData.durationSeconds,
           kelas: lastReportData.classes,
+          kecepatan_tangan: {
+            rata_rata_norm_per_frame: lastReportData.meanHandSpeedPerFrame || 0,
+            rata_rata_norm_per_detik: lastReportData.meanHandSpeedPerSec || 0,
+          },
           timeline_gerak: lastReportData.timelinePerSecond,
           segRatios: { ...latestSemanticRatios },
           deviceProfile: probeClientDeviceCapabilities()
@@ -2240,7 +2537,8 @@
           lines.push(`\n[Analisis]\n${data?.analysis || 'Tidak ada teks analisis.'}`);
 
           aiAnalysisResultEl.className = 'ai-output visible';
-          aiAnalysisResultEl.textContent = lines.join('\n');
+          latestAiAnalysisText = lines.join('\n');
+          aiAnalysisResultEl.textContent = latestAiAnalysisText;
         } catch (error) {
           aiAnalysisResultEl.className = 'ai-output visible error';
           aiAnalysisResultEl.textContent = `Gagal mendapatkan analisis AI: ${error?.message || 'kesalahan jaringan'}`;
@@ -2250,39 +2548,103 @@
         }
       }
 
-      async function openScreenTest() {
-        screenTestIndex = 0;
-        applyScreenTestColor();
-        screenTestOverlayEl.classList.add('active');
-        if (screenTestOverlayEl.requestFullscreen) {
-          try { await screenTestOverlayEl.requestFullscreen(); } catch {}
-        }
+      function triggerDownloadBlob(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
       }
 
-      function applyScreenTestColor() {
-        const current = SCREEN_TEST_COLORS[screenTestIndex];
-        if (!current) return;
-        screenTestOverlayEl.style.backgroundColor = current.hex;
-        screenTestHintEl.textContent = `${current.name} (${screenTestIndex + 1}/${SCREEN_TEST_COLORS.length}) — Klik: warna berikutnya - Esc: keluar`;
+      function exportReportJson() {
+        if (!lastReportData) return;
+        const score = computeWeightedScore(lastReportData.features, calibratedWeights) ?? 0;
+        const payload = {
+          produk: 'MotionLens — Analisis Kualitas Gerak Client-Side',
+          dieksportPada: new Date().toISOString(),
+          mesinInferensi: lastReportData.inferenceEngine || inferenceEngine,
+          skor: Number(score.toFixed(1)),
+          interpretasi: getScoreInterpretation(score),
+          durasiDetik: lastReportData.durationSeconds,
+          jumlahSampel: lastReportData.sampleCount,
+          fitur: {
+            F1_aktivitas: Number(lastReportData.features[0].toFixed(2)),
+            F2_kehalusan: Number(lastReportData.features[1].toFixed(2)),
+            F3_variasi_objek: Number(lastReportData.features[2].toFixed(2)),
+            F4_aktivitas_tangan: Number(lastReportData.features[3].toFixed(2)),
+          },
+          satuan: {
+            kecepatanTanganPerFrame: 'unit-norm/frame',
+            kecepatanTanganPerDetik: 'unit-norm/detik',
+            rataRataKecepatanPerFrame: lastReportData.meanHandSpeedPerFrame,
+            rataRataKecepatanPerDetik: lastReportData.meanHandSpeedPerSec,
+          },
+          kelasUnik: lastReportData.classes,
+          timelineGerakPerDetik: lastReportData.timelinePerSecond,
+          analisisAi: latestAiAnalysisText || null,
+          benchmarkAkurasi: latestBenchmarkReport || null,
+        };
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        triggerDownloadBlob(`motionlens-laporan-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
       }
 
-      async function closeScreenTest() {
-        if (screenTestIndex === -1 && !screenTestOverlayEl.classList.contains('active')) return;
-        screenTestIndex = -1;
-        screenTestOverlayEl.classList.remove('active');
-        if (document.fullscreenElement) {
-          try { await document.exitFullscreen(); } catch {}
-        }
+      function exportReportCsv() {
+        if (!lastReportData) return;
+        const score = computeWeightedScore(lastReportData.features, calibratedWeights) ?? 0;
+        const rows = [
+          ['MotionLens Ringkasan Laporan', `Skor: ${score.toFixed(1)}/100`, `Durasi: ${lastReportData.durationSeconds} dtk`, `Kelas: ${lastReportData.classes.join(' | ') || 'Tidak ada'}`],
+          ['detik_ke', 'intensitas_gerak_pct', 'jumlah_objek', 'jumlah_tangan', 'kecepatan_tangan_norm_per_frame', 'kecepatan_tangan_norm_per_detik', 'kelas_unik_kumulatif'],
+        ];
+        const samples = lastReportData.samplesSnapshot || [];
+        samples.forEach((s, idx) => {
+          const sec = ((idx + 1) * (SAMPLE_INTERVAL_MS / 1000)).toFixed(2);
+          rows.push([sec, s.m, s.o, s.h, s.hs, s.hsv || 0, s.c]);
+        });
+        const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        triggerDownloadBlob(`motionlens-sampel-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
       }
 
-      function advanceScreenTest() {
-        if (screenTestIndex < 0) return;
-        screenTestIndex += 1;
-        if (screenTestIndex >= SCREEN_TEST_COLORS.length) {
-          closeScreenTest();
-          return;
+      function exportReportPdf() {
+        if (!lastReportData) return;
+        window.print();
+      }
+
+      async function runAccuracyBenchmark() {
+        if (!runBenchmarkBtn || !benchmarkResultEl) return;
+        runBenchmarkBtn.disabled = true;
+        runBenchmarkBtn.textContent = 'Menjalankan Benchmark...';
+        benchmarkResultEl.className = 'ai-output visible';
+        benchmarkResultEl.textContent = 'Menguji segmentasi deterministik 80×60 & paritas jembatan Rust...';
+
+        try {
+          const res = await fetch('/api/bridge?action=accuracy_benchmark');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          latestBenchmarkReport = data;
+          const lines = [
+            `Versi Benchmark: ${data.benchmarkVersion}`,
+            `Segmentasi Deterministik (${data.segmentation.gridResolution}): Pixel Acc = ${data.segmentation.meanPixelAccuracyPct}% | Mean IoU = ${data.segmentation.meanIoU}`,
+            `Taksonomi Objek: ${data.taxonomy.exactMatches}/${data.taxonomy.totalSamples} cocok (${data.taxonomy.accuracyPct}%)`,
+            `Skoring & Paritas Jembatan Rust (${data.scoringAndCrossBridgeParity.rustExecutionEngine}):`,
+            `  - Score MAE = ${data.scoringAndCrossBridgeParity.scoreMae} | Score RMSE = ${data.scoringAndCrossBridgeParity.scoreRmse}`,
+            `  - Precision = ${data.scoringAndCrossBridgeParity.precision} | Recall = ${data.scoringAndCrossBridgeParity.recall} | F1 = ${data.scoringAndCrossBridgeParity.f1Score}`,
+            `Waktu Eksekusi: ${data.wallTimeMs} ms`,
+            `Catatan Metode: ${data.deterministicMethodNote}`,
+          ];
+          benchmarkResultEl.className = 'ai-output visible';
+          benchmarkResultEl.textContent = lines.join('\n');
+        } catch (err) {
+          benchmarkResultEl.className = 'ai-output visible error';
+          benchmarkResultEl.textContent = `Gagal menjalankan benchmark akurasi: ${err?.message || 'kesalahan jaringan'}`;
+        } finally {
+          runBenchmarkBtn.disabled = false;
+          runBenchmarkBtn.textContent = 'Jalankan Benchmark Akurasi';
         }
-        applyScreenTestColor();
       }
 
       cameraBtn.addEventListener('click', () => activateCamera({ preserveSession: false }));
@@ -2304,15 +2666,11 @@
       });
 
       analyzeAiBtn.addEventListener('click', requestAiAnalysis);
+      exportJsonBtn.addEventListener('click', exportReportJson);
+      exportCsvBtn.addEventListener('click', exportReportCsv);
+      exportPdfBtn.addEventListener('click', exportReportPdf);
+      runBenchmarkBtn.addEventListener('click', runAccuracyBenchmark);
 
-      screenTestBtn.addEventListener('click', openScreenTest);
-      screenTestOverlayEl.addEventListener('click', advanceScreenTest);
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
-      });
-      document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
-      });
       window.addEventListener('resize', () => {
         if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
       });

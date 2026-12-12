@@ -17,6 +17,7 @@ import {
 } from '../lib/rl/benchmark.js';
 import rlHandler from '../api/rl.js';
 import analyzeHandler from '../api/analyze.js';
+import bridgeHandler from '../api/bridge.js';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -164,6 +165,19 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
     const infoJson = await getInfo.json();
     assert.equal(infoJson.model, 'qwen/qwen3.8-27b');
     assert.ok(infoJson.tools.includes('classify_object_taxonomy'));
+    assert.ok(infoJson.tools.includes('evaluate_rust_bridge'));
+    assert.equal(infoJson.security.apiKeyOnClient, false);
+    assert.ok(infoJson.metricDefinitions.velocityUnits.browserHandSpeed.includes('norm/frame'));
+
+    // Content-Type selain application/json -> 415
+    const wrongCt = await analyzeHandler.fetch(
+      new Request('https://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: 'invalid',
+      })
+    );
+    assert.equal(wrongCt.status, 415);
 
     const getTax = await analyzeHandler.fetch(
       new Request('https://localhost/api/analyze?action=taxonomy&labels=person,ballpoint,apple')
@@ -219,7 +233,7 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
                       id: 'call_rust_1',
                       type: 'function',
                       function: {
-                        name: 'evaluate_rust_training_readiness',
+                        name: 'evaluate_rust_bridge',
                         arguments: JSON.stringify({
                           features: [65, 80, 60, 100],
                           weights: [0.35, 0.25, 0.2, 0.2],
@@ -276,6 +290,8 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
       })
     );
     assert.equal(postOk.status, 200);
+    assert.ok(postOk.headers.get('X-RateLimit-Limit'));
+    assert.ok(postOk.headers.get('X-Content-Type-Options') === 'nosniff');
     const okJson = await postOk.json();
     assert.equal(okJson.model, 'qwen/qwen3.8-27b');
     assert.equal(okJson.toolCalls.length, 3);
@@ -283,9 +299,31 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
     assert.match(okJson.analysis, /Ringkasan/);
     assert.equal(okJson.behindTheScenes.modelType, 'LoopedTransformerMini');
     assert.equal(okJson.behindTheScenes.validatedWeights.length, 4);
+    assert.equal(okJson.behindTheScenes.rustAiBridge.rustVerified, true);
     assert.ok(okJson.behindTheScenes.probabilisticSegmentation.classPosteriors.person > 0);
     assert.ok(okJson.behindTheScenes.deviceSupport.loopedTransformerSupported === true);
     assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
+
+    // Rate limiter burst protection pada IP penguji khusus -> 429 + Retry-After
+    let hit429 = null;
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      const r = await analyzeHandler.fetch(
+        new Request('https://localhost/api/analyze', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': '198.51.100.77',
+          },
+          body: JSON.stringify({ skor: 72, kelas: ['person'] }),
+        })
+      );
+      if (r.status === 429) {
+        hit429 = r;
+        break;
+      }
+    }
+    assert.ok(hit429, 'Endpoint Groq wajib mengembalikan 429 saat batas laju terlampaui');
+    assert.ok(hit429.headers.get('Retry-After'));
   } finally {
     globalThis.fetch = origFetch;
     if (prevKey === undefined) delete process.env.GROQ_API_KEY;
@@ -321,6 +359,16 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'probeClientDeviceCapabilities',
     'computeClientProbabilisticSeg',
     'flushRealtimeCameraCapture',
+    '/worker/vision-worker.js',
+    '/sw.js',
+    '/uji-layar.html',
+    'exportJsonBtn',
+    'exportCsvBtn',
+    'exportPdfBtn',
+    'runBenchmarkBtn',
+    'metricsDocsCard',
+    'unit-norm/frame',
+    'unit-norm/detik',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
@@ -335,8 +383,10 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'rlWorldModelBtn',
     'deviceDimensionSelect',
     'Dimensi Layar:',
+    'screenTestBtn',
+    'Segmentasi Deterministik, RL',
   ]) {
-    assert.equal(html.includes(hiddenToken), false, `Fitur internal dilarang tampil ke views user: ${hiddenToken}`);
+    assert.equal(html.includes(hiddenToken), false, `Fitur internal/terpisah dilarang tampil di index.html: ${hiddenToken}`);
   }
 
   assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(html), false, 'Dilarang memakai alert/confirm/prompt');
@@ -347,6 +397,25 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   for (const match of scriptMatches) {
     assert.doesNotThrow(() => new vm.Script(match[1], { filename: 'index.html' }));
   }
+
+  // Validasi halaman terpisah uji-layar.html + Web Worker + Service Worker
+  const ujiHtml = await fs.readFile(path.join(ROOT_DIR, 'uji-layar.html'), 'utf8');
+  for (const colorHex of ['#ff0000', '#00ff00', '#0000ff', '#ffffff', '#000000']) {
+    assert.ok(ujiHtml.includes(colorHex), `Warna Uji Layar wajib ada di uji-layar.html: ${colorHex}`);
+  }
+  const ujiScripts = [...ujiHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(ujiScripts.length >= 1);
+  for (const m of ujiScripts) {
+    assert.doesNotThrow(() => new vm.Script(m[1], { filename: 'uji-layar.html' }));
+  }
+
+  const workerCode = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
+  assert.ok(workerCode.includes('motionlens-model-cache-v1') && workerCode.includes('OffscreenCanvas'));
+  assert.doesNotThrow(() => new vm.Script(workerCode, { filename: 'worker/vision-worker.js' }));
+
+  const swCode = await fs.readFile(path.join(ROOT_DIR, 'sw.js'), 'utf8');
+  assert.ok(swCode.includes('motionlens-static-cdn-v1'));
+  assert.doesNotThrow(() => new vm.Script(swCode, { filename: 'sw.js' }));
 });
 
 test('6. Verifikasi modul Python analyzer.py (Farneback optical flow JSON)', async () => {
@@ -372,6 +441,19 @@ out.release()
     assert.equal(parsed.frames, 6);
     assert.ok(parsed.activity > 0);
     assert.ok(parsed.smoothness >= 0 && parsed.smoothness <= 100);
+    assert.equal(parsed.velocity_unit, 'px/frame');
+
+    const bridgePacketJson = execFileSync(
+      'python',
+      [path.join(ROOT_DIR, 'python', 'analyzer.py'), videoPath, '--bridge-rust'],
+      { encoding: 'utf8' }
+    );
+    const bridgePacket = JSON.parse(bridgePacketJson);
+    assert.equal(bridgePacket.mode, 'python_to_training');
+    const { runRustBridge } = await import('../lib/bridge/rustBridge.js');
+    const bridged = runRustBridge(bridgePacket);
+    assert.equal(bridged.validatedFeatures.length, 4);
+    assert.ok(bridged.calibratedScore > 0);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
@@ -467,4 +549,74 @@ test('8. Verifikasi Segmentasi Probabilistik, cek kompatibilitas device, post-tr
   assert.ok(capJson.stages.posttraining.eceAfter <= capJson.stages.posttraining.eceBefore + 1e-6);
   assert.equal(capJson.stages.posttraining.validatedWeights.length, 4);
   assert.equal(capJson.validatedWeights.length, 4);
+});
+
+test('9. Verifikasi Rust Bridge (Python -> Rust -> Training -> AI -> CV), keamanan sensor secret, & Benchmark Akurasi', async () => {
+  const { runRustBridge, computeFnv1aDigest } = await import('../lib/bridge/rustBridge.js');
+  const { runComprehensiveAccuracyBenchmark } = await import('../lib/benchmark/accuracy.js');
+  const { redactSecrets } = await import('../lib/security/rateLimiter.js');
+
+  const pyBridge = runRustBridge({
+    mode: 'python_to_training',
+    pythonMetrics: { activity: 66, smoothness: 88, frames: 90, mean_flow_magnitude: 3.3 },
+    uniqueClassesCount: 4,
+    handRatioPct: 80,
+  });
+  assert.equal(pyBridge.mode, 'python_to_training');
+  assert.equal(pyBridge.velocityUnit, 'px/frame');
+  assert.equal(pyBridge.validatedFeatures.length, 4);
+  assert.match(pyBridge.bridgeDigest, /^fnv1a-[0-9a-f]{8}$/);
+
+  const cvBridge = runRustBridge({
+    mode: 'cv_to_scoring',
+    cvTelemetry: {
+      motionIntensityPct: 14,
+      meanMotionDiffPct: 1.4,
+      uniqueClassesCount: 4,
+      handPresenceRatioPct: 80,
+      handSpeedNormPerFrame: 0.025,
+    },
+  });
+  assert.equal(cvBridge.speedUnits.perFrame, 'unit-norm/frame');
+  assert.equal(cvBridge.speedUnits.perSecond, 'unit-norm/detik');
+  assert.ok(cvBridge.score > 50);
+
+  const aiBridge = runRustBridge({
+    mode: 'training_to_ai',
+    features: pyBridge.validatedFeatures,
+    weights: pyBridge.trainedWeights,
+    pythonMetrics: { activity: 66, smoothness: 88, frames: 90, mean_flow_magnitude: 3.3 },
+  });
+  assert.equal(aiBridge.rustVerified, true);
+  assert.equal(aiBridge.pythonFlowConnected, true);
+  assert.equal(aiBridge.bridgeDigest, computeFnv1aDigest(aiBridge.featureVector, aiBridge.normalizedWeights));
+
+  const benchRes = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=accuracy_benchmark'));
+  assert.equal(benchRes.status, 200);
+  const benchJson = await benchRes.json();
+  assert.ok(benchJson.segmentation.meanPixelAccuracyPct >= 80);
+  assert.ok(benchJson.segmentation.meanIoU > 0.7);
+  assert.equal(benchJson.scoringAndCrossBridgeParity.scoreMae, 0);
+  assert.ok(benchJson.scoringAndCrossBridgeParity.f1Score >= 0.9);
+
+  const postBridgeRes = await bridgeHandler.fetch(
+    new Request('https://localhost/api/bridge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'python_to_training',
+        pythonMetrics: { activity: 70, smoothness: 85, frames: 60, mean_flow_magnitude: 3.5 },
+      }),
+    })
+  );
+  assert.equal(postBridgeRes.status, 200);
+  const postBridgeJson = await postBridgeRes.json();
+  assert.equal(postBridgeJson.trainingSync.pipelineStatus, 'VALIDATED');
+
+  const directBench = runComprehensiveAccuracyBenchmark();
+  assert.equal(directBench.taxonomy.accuracyPct, 100);
+  assert.equal(
+    redactSecrets(`Err Bearer abcdefghij1234 ${['gsk', 'FakeKeySecret999999'].join('_')}`),
+    'Err Bearer [REDACTED] [REDACTED_GROQ_KEY]'
+  );
 });

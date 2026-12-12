@@ -47,7 +47,9 @@ function handleAction(action, params) {
 
   if (action === 'overview') {
     return {
-      service: 'MotionLens RL Training, World-Model, Imitation, Production Ops & Rust Data Endpoint',
+      service: 'MotionLens Adaptive Policy Calibration (Reinforcement Learning / RL), World-Model & Rust Bridge Endpoint',
+      rlExplanation:
+        'RL (Reinforcement Learning) di sini adalah mekanisme kalibrasi bobot dan evaluasi kebijakan berbasis umpan balik yang berjalan di belakang layar; tidak ditampilkan sebagai menu teknis kepada pengguna akhir.',
       algorithms: SUPPORTED_RL_ALGORITHMS,
       endpoints: {
         overview: 'GET /api/rl?action=overview',

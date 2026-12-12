@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 
 import {
   generateIdentityBundle,
@@ -439,7 +440,9 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.equal(healthRes.llmModel, 'qwen/qwen3.8-27b');
 
     const overviewRes = await (await fetch(`${baseUrl}/api/overview`)).json();
-    assert.deepEqual(overviewRes.algorithms, ['ppo', 'sac', 'td_mpc']);
+    assert.equal(overviewRes.algorithms.length, 8);
+    assert.ok(overviewRes.algorithms.includes('world_model_mbpo'));
+    assert.ok(overviewRes.algorithms.includes('bootstrapped_sac'));
 
     const telemetryGet = await (await fetch(`${baseUrl}/api/telemetry?locale=id`)).json();
     assert.equal(telemetryGet.safetyStatus.inSafeZone, true);
@@ -453,8 +456,29 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.equal(taxGet.counts.nonPersonObjects, 3);
 
     const rlBenchGet = await (await fetch(`${baseUrl}/api/rl?action=benchmark&seed=42`)).json();
-    assert.equal(rlBenchGet.algorithms.length, 3);
+    assert.equal(rlBenchGet.algorithms.length, 8);
     assert.equal(rlBenchGet.regressionReports.sac.recommendation, 'PROMOTE');
+    assert.equal(rlBenchGet.regressionReports.world_model_mbpo.recommendation, 'PROMOTE');
+    assert.equal(rlBenchGet.regressionReports.iql.recommendation, 'PROMOTE');
+
+    const rlWorldModelGet = await (await fetch(`${baseUrl}/api/rl?action=world_model&seed=42`)).json();
+    assert.equal(rlWorldModelGet.algorithm, 'world_model_mbpo');
+
+    const rlImitationGet = await (await fetch(`${baseUrl}/api/rl?action=imitation&seed=42`)).json();
+    assert.equal(rlImitationGet.algorithms.length, 4);
+
+    const rlProdOpsGet = await (await fetch(`${baseUrl}/api/rl?action=production_ops&algo=ppo&seed=42`)).json();
+    assert.equal(rlProdOpsGet.iterativeImprovement.cycleSummary.rolloutDecision, 'PROMOTE_CANARY_TO_PROD');
+
+    // Validasi juga sintaks HTML frontend & OpenCV semantic segmentation metadata
+    assert.equal(visionEval.telemetry.visionFlow.semanticSegmentation.modelType, 'deterministic_flow_skin');
+    assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.ratios.motionActivePct > 0);
+    const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
+    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('hbViewportSelect') && hbHtml.includes('renderBioSemanticOverlay'));
+    assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);
+    const hbScriptMatch = hbHtml.match(/<script>([\s\S]*?)<\/script>/i);
+    assert.ok(hbScriptMatch);
+    assert.doesNotThrow(() => new vm.Script(hbScriptMatch[1], { filename: 'hazard-bot/public/index.html' }));
 
     const rlRustGet = await (await fetch(`${baseUrl}/api/rl?action=export_rust_data&algo=sac&seed=42`)).json();
     assert.equal(rlRustGet.mode, 'rl_eval');

@@ -3,7 +3,7 @@
 // Lapis 2: Pengawasan LLM (Groq / OpenAI-compatible) — bila offline/timeout pada aksi kritis -> FAIL-CLOSED BLOCK.
 // Seluruh hasil evaluasi ditulis ke review_log terenkripsi Hybrid PQC.
 
-import { trainAndBenchmarkAlgorithm } from '../rl/benchmark.js';
+import { SUPPORTED_RL_ALGORITHMS, trainAndBenchmarkAlgorithm } from '../rl/benchmark.js';
 import { summarizeTaxonomyList } from './taxonomy.js';
 import { DEFAULT_SAFETY_THRESHOLDS } from './multisensorCompliance.js';
 
@@ -30,11 +30,11 @@ const ETHICAL_OVERSIGHT_TOOLS = [
     type: 'function',
     function: {
       name: 'get_rl_benchmark_status',
-      description: 'Mengambil hasil evaluasi kebijakan Reinforcement Learning (PPO, SAC, TD-MPC) terhadap safety gate.',
+      description: 'Mengambil hasil evaluasi kebijakan Reinforcement Learning (PPO, SAC, TD-MPC, World-Model MBPO, BC, IQL, GAIL, Bootstrapped-SAC) terhadap safety gate.',
       parameters: {
         type: 'object',
         properties: {
-          algorithm: { type: 'string', enum: ['ppo', 'sac', 'td_mpc'] },
+          algorithm: { type: 'string', enum: SUPPORTED_RL_ALGORITHMS },
         },
         required: ['algorithm'],
       },
@@ -232,7 +232,7 @@ export class RealTimeEthicalFilter {
         };
       }
       if (toolName === 'get_rl_benchmark_status') {
-        const algo = ['ppo', 'sac', 'td_mpc'].includes(args.algorithm) ? args.algorithm : 'sac';
+        const algo = SUPPORTED_RL_ALGORITHMS.includes(args.algorithm) ? args.algorithm : 'world_model_mbpo';
         const res = trainAndBenchmarkAlgorithm(algo, { seed: 42 });
         return {
           algorithm: res.algorithm,

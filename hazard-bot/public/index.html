@@ -2,8 +2,8 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HazardBot — Dukungan Industri Lingkungan Berbahaya (PQC)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>HazardBot — Dukungan Industri Lingkungan Berbahaya (PQC + RL)</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -37,8 +37,22 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
+      overflow-x: hidden;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 18px 14px 48px; display: grid; gap: 14px; }
+    .wrap {
+      width: 100%;
+      max-width: var(--device-preview-width, 1080px);
+      margin: 0 auto;
+      padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      display: grid;
+      gap: 12px;
+      transition: max-width 0.2s ease;
+    }
+    .wrap.mobile-simulated {
+      padding: 10px 10px 36px;
+      border-inline: 1px dashed var(--accent);
+    }
+    .wrap.mobile-simulated .grid-2 { grid-template-columns: 1fr; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -48,6 +62,11 @@
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 480px) {
+      .card { padding: 12px; }
+      h1 { font-size: 1.25rem; }
+      button { min-height: 44px; font-size: 0.9rem; }
+    }
     h1, h2 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; }
     h2 { font-size: 1.08rem; }
@@ -77,23 +96,44 @@
       background: var(--surface-alt); border: 1px solid var(--border);
       overflow-x: auto; font-size: 0.84rem; white-space: pre-wrap;
     }
-    video { width: 100%; max-width: 360px; border-radius: 8px; background: #000; display: block; }
+    .bio-stage { position: relative; width: 100%; max-width: 400px; border-radius: 8px; overflow: hidden; background: #000; }
+    video { width: 100%; height: auto; display: block; transition: transform 0.15s ease; }
+    video.mirrored { transform: scaleX(-1); }
+    #bioSegCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .seg-legend { margin-top: 6px; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
   </style>
 </head>
 <body>
-  <main class="wrap">
+  <main id="hbWrap" class="wrap">
     <section class="card">
       <div class="row">
         <div>
           <h1 id="titleText">HazardBot — Konsol Dukungan Industri Berbahaya</h1>
           <div id="pqcBadge" class="pill">Memuat status PQC...</div>
         </div>
-        <div>
-          <label for="localeSelect">Bahasa / Locale</label>
-          <select id="localeSelect">
-            <option value="id">Indonesia (id)</option>
-            <option value="en">English (en)</option>
-          </select>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+          <div>
+            <label for="hbViewportSelect">Dimensi Layar</label>
+            <select id="hbViewportSelect">
+              <option value="auto">Auto (Responsif)</option>
+              <option value="375">iPhone SE (375×667)</option>
+              <option value="393">iPhone 16 (393×852)</option>
+              <option value="440">iPhone 16 Pro Max (440×956)</option>
+              <option value="412">Pixel 9 / 10 / A55 (412×915)</option>
+              <option value="427">Pixel 9 Pro (427×952)</option>
+              <option value="852">Pixel 9 Pro Fold (852×841)</option>
+              <option value="690">Galaxy Z Fold 6 (690×829)</option>
+              <option value="768">iPad Mini (768×1024)</option>
+              <option value="1280">Nest Hub Max (1280×800)</option>
+            </select>
+          </div>
+          <div>
+            <label for="localeSelect">Bahasa / Locale</label>
+            <select id="localeSelect">
+              <option value="id">Indonesia (id)</option>
+              <option value="en">English (en)</option>
+            </select>
+          </div>
         </div>
       </div>
       <pre id="policySummary"></pre>
@@ -156,12 +196,21 @@
     </div>
 
     <section class="card">
-      <h2>3. Biometric Override (Kamera Wajah + Liveness Aktif + Fallback APD Dual-PIN)</h2>
+      <h2>3. Biometric Override (Kamera Depan/Belakang + Segmentasi Deterministik + Fallback APD Dual-PIN)</h2>
       <div class="grid-2">
         <div>
-          <video id="bioVideo" playsinline muted></video>
+          <div class="bio-stage">
+            <video id="bioVideo" playsinline muted></video>
+            <canvas id="bioSegCanvas"></canvas>
+          </div>
+          <div id="bioSegLegend" class="seg-legend">
+            <span>Segmentasi Deterministik: <strong style="color:#22c55e;">Person/Wajah</strong> <span id="hbPersonPct">0%</span></span>
+            <span><strong style="color:#ef4444;">Gerak Aktif</strong> <span id="hbMotionPct">0%</span></span>
+          </div>
           <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
             <button id="camStartBtn" type="button">Buka Kamera</button>
+            <button id="flipBioCameraBtn" type="button">Kamera: Depan</button>
+            <button id="mirrorBioVideoBtn" type="button">Mirror: Aktif</button>
             <button id="enrollFaceBtn" type="button">Daftarkan Wajah (PQC)</button>
             <button id="challengeBtn" type="button">Minta Tantangan Liveness</button>
             <button id="verifyFaceBtn" class="btn-primary" type="button">Verifikasi Wajah &amp; Liveness</button>
@@ -194,6 +243,17 @@
       </div>
       <pre id="auditOutput"></pre>
     </section>
+
+    <section class="card">
+      <h2>5. RLOps: World-Model MBPO, Imitation Learning (BC/IQL/GAIL), &amp; Production Monitoring</h2>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" data-rl="?action=world_model&seed=42" class="rl-btn btn-primary">GET World-Model RL</button>
+        <button type="button" data-rl="?action=imitation&seed=42" class="rl-btn">GET Imitation Suite</button>
+        <button type="button" data-rl="?action=sample_efficiency&budget=45&seed=42" class="rl-btn">GET Efisiensi Sampel</button>
+        <button type="button" data-rl="?action=production_ops&algo=ppo&seed=42" class="rl-btn">GET Production Ops &amp; Iterasi</button>
+      </div>
+      <pre id="hbRlOutput"></pre>
+    </section>
   </main>
 
   <script>
@@ -203,7 +263,14 @@
       let activeOverrideToken = null;
       let activeChallenge = null;
       let activeStream = null;
+      let bioFacingMode = 'user';
+      let bioMirrored = true;
+      let bioDeviceId = null;
+      let bioSegRafId = null;
+      let prevBioSegPixels = null;
 
+      const hbWrapEl = document.getElementById('hbWrap');
+      const hbViewportSelectEl = document.getElementById('hbViewportSelect');
       const localeEl = document.getElementById('localeSelect');
       const pqcBadgeEl = document.getElementById('pqcBadge');
       const policySummaryEl = document.getElementById('policySummary');
@@ -212,7 +279,22 @@
       const actionOutputEl = document.getElementById('actionOutput');
       const biometricOutputEl = document.getElementById('biometricOutput');
       const auditOutputEl = document.getElementById('auditOutput');
+      const hbRlOutputEl = document.getElementById('hbRlOutput');
       const bioVideoEl = document.getElementById('bioVideo');
+      const bioSegCanvas = document.getElementById('bioSegCanvas');
+      const bioSegCtx = bioSegCanvas.getContext('2d');
+      const flipBioCameraBtn = document.getElementById('flipBioCameraBtn');
+      const mirrorBioVideoBtn = document.getElementById('mirrorBioVideoBtn');
+      const hbPersonPctEl = document.getElementById('hbPersonPct');
+      const hbMotionPctEl = document.getElementById('hbMotionPct');
+      const bioGridCanvas = document.createElement('canvas');
+      bioGridCanvas.width = 64;
+      bioGridCanvas.height = 48;
+      const bioGridCtx = bioGridCanvas.getContext('2d', { willReadFrequently: true });
+      const bioMaskOffCanvas = document.createElement('canvas');
+      bioMaskOffCanvas.width = 64;
+      bioMaskOffCanvas.height = 48;
+      const bioMaskOffCtx = bioMaskOffCanvas.getContext('2d');
 
       async function postJson(url, body) {
         const res = await fetch(url, {
@@ -292,7 +374,13 @@
           const ctx = canvas.getContext('2d');
           const frames = [];
           const step = () => {
+            ctx.save();
+            if (bioMirrored) {
+              ctx.translate(canvas.width, 0);
+              ctx.scale(-1, 1);
+            }
             ctx.drawImage(bioVideoEl, 0, 0, canvas.width, canvas.height);
+            ctx.restore();
             frames.push(canvas.toDataURL('image/jpeg', 0.85));
             if (frames.length >= count) {
               resolve(frames);
@@ -304,15 +392,121 @@
         });
       }
 
-      document.getElementById('camStartBtn').addEventListener('click', async () => {
+      function applyBioMirrorState() {
+        bioVideoEl.classList.toggle('mirrored', bioMirrored);
+        mirrorBioVideoBtn.textContent = bioMirrored ? 'Mirror: Aktif' : 'Mirror: Mati';
+      }
+
+      function renderBioSemanticOverlay() {
+        if (!activeStream || !bioVideoEl.videoWidth) {
+          bioSegRafId = null;
+          return;
+        }
+        if (bioSegCanvas.width !== bioVideoEl.videoWidth || bioSegCanvas.height !== bioVideoEl.videoHeight) {
+          bioSegCanvas.width = bioVideoEl.videoWidth;
+          bioSegCanvas.height = bioVideoEl.videoHeight;
+        }
+        const W = 64, H = 48;
+        bioGridCtx.drawImage(bioVideoEl, 0, 0, W, H);
+        const curr = bioGridCtx.getImageData(0, 0, W, H).data;
+        const maskImg = bioMaskOffCtx.createImageData(W, H);
+        let personPx = 0, motionPx = 0;
+
+        for (let y = 0; y < H; y += 1) {
+          for (let x = 0; x < W; x += 1) {
+            const idx = y * W + x;
+            const p = idx * 4;
+            const r = curr[p], g = curr[p + 1], b = curr[p + 2];
+            const delta = prevBioSegPixels
+              ? (Math.abs(r - prevBioSegPixels[p]) + Math.abs(g - prevBioSegPixels[p + 1]) + Math.abs(b - prevBioSegPixels[p + 2])) / 3
+              : 0;
+            const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+            const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+            const isSkin = cr >= 133 && cr <= 173 && cb >= 77 && cb <= 127;
+
+            const dstX = bioMirrored ? (W - 1 - x) : x;
+            const dp = (y * W + dstX) * 4;
+            if (delta >= 15) {
+              motionPx += 1;
+              maskImg.data[dp] = 239; maskImg.data[dp + 1] = 68; maskImg.data[dp + 2] = 68; maskImg.data[dp + 3] = 88;
+            } else if (isSkin) {
+              personPx += 1;
+              maskImg.data[dp] = 34; maskImg.data[dp + 1] = 197; maskImg.data[dp + 2] = 94; maskImg.data[dp + 3] = 82;
+            } else {
+              maskImg.data[dp + 3] = 0;
+            }
+          }
+        }
+        if (!prevBioSegPixels || prevBioSegPixels.length !== curr.length) {
+          prevBioSegPixels = new Uint8ClampedArray(curr);
+        } else {
+          prevBioSegPixels.set(curr);
+        }
+
+        bioMaskOffCtx.putImageData(maskImg, 0, 0);
+        bioSegCtx.clearRect(0, 0, bioSegCanvas.width, bioSegCanvas.height);
+        bioSegCtx.drawImage(bioMaskOffCanvas, 0, 0, bioSegCanvas.width, bioSegCanvas.height);
+
+        const total = W * H;
+        hbPersonPctEl.textContent = `${Math.round((personPx / total) * 100)}%`;
+        hbMotionPctEl.textContent = `${Math.round((motionPx / total) * 100)}%`;
+        bioSegRafId = requestAnimationFrame(renderBioSemanticOverlay);
+      }
+
+      async function openBioCamera(preferNextDevice = false) {
         try {
           if (activeStream) activeStream.getTracks().forEach((t) => t.stop());
-          activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          if (preferNextDevice && navigator.mediaDevices.enumerateDevices) {
+            const vids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+            if (vids.length > 1) {
+              const i = vids.findIndex((d) => d.deviceId === bioDeviceId);
+              const next = vids[(i + 1) % vids.length];
+              if (next?.deviceId) {
+                bioDeviceId = next.deviceId;
+                activeStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: bioDeviceId } }, audio: false });
+              }
+            }
+          }
+          if (!activeStream || activeStream.getVideoTracks()[0]?.readyState !== 'live') {
+            activeStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: bioFacingMode } },
+              audio: false,
+            });
+          }
+          const st = activeStream.getVideoTracks()[0]?.getSettings?.() || {};
+          if (st.deviceId) bioDeviceId = st.deviceId;
           bioVideoEl.srcObject = activeStream;
           await bioVideoEl.play();
-          biometricOutputEl.textContent = 'Kamera biometrik aktif.';
+          applyBioMirrorState();
+          if (bioSegRafId) cancelAnimationFrame(bioSegRafId);
+          bioSegRafId = requestAnimationFrame(renderBioSemanticOverlay);
+          biometricOutputEl.textContent = `Kamera biometrik aktif (${bioFacingMode === 'user' ? 'Depan' : 'Belakang'}).`;
         } catch (err) {
           biometricOutputEl.textContent = `Gagal membuka kamera: ${err.message}`;
+        }
+      }
+
+      document.getElementById('camStartBtn').addEventListener('click', () => openBioCamera(false));
+      flipBioCameraBtn.addEventListener('click', async () => {
+        bioFacingMode = bioFacingMode === 'user' ? 'environment' : 'user';
+        bioMirrored = bioFacingMode === 'user';
+        flipBioCameraBtn.textContent = bioFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+        applyBioMirrorState();
+        if (activeStream) await openBioCamera(true);
+      });
+      mirrorBioVideoBtn.addEventListener('click', () => {
+        bioMirrored = !bioMirrored;
+        applyBioMirrorState();
+      });
+      hbViewportSelectEl.addEventListener('change', () => {
+        const val = hbViewportSelectEl.value;
+        if (val === 'auto') {
+          hbWrapEl.style.removeProperty('--device-preview-width');
+          hbWrapEl.classList.remove('mobile-simulated');
+        } else {
+          const w = Number.parseInt(val, 10) || 393;
+          hbWrapEl.style.setProperty('--device-preview-width', `${w}px`);
+          hbWrapEl.classList.toggle('mobile-simulated', w <= 480);
         }
       });
 
@@ -398,6 +592,20 @@
         });
       });
 
+      document.querySelectorAll('.rl-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          hbRlOutputEl.textContent = `Memuat GET /api/rl${btn.dataset.rl}...`;
+          try {
+            const res = await fetch(`/api/rl${btn.dataset.rl}`);
+            const data = await res.json();
+            hbRlOutputEl.textContent = JSON.stringify(data, null, 2);
+          } catch (err) {
+            hbRlOutputEl.textContent = err.message;
+          }
+        });
+      });
+
+      applyBioMirrorState();
       localeEl.addEventListener('change', refreshStatus);
       refreshStatus();
     })();

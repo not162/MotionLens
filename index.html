@@ -2,8 +2,8 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MotionLens — Deteksi Objek, Taksonomi Hidup/Mati, RL &amp; Uji Layar</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>MotionLens — Deteksi Objek, Segmentasi Deterministik, RL &amp; Uji Layar</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -53,16 +53,70 @@
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
 
     .container {
-      max-width: 1000px;
+      width: 100%;
+      max-width: var(--device-preview-width, 1000px);
       margin: 0 auto;
-      padding: 20px 16px 48px;
+      padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       display: grid;
-      gap: 16px;
+      gap: 14px;
+      transition: max-width 0.2s ease;
     }
+
+    .container.mobile-simulated {
+      padding: 10px 10px 36px;
+      gap: 10px;
+      border-inline: 1px dashed var(--accent);
+    }
+
+    .viewport-bar {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .viewport-bar select {
+      width: auto;
+      max-width: 100%;
+      min-height: 40px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 10px 10px 36px; gap: 10px; }
+      .card { padding: 12px; border-radius: 12px; }
+      h1 { font-size: 1.35rem; }
+      .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .controls-grid > button,
+      .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 10px 10px; font-size: 0.88rem; }
+      .controls-grid > .field-group,
+      .controls-grid > .full-span-mobile { grid-column: 1 / -1; width: 100%; }
+      .video-stage { min-height: 200px; }
+      .video-wrapper { width: min(100%, calc(56dvh * var(--video-aspect, 1.7778))); }
+      .telemetry-bar { padding: 8px 10px; gap: 6px; }
+      .live-status-text { font-size: 0.92rem; }
+    }
+
+    @media (max-width: 400px) {
+      .card { padding: 10px; }
+      button, .file-btn { font-size: 0.84rem; padding: 9px 8px; }
+    }
+
+    .container.mobile-simulated .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .container.mobile-simulated .controls-grid > button,
+    .container.mobile-simulated .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 9px 8px; font-size: 0.85rem; }
+    .container.mobile-simulated .controls-grid > .field-group { grid-column: 1 / -1; }
+    .container.mobile-simulated .weights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
     .card {
       background: var(--surface);
@@ -251,6 +305,41 @@
       height: auto;
       display: block;
       background: #000;
+      transition: transform 0.15s ease;
+    }
+
+    #videoEl.mirrored,
+    #photoEl.mirrored {
+      transform: scaleX(-1);
+    }
+
+    .semantic-legend {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .seg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .seg-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      display: inline-block;
+      border: 1px solid rgba(255, 255, 255, 0.35);
     }
 
     #photoEl { display: none; }
@@ -548,14 +637,43 @@
   </style>
 </head>
 <body>
-  <main class="container">
+  <main id="mainContainer" class="container">
     <section class="card">
       <div class="header-row">
         <div>
           <h1><span class="brand-dot" aria-hidden="true"></span>MotionLens</h1>
-          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Pelacakan Tangan, Uji Layar, RL Benchmark &amp; Qwen AI</p>
+          <p class="subtitle">Deteksi Person/Buah/Benda Hidup-Mati, Segmentasi Semantik Deterministik, RL &amp; Uji Layar</p>
         </div>
         <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+      </div>
+      <div class="viewport-bar">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <label for="deviceDimensionSelect" style="margin:0;">Dimensi Layar:</label>
+          <select id="deviceDimensionSelect" aria-label="Pilih dimensi layar perangkat">
+            <option value="auto">Auto (Responsif Penuh)</option>
+            <optgroup label="Mobile">
+              <option value="375">iPhone SE (375×667)</option>
+              <option value="393">iPhone 16 (393×852)</option>
+              <option value="440">iPhone 16 Pro Max (440×956)</option>
+              <option value="412">Pixel 9 / Pixel 10 (412×915)</option>
+              <option value="427">Pixel 9 Pro (427×952)</option>
+              <option value="412-a55">Samsung Galaxy A55 (412×915)</option>
+            </optgroup>
+            <optgroup label="Foldables">
+              <option value="852">Pixel 9 Pro Fold (852×841)</option>
+              <option value="690">Galaxy Z Fold 6 (690×829)</option>
+            </optgroup>
+            <optgroup label="Tablets &amp; Desktops">
+              <option value="768">iPad Mini (768×1024)</option>
+              <option value="1024">iPad Pro 13 (1024×1366)</option>
+              <option value="912">Surface Pro 10 (912×1368)</option>
+            </optgroup>
+            <optgroup label="Smart Displays">
+              <option value="1280">Nest Hub Max (1280×800)</option>
+            </optgroup>
+          </select>
+        </div>
+        <span id="viewportInfoText">Layar aktif: --</span>
       </div>
       <div class="privacy-note">
         Video diproses di perangkat Anda dan tidak diunggah. Hanya ringkasan angka dikirim ke AI.
@@ -565,6 +683,8 @@
     <section class="card">
       <div class="controls-grid">
         <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
+        <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
+        <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
         <label class="file-btn" for="videoFileInput">
           Pilih Video
           <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
@@ -576,6 +696,13 @@
         <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
         <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
         <button id="screenTestBtn" type="button">Uji Layar</button>
+        <div class="field-group full-span-mobile" style="min-width:190px;">
+          <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
+            <option value="overlay">Segmentasi Deterministik: Aktif</option>
+            <option value="mask_only">Segmentasi Deterministik: Mask Penuh</option>
+            <option value="off">Segmentasi Deterministik: Mati</option>
+          </select>
+        </div>
       </div>
       <div id="statusMessage" class="status-banner" role="status" aria-live="polite"></div>
     </section>
@@ -603,6 +730,15 @@
 
       <div id="taxonomySummaryBar" class="taxonomy-bar">
         <span>Klasifikasi saat ini: Manusia: 0 | Buah: 0 | Benda Non-Person: 0 | Benda Hidup: 0 | Benda Mati: 0</span>
+      </div>
+
+      <div id="semanticLegendBar" class="semantic-legend" aria-label="Legenda segmentasi semantik deterministik">
+        <span class="seg-item"><span class="seg-swatch" style="background:#22c55e;"></span>Manusia <span id="segPctPerson">0%</span></span>
+        <span class="seg-item"><span class="seg-swatch" style="background:#eab308;"></span>Tangan <span id="segPctHand">0%</span></span>
+        <span class="seg-item"><span class="seg-swatch" style="background:#f97316;"></span>Buah <span id="segPctFruit">0%</span></span>
+        <span class="seg-item"><span class="seg-swatch" style="background:#06b6d4;"></span>Hidup Lain <span id="segPctLiving">0%</span></span>
+        <span class="seg-item"><span class="seg-swatch" style="background:#a855f7;"></span>Benda Mati <span id="segPctObject">0%</span></span>
+        <span class="seg-item"><span class="seg-swatch" style="background:#ef4444;"></span>Gerak Aktif <span id="segPctMotion">0%</span></span>
       </div>
 
       <div id="liveClassesRow" class="classes-row">
@@ -681,17 +817,26 @@
     </section>
 
     <section class="card">
-      <h2 class="section-title">Infrastruktur RL (PPO, SAC, TD-MPC), Benchmark &amp; Ekspor Data Rust (GET API)</h2>
+      <h2 class="section-title">Infrastruktur RL (World-Model, Imitation Learning, Production Ops) &amp; Ekspor Rust (GET API)</h2>
       <div class="controls-grid">
-        <div class="field-group" style="min-width: 170px;">
-          <label for="rlAlgoSelect">Algoritma RL</label>
+        <div class="field-group" style="min-width: 190px;">
+          <label for="rlAlgoSelect">Algoritma RL / LfD</label>
           <select id="rlAlgoSelect">
+            <option value="world_model_mbpo">World-Model MBPO (Ensemble + Rollout)</option>
+            <option value="bootstrapped_sac">Imitation Bootstrap (BC -> SAC)</option>
             <option value="sac">SAC (Soft Actor-Critic)</option>
             <option value="ppo">PPO (Clipped Surrogate + GAE)</option>
             <option value="td_mpc">TD-MPC (Learned Dynamics + CEM)</option>
+            <option value="bc">Behavior Cloning (BC)</option>
+            <option value="iql">Implicit Q-Learning (IQL)</option>
+            <option value="gail">GAIL (Adversarial Imitation)</option>
           </select>
         </div>
-        <button id="rlBenchmarkBtn" type="button" class="btn-primary">GET Benchmark Semua RL</button>
+        <button id="rlBenchmarkBtn" type="button" class="btn-primary">GET Benchmark Semua</button>
+        <button id="rlWorldModelBtn" type="button">GET World-Model RL</button>
+        <button id="rlImitationBtn" type="button">GET Imitation (BC/IQL/GAIL)</button>
+        <button id="rlEfficiencyBtn" type="button">GET Efisiensi Sampel</button>
+        <button id="rlProdOpsBtn" type="button">GET Production Ops &amp; Perbaikan</button>
         <button id="rlTrainBtn" type="button">GET Train &amp; Uji Regresi</button>
         <button id="rlRustExportBtn" type="button">GET Data Training Rust</button>
       </div>
@@ -713,7 +858,26 @@
     (() => {
       'use strict';
 
-      // Konstanta konfigurasi aplikasi
+      const SEG_WIDTH = 80;
+      const SEG_HEIGHT = 60;
+      const SEMANTIC_CLASSES = {
+        background: { id: 0, label: 'Latar Statis', rgba: [15, 23, 42, 0] },
+        person: { id: 1, label: 'Manusia', rgba: [34, 197, 94, 96] },
+        hand: { id: 2, label: 'Tangan', rgba: [234, 179, 8, 115] },
+        fruit: { id: 3, label: 'Buah', rgba: [249, 115, 22, 115] },
+        living_other: { id: 4, label: 'Hidup Lain', rgba: [6, 182, 212, 110] },
+        object_non_living: { id: 5, label: 'Benda Mati', rgba: [168, 85, 247, 115] },
+        motion_active: { id: 6, label: 'Gerak Aktif', rgba: [239, 68, 68, 88] }
+      };
+      const SEMANTIC_BY_ID = [
+        SEMANTIC_CLASSES.background,
+        SEMANTIC_CLASSES.person,
+        SEMANTIC_CLASSES.hand,
+        SEMANTIC_CLASSES.fruit,
+        SEMANTIC_CLASSES.living_other,
+        SEMANTIC_CLASSES.object_non_living,
+        SEMANTIC_CLASSES.motion_active
+      ];
       const MOTION_WIDTH = 64;
       const MOTION_HEIGHT = 48;
       const SAMPLE_INTERVAL_MS = 250;
@@ -783,15 +947,29 @@
         return { group: 'object_non_living', categoryLabel: 'Benda Non-Person', livingLabel: 'Benda Mati', isLiving: false, isPerson: false, isFruit: false, color: '#a855f7' };
       }
 
-      // Referensi elemen DOM
+      const mainContainerEl = document.getElementById('mainContainer');
+      const deviceDimensionSelectEl = document.getElementById('deviceDimensionSelect');
+      const viewportInfoTextEl = document.getElementById('viewportInfoText');
       const modelStatusEl = document.getElementById('modelStatus');
       const statusMessageEl = document.getElementById('statusMessage');
       const cameraBtn = document.getElementById('cameraBtn');
+      const flipCameraBtn = document.getElementById('flipCameraBtn');
+      const mirrorViewBtn = document.getElementById('mirrorViewBtn');
+      const segModeSelectEl = document.getElementById('segModeSelect');
       const videoFileInput = document.getElementById('videoFileInput');
       const photoFileInput = document.getElementById('photoFileInput');
       const startBtn = document.getElementById('startBtn');
       const stopBtn = document.getElementById('stopBtn');
       const screenTestBtn = document.getElementById('screenTestBtn');
+
+      const segPctEls = {
+        person: document.getElementById('segPctPerson'),
+        hand: document.getElementById('segPctHand'),
+        fruit: document.getElementById('segPctFruit'),
+        living: document.getElementById('segPctLiving'),
+        object: document.getElementById('segPctObject'),
+        motion: document.getElementById('segPctMotion')
+      };
 
       const videoPlaceholderEl = document.getElementById('videoPlaceholder');
       const videoWrapperEl = document.getElementById('videoWrapper');
@@ -834,6 +1012,10 @@
 
       const rlAlgoSelectEl = document.getElementById('rlAlgoSelect');
       const rlBenchmarkBtn = document.getElementById('rlBenchmarkBtn');
+      const rlWorldModelBtn = document.getElementById('rlWorldModelBtn');
+      const rlImitationBtn = document.getElementById('rlImitationBtn');
+      const rlEfficiencyBtn = document.getElementById('rlEfficiencyBtn');
+      const rlProdOpsBtn = document.getElementById('rlProdOpsBtn');
       const rlTrainBtn = document.getElementById('rlTrainBtn');
       const rlRustExportBtn = document.getElementById('rlRustExportBtn');
       const rlOutputBoxEl = document.getElementById('rlOutputBox');
@@ -846,6 +1028,17 @@
       motionCanvas.width = MOTION_WIDTH;
       motionCanvas.height = MOTION_HEIGHT;
       const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Canvas offscreen 80x60 untuk segmentasi semantik deterministik & komposit mask
+      const segCanvas = document.createElement('canvas');
+      segCanvas.width = SEG_WIDTH;
+      segCanvas.height = SEG_HEIGHT;
+      const segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
+      const segMaskCanvas = document.createElement('canvas');
+      segMaskCanvas.width = SEG_WIDTH;
+      segMaskCanvas.height = SEG_HEIGHT;
+      const segMaskCtx = segMaskCanvas.getContext('2d');
+      const segGrid = new Uint8Array(SEG_WIDTH * SEG_HEIGHT);
 
       // Canvas crop 224x224 untuk klasifikasi objek di tangan / area sekunder via MobileNet
       const handCropCanvas = document.createElement('canvas');
@@ -860,10 +1053,15 @@
       let modelsReady = false;
 
       let sourceType = null; // 'camera' | 'file' | 'image' | null
+      let cameraFacingMode = 'environment'; // 'environment' (belakang) | 'user' (depan)
+      let activeCameraDeviceId = null;
+      let isViewMirrored = false;
       let sourceGeneration = 0;
       let activeHandsGeneration = 0;
       let activeMediaStream = null;
       let activeObjectUrl = null;
+      let prevSegPixels = null;
+      let latestSemanticRatios = { person: 0, hand: 0, fruit: 0, living: 0, object: 0, motion: 0 };
 
       let rafId = null;
       let sampleTimerId = null;
@@ -1092,19 +1290,174 @@
         return [...latestObjectDetections, ...latestSecondaryDetections];
       }
 
+      function computeSemanticSegmentation(sourceEl, srcWidth, srcHeight) {
+        if (!sourceEl || !srcWidth || !srcHeight) return;
+
+        segCtx.clearRect(0, 0, SEG_WIDTH, SEG_HEIGHT);
+        segCtx.drawImage(sourceEl, 0, 0, SEG_WIDTH, SEG_HEIGHT);
+        const currPixels = segCtx.getImageData(0, 0, SEG_WIDTH, SEG_HEIGHT).data;
+        const totalCells = SEG_WIDTH * SEG_HEIGHT;
+        segGrid.fill(0);
+
+        // 1. Mask gerak deterministik tingkat piksel (ambang tetap delta_rgb >= 14)
+        if (sourceType !== 'image' && prevSegPixels && prevSegPixels.length === currPixels.length) {
+          for (let i = 0; i < totalCells; i += 1) {
+            const p = i * 4;
+            const delta =
+              (Math.abs(currPixels[p] - prevSegPixels[p]) +
+                Math.abs(currPixels[p + 1] - prevSegPixels[p + 1]) +
+                Math.abs(currPixels[p + 2] - prevSegPixels[p + 2])) /
+              3;
+            if (delta >= 14) segGrid[i] = SEMANTIC_CLASSES.motion_active.id;
+          }
+        }
+        if (!prevSegPixels || prevSegPixels.length !== currPixels.length) {
+          prevSegPixels = new Uint8ClampedArray(currPixels);
+        } else {
+          prevSegPixels.set(currPixels);
+        }
+
+        // 2. Mask semantik objek terurut dari kotak terluas -> terkecil agar objek kecil (mis. pulpen/buah) tidak tertutup person
+        const sortedDetections = [...getCombinedDetections()].sort((a, b) => {
+          const areaA = (a.bbox?.[2] || 0) * (a.bbox?.[3] || 0);
+          const areaB = (b.bbox?.[2] || 0) * (b.bbox?.[3] || 0);
+          return areaB - areaA;
+        });
+
+        for (const det of sortedDetections) {
+          const [bx, by, bw, bh] = det.bbox || [0, 0, 0, 0];
+          if (bw <= 0 || bh <= 0) continue;
+
+          const tax = classifyObjectTaxonomy(det.rawClass || det.class);
+          const classId = (SEMANTIC_CLASSES[tax.group] || SEMANTIC_CLASSES.object_non_living).id;
+
+          const x0 = Math.max(0, Math.floor((bx / srcWidth) * SEG_WIDTH));
+          const y0 = Math.max(0, Math.floor((by / srcHeight) * SEG_HEIGHT));
+          const x1 = Math.min(SEG_WIDTH - 1, Math.ceil(((bx + bw) / srcWidth) * SEG_WIDTH));
+          const y1 = Math.min(SEG_HEIGHT - 1, Math.ceil(((by + bh) / srcHeight) * SEG_HEIGHT));
+
+          // Estimasi warna latar belakang deterministik dari cincin tepi bounding box
+          let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+          for (let gy = y0; gy <= y1; gy += 1) {
+            for (let gx = x0; gx <= x1; gx += 1) {
+              if (gy === y0 || gy === y1 || gx === x0 || gx === x1) {
+                const p = (gy * SEG_WIDTH + gx) * 4;
+                bgR += currPixels[p];
+                bgG += currPixels[p + 1];
+                bgB += currPixels[p + 2];
+                bgCount += 1;
+              }
+            }
+          }
+          const meanBgR = bgCount ? bgR / bgCount : 0;
+          const meanBgG = bgCount ? bgG / bgCount : 0;
+          const meanBgB = bgCount ? bgB / bgCount : 0;
+          const cx = (x0 + x1) * 0.5;
+          const cy = (y0 + y1) * 0.5;
+          const rx = Math.max(1, (x1 - x0) * 0.5);
+          const ry = Math.max(1, (y1 - y0) * 0.5);
+
+          for (let gy = y0; gy <= y1; gy += 1) {
+            for (let gx = x0; gx <= x1; gx += 1) {
+              const idx = gy * SEG_WIDTH + gx;
+              const p = idx * 4;
+              const colorDist = Math.hypot(
+                currPixels[p] - meanBgR,
+                currPixels[p + 1] - meanBgG,
+                currPixels[p + 2] - meanBgB
+              );
+              const normDistSq = ((gx - cx) / rx) ** 2 + ((gy - cy) / ry) ** 2;
+              if (colorDist >= 26 || normDistSq <= 0.48) {
+                segGrid[idx] = classId;
+              }
+            }
+          }
+        }
+
+        // 3. Proyeksi deterministik kerangka tangan -> kelas semantik 'hand'
+        const handId = SEMANTIC_CLASSES.hand.id;
+        const connections = window.HAND_CONNECTIONS || HAND_FALLBACK_CONNECTIONS;
+        for (const landmarks of latestHandLandmarks) {
+          for (const [sIdx, eIdx] of connections) {
+            const p1 = landmarks[sIdx];
+            const p2 = landmarks[eIdx];
+            if (!p1 || !p2) continue;
+            for (let t = 0; t <= 4; t += 1) {
+              const frac = t / 4;
+              const gxCenter = Math.round((p1.x + (p2.x - p1.x) * frac) * (SEG_WIDTH - 1));
+              const gyCenter = Math.round((p1.y + (p2.y - p1.y) * frac) * (SEG_HEIGHT - 1));
+              for (let dy = -1; dy <= 1; dy += 1) {
+                for (let dx = -1; dx <= 1; dx += 1) {
+                  const gx = gxCenter + dx;
+                  const gy = gyCenter + dy;
+                  if (gx >= 0 && gx < SEG_WIDTH && gy >= 0 && gy < SEG_HEIGHT) {
+                    segGrid[gy * SEG_WIDTH + gx] = handId;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Bangun buffer RGBA deterministik dengan dukungan mirror horizontal
+        const maskImg = segMaskCtx.createImageData(SEG_WIDTH, SEG_HEIGHT);
+        const counts = new Uint32Array(SEMANTIC_BY_ID.length);
+        const alphaBoost = segModeSelectEl.value === 'mask_only' ? 1.65 : 1.0;
+
+        for (let gy = 0; gy < SEG_HEIGHT; gy += 1) {
+          for (let gx = 0; gx < SEG_WIDTH; gx += 1) {
+            const srcIdx = gy * SEG_WIDTH + gx;
+            const cid = segGrid[srcIdx];
+            counts[cid] += 1;
+            const dstGx = isViewMirrored ? (SEG_WIDTH - 1 - gx) : gx;
+            const dstP = (gy * SEG_WIDTH + dstGx) * 4;
+            const rgba = (SEMANTIC_BY_ID[cid] || SEMANTIC_CLASSES.background).rgba;
+            maskImg.data[dstP] = rgba[0];
+            maskImg.data[dstP + 1] = rgba[1];
+            maskImg.data[dstP + 2] = rgba[2];
+            maskImg.data[dstP + 3] = Math.min(220, Math.round(rgba[3] * alphaBoost));
+          }
+        }
+        segMaskCtx.putImageData(maskImg, 0, 0);
+
+        latestSemanticRatios = {
+          person: Math.round((counts[1] / totalCells) * 100),
+          hand: Math.round((counts[2] / totalCells) * 100),
+          fruit: Math.round((counts[3] / totalCells) * 100),
+          living: Math.round((counts[4] / totalCells) * 100),
+          object: Math.round((counts[5] / totalCells) * 100),
+          motion: Math.round((counts[6] / totalCells) * 100),
+        };
+      }
+
       function drawOverlay() {
         const width = overlayCanvas.width;
         const height = overlayCanvas.height;
         if (!width || !height) return;
 
+        const segMode = segModeSelectEl.value;
+        const activeMedia = sourceType === 'image' ? photoEl : videoEl;
+        if (segMode !== 'off') {
+          computeSemanticSegmentation(activeMedia, width, height);
+        }
+
         overlayCtx.clearRect(0, 0, width, height);
+        if (segMode !== 'off') {
+          overlayCtx.save();
+          overlayCtx.imageSmoothingEnabled = true;
+          overlayCtx.drawImage(segMaskCanvas, 0, 0, width, height);
+          overlayCtx.restore();
+        }
+        if (segMode === 'mask_only') return;
+
         const allDetections = getCombinedDetections();
 
         overlayCtx.lineWidth = Math.max(2, Math.round(width / 320));
         overlayCtx.font = `600 ${Math.max(12, Math.round(width / 46))}px system-ui, sans-serif`;
 
         for (const prediction of allDetections) {
-          const [x, y, boxW, boxH] = prediction.bbox;
+          const [rawX, y, boxW, boxH] = prediction.bbox;
+          const x = isViewMirrored ? (width - rawX - boxW) : rawX;
           const confidencePct = Math.round((prediction.score || 0) * 100);
           const tax = classifyObjectTaxonomy(prediction.rawClass || prediction.class);
           const labelText = `${prediction.class} [${tax.categoryLabel} · ${tax.livingLabel}] ${confidencePct}%`;
@@ -1118,7 +1471,7 @@
           const labelY = y > labelHeight + 4 ? y - labelHeight : y;
 
           overlayCtx.fillStyle = tax.color;
-          overlayCtx.fillRect(x, labelY, textMetrics.width + padX * 2, labelHeight);
+          overlayCtx.fillRect(x, labelY, Math.min(width - x, textMetrics.width + padX * 2), labelHeight);
 
           overlayCtx.fillStyle = '#ffffff';
           overlayCtx.fillText(labelText, x + padX, labelY + labelHeight - 5);
@@ -1133,14 +1486,16 @@
             const p1 = landmarks[startIdx];
             const p2 = landmarks[endIdx];
             if (!p1 || !p2) continue;
+            const x1 = (isViewMirrored ? 1 - p1.x : p1.x) * width;
+            const x2 = (isViewMirrored ? 1 - p2.x : p2.x) * width;
             overlayCtx.beginPath();
-            overlayCtx.moveTo(p1.x * width, p1.y * height);
-            overlayCtx.lineTo(p2.x * width, p2.y * height);
+            overlayCtx.moveTo(x1, p1.y * height);
+            overlayCtx.lineTo(x2, p2.y * height);
             overlayCtx.stroke();
           }
 
           landmarks.forEach((point, idx) => {
-            const px = point.x * width;
+            const px = (isViewMirrored ? 1 - point.x : point.x) * width;
             const py = point.y * height;
             const radius = idx === 0 ? Math.max(5, width / 110) : Math.max(3, width / 160);
             overlayCtx.beginPath();
@@ -1178,6 +1533,13 @@
         }
         taxonomySummaryBarEl.textContent =
           `Klasifikasi saat ini: Manusia: ${personCount} | Buah: ${fruitCount} | Benda Non-Person: ${nonPersonCount} | Benda Hidup: ${livingCount} | Benda Mati: ${nonLivingCount}`;
+
+        segPctEls.person.textContent = `${latestSemanticRatios.person}%`;
+        segPctEls.hand.textContent = `${latestSemanticRatios.hand}%`;
+        segPctEls.fruit.textContent = `${latestSemanticRatios.fruit}%`;
+        segPctEls.living.textContent = `${latestSemanticRatios.living}%`;
+        segPctEls.object.textContent = `${latestSemanticRatios.object}%`;
+        segPctEls.motion.textContent = `${latestSemanticRatios.motion}%`;
 
         while (liveClassesRowEl.children.length > 1) {
           liveClassesRowEl.removeChild(liveClassesRowEl.lastChild);
@@ -1310,6 +1672,8 @@
         photoEl.removeAttribute('src');
 
         prevMotionPixels = null;
+        prevSegPixels = null;
+        latestSemanticRatios = { person: 0, hand: 0, fruit: 0, living: 0, object: 0, motion: 0 };
         latestObjectDetections = [];
         latestSecondaryDetections = [];
         latestHandLandmarks = [];
@@ -1319,13 +1683,62 @@
         overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
       }
 
+      function applyMirrorViewState() {
+        videoEl.classList.toggle('mirrored', isViewMirrored);
+        photoEl.classList.toggle('mirrored', isViewMirrored);
+        mirrorViewBtn.textContent = isViewMirrored ? 'Mirror: Aktif' : 'Mirror: Mati';
+        drawOverlay();
+      }
+
+      function applyDeviceDimensionPreset() {
+        const raw = deviceDimensionSelectEl.value;
+        if (raw === 'auto') {
+          mainContainerEl.style.removeProperty('--device-preview-width');
+          mainContainerEl.classList.remove('mobile-simulated');
+        } else {
+          const widthPx = Number.parseInt(raw, 10) || 393;
+          mainContainerEl.style.setProperty('--device-preview-width', `${widthPx}px`);
+          mainContainerEl.classList.toggle('mobile-simulated', widthPx <= 480);
+        }
+        updateViewportInfo();
+        if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
+      }
+
+      function updateViewportInfo() {
+        const containerWidth = Math.round(mainContainerEl.getBoundingClientRect().width || window.innerWidth);
+        const modeLabel = containerWidth <= 480 ? 'Smartphone' : containerWidth <= 900 ? 'Foldable/Tablet' : 'Desktop/Display';
+        viewportInfoTextEl.textContent = `Layar aktif: ${window.innerWidth}×${window.innerHeight}px · Kontainer ${containerWidth}px (${modeLabel})`;
+      }
+
       function syncActionButtons() {
         const hasVideoSource = sourceType === 'camera' || sourceType === 'file';
         startBtn.disabled = !hasVideoSource || isSessionActive || !modelsReady;
         stopBtn.disabled = !isSessionActive;
       }
 
-      async function activateCamera() {
+      async function acquireCameraStream(facingMode, preferNextDevice = false) {
+        if (preferNextDevice && navigator.mediaDevices.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+          if (videoInputs.length > 1) {
+            const currIdx = videoInputs.findIndex((d) => d.deviceId === activeCameraDeviceId);
+            const nextDevice = videoInputs[(currIdx + 1) % videoInputs.length];
+            if (nextDevice?.deviceId) {
+              activeCameraDeviceId = nextDevice.deviceId;
+              return navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: nextDevice.deviceId } },
+                audio: false,
+              });
+            }
+          }
+        }
+        return navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facingMode } },
+          audio: false,
+        });
+      }
+
+      async function activateCamera({ preserveSession = false, preferNextDevice = false } = {}) {
         showStatusMessage('');
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           showStatusMessage(
@@ -1336,12 +1749,28 @@
         }
 
         try {
-          if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
-          cleanupVideoSource();
+          if (!preserveSession) {
+            if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
+            cleanupVideoSource();
+          } else if (activeMediaStream) {
+            for (const track of activeMediaStream.getTracks()) track.stop();
+            activeMediaStream = null;
+          }
 
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          const stream = await acquireCameraStream(cameraFacingMode, preferNextDevice);
           activeMediaStream = stream;
           sourceType = 'camera';
+
+          const trackSettings = stream.getVideoTracks()[0]?.getSettings?.() || {};
+          if (trackSettings.deviceId) activeCameraDeviceId = trackSettings.deviceId;
+          if (trackSettings.facingMode === 'user' || trackSettings.facingMode === 'environment') {
+            cameraFacingMode = trackSettings.facingMode;
+          }
+          flipCameraBtn.textContent = cameraFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+          if (preserveSession && cameraFacingMode === 'user') {
+            isViewMirrored = true;
+          }
+          applyMirrorViewState();
 
           videoEl.controls = false;
           videoEl.srcObject = stream;
@@ -1352,15 +1781,38 @@
 
           syncActionButtons();
           startProcessingLoop();
-          showStatusMessage('Kamera aktif. Tekan "Mulai" untuk merekam sesi analisis.', 'success');
+          const modeLabel = cameraFacingMode === 'user' ? 'Depan' : 'Belakang';
+          showStatusMessage(`Kamera ${modeLabel} aktif. Tekan "Mulai" untuk merekam sesi analisis.`, 'success');
         } catch (error) {
-          sourceType = null;
-          videoWrapperEl.classList.remove('active');
-          videoPlaceholderEl.style.display = 'block';
-          syncActionButtons();
+          if (!preserveSession) {
+            sourceType = null;
+            videoWrapperEl.classList.remove('active');
+            videoPlaceholderEl.style.display = 'block';
+            syncActionButtons();
+          }
           showStatusMessage(
             `Tidak dapat mengakses kamera: ${error?.message || 'izin ditolak atau kamera tidak ditemukan'}.`,
             'error'
+          );
+        }
+      }
+
+      async function flipCameraFacingMode() {
+        cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+        flipCameraBtn.textContent = cameraFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+        if (cameraFacingMode === 'user') {
+          isViewMirrored = true;
+        } else {
+          isViewMirrored = false;
+        }
+        applyMirrorViewState();
+
+        if (sourceType === 'camera') {
+          await activateCamera({ preserveSession: isSessionActive, preferNextDevice: true });
+        } else {
+          showStatusMessage(
+            `Mode kamera berikutnya diatur ke Kamera ${cameraFacingMode === 'user' ? 'Depan' : 'Belakang'}.`,
+            'info'
           );
         }
       }
@@ -1943,7 +2395,14 @@
         applyScreenTestColor();
       }
 
-      cameraBtn.addEventListener('click', activateCamera);
+      cameraBtn.addEventListener('click', () => activateCamera({ preserveSession: false }));
+      flipCameraBtn.addEventListener('click', flipCameraFacingMode);
+      mirrorViewBtn.addEventListener('click', () => {
+        isViewMirrored = !isViewMirrored;
+        applyMirrorViewState();
+      });
+      segModeSelectEl.addEventListener('change', () => drawOverlay());
+      deviceDimensionSelectEl.addEventListener('change', applyDeviceDimensionPreset);
       videoFileInput.addEventListener('change', handleVideoFileSelected);
       photoFileInput.addEventListener('change', handlePhotoFileSelected);
       startBtn.addEventListener('click', startSession);
@@ -1974,6 +2433,10 @@
       clearTrainingBtn.addEventListener('click', handleClearTrainingData);
 
       rlBenchmarkBtn.addEventListener('click', () => callRlGetEndpoint('?action=benchmark&seed=42'));
+      rlWorldModelBtn.addEventListener('click', () => callRlGetEndpoint('?action=world_model&seed=42'));
+      rlImitationBtn.addEventListener('click', () => callRlGetEndpoint('?action=imitation&seed=42'));
+      rlEfficiencyBtn.addEventListener('click', () => callRlGetEndpoint('?action=sample_efficiency&budget=45&seed=42'));
+      rlProdOpsBtn.addEventListener('click', () => callRlGetEndpoint(`?action=production_ops&algo=${encodeURIComponent(rlAlgoSelectEl.value)}&seed=42`));
       rlTrainBtn.addEventListener('click', () => callRlGetEndpoint(`?action=train&algo=${encodeURIComponent(rlAlgoSelectEl.value)}&seed=42`));
       rlRustExportBtn.addEventListener('click', () => callRlGetEndpoint(`?action=export_rust_data&algo=${encodeURIComponent(rlAlgoSelectEl.value)}&seed=42`));
 
@@ -1986,9 +2449,12 @@
         if (!document.fullscreenElement && screenTestOverlayEl.classList.contains('active')) closeScreenTest();
       });
       window.addEventListener('resize', () => {
+        updateViewportInfo();
         if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
       });
 
+      applyMirrorViewState();
+      updateViewportInfo();
       updateWeightsTotalDisplay();
       updateTrainingCountDisplay();
       initializeModels();

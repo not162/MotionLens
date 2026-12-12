@@ -4,11 +4,13 @@ Aplikasi web visi komputer client-side **MotionLens** (deteksi objek real-time, 
 
 ## Fitur Utama MotionLens
 
-- **Deteksi Objek & Taksonomi Benda Hidup vs Mati**: Menggunakan `@tensorflow/tfjs@4.22.0`, `@tensorflow-models/coco-ssd@2.2.3`, dan `@tensorflow-models/mobilenet@2.1.1` (ROI di sekitar tangan & tengah frame) untuk membedakan **Manusia (`person`)**, **Buah (`fruit`)**, **Makhluk Hidup Lain**, dan **Benda Mati (`non-living`)** seperti pulpen, ponsel, atau botol — termasuk mode **Uji Foto** (`#photoFileInput`).
+- **Deteksi Objek & Segmentasi Semantik Deterministik**: Menggunakan `@tensorflow/tfjs@4.22.0`, `@tensorflow-models/coco-ssd@2.2.3`, dan `@tensorflow-models/mobilenet@2.1.1` (ROI di sekitar tangan & tengah frame) untuk membedakan **Manusia (`person`)**, **Buah (`fruit`)**, **Makhluk Hidup Lain**, dan **Benda Mati (`non-living`)** beserta mask *semantic segmentation* deterministik (`80×60` + legenda piksel: Manusia `#22c55e`, Tangan `#eab308`, Buah `#f97316`, Hidup Lain `#06b6d4`, Benda Mati `#a855f7`, Gerak Aktif `#ef4444`).
+- **Kamera Depan/Belakang, Mirror & Dimensi Smartphone**: Tombol balik kamera (`user` vs `environment`), mirror horizontal terkoordinasi untuk video/foto/overlay, serta layout responsif dan pemilih dimensi perangkat (`iPhone SE`, `iPhone 16 / Pro Max`, `Pixel 9/10`, `Samsung Galaxy A55`, `Pixel 9 Pro Fold`, `Galaxy Z Fold 6`, `iPad`, `Nest Hub Max`).
 - **Pelacakan Tangan**: Menggunakan `@mediapipe/hands@0.4.1675469240` (`maxNumHands=2`, `modelComplexity=0`) beserta perhitungan kecepatan gerak pergelangan tangan.
 - **Deteksi Gerakan & Uji Layar**: Frame differencing `64x48` (`0–100%`) dan overlay layar penuh berurutan (Merah, Hijau, Biru, Putih, Hitam).
 - **Analisis AI Qwen3.8 + Function Calling (`api/analyze.js`)**: Mendukung `GET` dan `POST` dengan model default `qwen/qwen3.8-27b`, reasoning terstruktur (`reasoning_format: 'parsed'`), dan 3 tool (`classify_object_taxonomy`, `get_rl_policy_summary`, `evaluate_rust_training_readiness`).
-- **Infrastruktur RL & Koneksi Rust (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**: Implementasi **PPO**, **SAC**, dan **TD-MPC**, benchmark terstandar, gerbang deteksi regresi otomatis (`PROMOTE`/`REJECT`), pemetaan metrik training ke performa lapangan, dan ekspor JSON siap pakai untuk Rust CLI (`mode: "rl_eval"`).
+- **Infrastruktur RL Lanjutan & Production Ops (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**:
+  - Model-Free (**PPO**, **SAC**), Model Predictive (**TD-MPC**), **World-Model MBPO** (ensemble dinamika + reward + hazard classifier + *imagined rollouts* untuk efisiensi sampel), **Imitation Learning** (**Behavior Cloning**, **IQL**, **GAIL**) + **BC -> SAC Bootstrap**, serta **Production RLOps** (monitoring drift OOD, taksonomi akar kegagalan, siklus *iterative improvement* otomatis + gate regresi `PROMOTE`/`REJECT`), dan ekspor dataset `mode: "rl_eval"` untuk Rust CLI.
 
 ## Struktur Proyek
 

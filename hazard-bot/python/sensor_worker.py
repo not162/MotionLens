@@ -186,6 +186,16 @@ def handle_analyze_multisensor_frames(req: dict) -> dict:
     mean_div = float(np.mean(divergences))
     mag_jitter = float(np.std(flow_mags)) if len(flow_mags) > 1 else 0.0
 
+    # Segmentasi semantik deterministik tingkat piksel (zona gerak Farneback vs person/skin)
+    last_bgr = cv2.resize(decode_b64_image(frames_b64[-1]), (w_grid, h_grid), interpolation=cv2.INTER_AREA)
+    ycrcb = cv2.cvtColor(last_bgr, cv2.COLOR_BGR2YCrCb)
+    skin_mask = cv2.inRange(ycrcb, np.array([0, 133, 77], dtype=np.uint8), np.array([255, 173, 127], dtype=np.uint8)) > 0
+    motion_mask = mag >= 0.75
+    total_px = float(w_grid * h_grid)
+    person_only_px = int(np.sum(skin_mask & (~motion_mask)))
+    motion_px = int(np.sum(motion_mask))
+    bg_px = int(w_grid * h_grid) - person_only_px - motion_px
+
     # Estimasi intent & emotion sebagai sinyal bantu non-deterministik.
     if mean_div > 0.35 and mean_mag > 1.2:
         intent_label = "approaching_hazard"
@@ -212,6 +222,19 @@ def handle_analyze_multisensor_frames(req: dict) -> dict:
             "collisionRiskEstimate": round(collision_risk, 4),
             "emotion": {"label": emotion_label, "stressScore": round(stress_score, 4)},
             "intent": {"label": intent_label},
+            "semanticSegmentation": {
+                "modelType": "deterministic_flow_skin",
+                "palette": {
+                    "background": "#475569",
+                    "person": "#22c55e",
+                    "motion_active": "#ef4444",
+                },
+                "ratios": {
+                    "backgroundPct": round((bg_px / total_px) * 100.0, 2),
+                    "personPct": round((person_only_px / total_px) * 100.0, 2),
+                    "motionActivePct": round((motion_px / total_px) * 100.0, 2),
+                },
+            },
         },
     }
 

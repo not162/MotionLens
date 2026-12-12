@@ -7,7 +7,14 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 import { classifyObjectTaxonomy, summarizeTaxonomyList } from '../lib/taxonomy.js';
-import { runStandardizedComparison, exportRustTrainingDataset } from '../lib/rl/benchmark.js';
+import {
+  SUPPORTED_RL_ALGORITHMS,
+  runStandardizedComparison,
+  compareSampleEfficiency,
+  runImitationSuite,
+  runProductionOpsReport,
+  exportRustTrainingDataset,
+} from '../lib/rl/benchmark.js';
 import rlHandler from '../api/rl.js';
 import analyzeHandler from '../api/analyze.js';
 
@@ -37,16 +44,33 @@ test('1. Taksonomi objek membedakan person/human, buah, makhluk hidup lain, dan 
   assert.equal(summary.counts.living, 3);
 });
 
-test('2. Infrastruktur RL (PPO, SAC, TD-MPC), deteksi regresi & ekspor data Rust', () => {
+test('2. Infrastruktur RL (PPO, SAC, TD-MPC, World-Model MBPO, BC/IQL/GAIL, Bootstrap, Production Ops) & ekspor Rust', () => {
   const comparison = runStandardizedComparison({ seed: 42 });
-  assert.equal(comparison.algorithms.length, 3);
+  assert.equal(comparison.algorithms.length, SUPPORTED_RL_ALGORITHMS.length);
   assert.ok(comparison.baselineFieldEval.meanBenchmarkReturn !== undefined);
   assert.equal(comparison.regressionReports.sac.recommendation, 'PROMOTE');
+  assert.equal(comparison.regressionReports.world_model_mbpo.recommendation, 'PROMOTE');
+  assert.equal(comparison.regressionReports.bc.recommendation, 'PROMOTE');
+  assert.equal(comparison.regressionReports.iql.recommendation, 'PROMOTE');
+  assert.equal(comparison.regressionReports.gail.recommendation, 'PROMOTE');
+  assert.equal(comparison.regressionReports.bootstrapped_sac.recommendation, 'PROMOTE');
   assert.ok(Array.isArray(comparison.algorithms[0].metricToFieldConnections));
 
-  const rustData = exportRustTrainingDataset({ algo: 'sac', seed: 42 });
+  const eff = compareSampleEfficiency({ seed: 42 });
+  assert.ok(eff.summary.worldModelImaginedSteps > 5000);
+  assert.ok(eff.summary.worldModelVsSacReturnGain > 0);
+
+  const imSuite = runImitationSuite({ seed: 42 });
+  assert.equal(imSuite.algorithms.length, 4);
+
+  const prodOps = runProductionOpsReport({ algo: 'ppo', seed: 42 });
+  assert.equal(prodOps.iterativeImprovement.cycleSummary.rolloutDecision, 'PROMOTE_CANARY_TO_PROD');
+  assert.ok(prodOps.iterativeImprovement.cycleSummary.collisionReductionDelta > 0);
+  assert.ok(prodOps.failureAnalysis.totalIncidents >= 1);
+
+  const rustData = exportRustTrainingDataset({ algo: 'world_model_mbpo', seed: 42 });
   assert.equal(rustData.mode, 'rl_eval');
-  assert.equal(rustData.algorithm, 'sac');
+  assert.equal(rustData.algorithm, 'world_model_mbpo');
   assert.ok(Array.isArray(rustData.scoringSamples) && rustData.scoringSamples.length >= 10);
   assert.equal(rustData.scoringSamples[0].f.length, 4);
   assert.ok(typeof rustData.scoringSamples[0].y === 'number');
@@ -57,7 +81,23 @@ test('3. Endpoint GET & POST /api/rl bekerja sesuai kontrak dan menolak method l
   const getOverview = await rlHandler.fetch(new Request('https://localhost/api/rl?action=overview'));
   assert.equal(getOverview.status, 200);
   const overviewJson = await getOverview.json();
-  assert.deepEqual(overviewJson.algorithms, ['ppo', 'sac', 'td_mpc']);
+  assert.deepEqual(overviewJson.algorithms, SUPPORTED_RL_ALGORITHMS);
+
+  const getWm = await rlHandler.fetch(new Request('https://localhost/api/rl?action=world_model&seed=42'));
+  assert.equal(getWm.status, 200);
+  const wmJson = await getWm.json();
+  assert.equal(wmJson.algorithm, 'world_model_mbpo');
+  assert.ok(wmJson.sampleEfficiencyComparison.summary.worldModelImaginedSteps > 0);
+
+  const getIm = await rlHandler.fetch(new Request('https://localhost/api/rl?action=imitation&seed=42'));
+  assert.equal(getIm.status, 200);
+  const imJson = await getIm.json();
+  assert.equal(imJson.algorithms.length, 4);
+
+  const getOps = await rlHandler.fetch(new Request('https://localhost/api/rl?action=production_ops&algo=ppo&seed=42'));
+  assert.equal(getOps.status, 200);
+  const opsJson = await getOps.json();
+  assert.equal(opsJson.iterativeImprovement.cycleSummary.rolloutDecision, 'PROMOTE_CANARY_TO_PROD');
 
   const getTax = await rlHandler.fetch(
     new Request('https://localhost/api/rl?action=taxonomy&labels=person,pen,banana,dog')
@@ -225,6 +265,24 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   ];
   for (const dep of requiredCdns) {
     assert.ok(html.includes(dep), `CDN terkunci wajib ada: ${dep}`);
+  }
+
+  for (const featureToken of [
+    'viewport-fit=cover',
+    'flipCameraBtn',
+    'mirrorViewBtn',
+    'deviceDimensionSelect',
+    'iPhone SE (375×667)',
+    'iPhone 16 Pro Max (440×956)',
+    'Pixel 9 Pro Fold',
+    'Galaxy Z Fold 6',
+    'segModeSelect',
+    'computeSemanticSegmentation',
+    'rlWorldModelBtn',
+    'rlImitationBtn',
+    'rlProdOpsBtn',
+  ]) {
+    assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
 
   assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(html), false, 'Dilarang memakai alert/confirm/prompt');

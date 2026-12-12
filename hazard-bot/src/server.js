@@ -17,8 +17,12 @@ import { RealTimeEthicalFilter } from './safety/ethicalFilter.js';
 import { BiometricOverrideManager } from './safety/biometricOverride.js';
 import { summarizeTaxonomyList } from './safety/taxonomy.js';
 import {
+  SUPPORTED_RL_ALGORITHMS,
   trainAndBenchmarkAlgorithm,
   runStandardizedComparison,
+  compareSampleEfficiency,
+  runImitationSuite,
+  runProductionOpsReport,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
@@ -271,8 +275,8 @@ export async function createHazardBotContext(options = {}) {
 
       if (action === 'overview') {
         return {
-          service: 'HazardBot Industrial RL Training & Safety Gate Infrastructure',
-          algorithms: ['ppo', 'sac', 'td_mpc'],
+          service: 'HazardBot Industrial RL Training, World-Model, Imitation & Production Ops Infrastructure',
+          algorithms: SUPPORTED_RL_ALGORITHMS,
           model: ethicalFilter.llmModel,
           endpoints: {
             health: 'GET /api/health',
@@ -280,14 +284,49 @@ export async function createHazardBotContext(options = {}) {
             telemetry: 'GET /api/telemetry?locale=id',
             rlOverview: 'GET /api/rl?action=overview',
             rlBenchmark: 'GET /api/rl?action=benchmark&seed=42',
-            rlTrain: 'GET /api/rl?action=train&algo=sac&seed=42',
+            rlWorldModel: 'GET /api/rl?action=world_model&seed=42',
+            rlImitation: 'GET /api/rl?action=imitation&seed=42',
+            rlSampleEfficiency: 'GET /api/rl?action=sample_efficiency&budget=45&seed=42',
+            rlProductionOps: 'GET /api/rl?action=production_ops&algo=ppo&seed=42',
+            rlTrain: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
             rlRegression: 'GET /api/rl?action=regression&algo=ppo&seed=42',
-            rlExportRust: 'GET /api/rl?action=export_rust_data&algo=sac&seed=42',
+            rlExportRust: 'GET /api/rl?action=export_rust_data&algo=world_model_mbpo&seed=42',
             taxonomy: 'GET /api/taxonomy?labels=person,ballpoint,apple,cat',
             audit: 'GET /api/audit?storeName=review_log',
             actionReadonly: 'GET /api/action?actionType=query_guidance&commandText=status&locale=id',
           },
         };
+      }
+
+      if (action === 'world_model') {
+        const trained = trainAndBenchmarkAlgorithm('world_model_mbpo', { seed });
+        const baseline = getBaselineEval();
+        return {
+          algorithm: trained.algorithm,
+          wallTimeMs: trained.wallTimeMs,
+          trainingMetrics: trained.trainingMetrics,
+          benchmark: trained.benchmark,
+          metricToFieldConnections: trained.metricToFieldConnections,
+          regressionReport: detectPolicyRegression(trained.benchmark, baseline),
+          sampleEfficiencyComparison: compareSampleEfficiency({ seed }),
+        };
+      }
+
+      if (action === 'imitation') {
+        return runImitationSuite({ seed });
+      }
+
+      if (action === 'sample_efficiency') {
+        const budget = Number.parseInt(body?.budget || '45', 10) || 45;
+        return compareSampleEfficiency({ seed, lowBudgetEpisodes: Math.max(20, Math.min(90, budget)) });
+      }
+
+      if (action === 'production_ops') {
+        const prodAlgo = String(body?.algo || 'ppo').toLowerCase();
+        const telemetryOverrides = Array.isArray(body?.telemetryOverrides)
+          ? body.telemetryOverrides
+          : null;
+        return runProductionOpsReport({ algo: prodAlgo, seed, telemetryOverrides });
       }
 
       if (action === 'benchmark') {
@@ -365,8 +404,9 @@ export async function createHazardBotContext(options = {}) {
     if (pathname === '/api/rl') {
       const payload = await dispatchCommand('rl', {
         action: searchParams.get('action') || 'overview',
-        algo: searchParams.get('algo') || 'sac',
+        algo: searchParams.get('algo') || 'world_model_mbpo',
         seed: searchParams.get('seed') || '42',
+        budget: searchParams.get('budget') || '45',
         locale,
       });
       return { status: 200, payload };

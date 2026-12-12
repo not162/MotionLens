@@ -2,8 +2,12 @@
 // benchmark terstandar, deteksi regresi otomatis, taksonomi objek, dan ekspor dataset untuk Rust.
 
 import {
+  SUPPORTED_RL_ALGORITHMS,
   trainAndBenchmarkAlgorithm,
   runStandardizedComparison,
+  compareSampleEfficiency,
+  runImitationSuite,
+  runProductionOpsReport,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
@@ -32,22 +36,26 @@ function getBaselineEval(seed) {
 
 function handleAction(action, params) {
   const seed = Number.parseInt(params.seed || '42', 10) || 42;
-  const algo = String(params.algo || 'sac').toLowerCase();
+  const algo = String(params.algo || 'world_model_mbpo').toLowerCase();
 
   if (action === 'overview') {
     return {
-      service: 'MotionLens RL Training, Benchmark & Rust Data Endpoint',
-      algorithms: ['ppo', 'sac', 'td_mpc'],
+      service: 'MotionLens RL Training, World-Model, Imitation, Production Ops & Rust Data Endpoint',
+      algorithms: SUPPORTED_RL_ALGORITHMS,
       endpoints: {
         overview: 'GET /api/rl?action=overview',
         benchmarkAll: 'GET /api/rl?action=benchmark&seed=42',
-        trainSingle: 'GET /api/rl?action=train&algo=sac&seed=42',
+        worldModel: 'GET /api/rl?action=world_model&seed=42',
+        imitationSuite: 'GET /api/rl?action=imitation&seed=42',
+        sampleEfficiency: 'GET /api/rl?action=sample_efficiency&seed=42',
+        productionOps: 'GET /api/rl?action=production_ops&algo=ppo&seed=42',
+        trainSingle: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
         regressionCheck: 'GET /api/rl?action=regression&algo=ppo&seed=42',
-        exportRustData: 'GET /api/rl?action=export_rust_data&algo=sac&seed=42',
+        exportRustData: 'GET /api/rl?action=export_rust_data&algo=world_model_mbpo&seed=42',
         taxonomy: 'GET /api/rl?action=taxonomy&labels=person,ballpoint,apple,cat',
       },
       rustCliPipeExample:
-        'curl -s "https://<domain>/api/rl?action=export_rust_data&algo=sac" | cargo run -- -',
+        'curl -s "https://<domain>/api/rl?action=export_rust_data&algo=world_model_mbpo" | cargo run -- -',
     };
   }
 
@@ -57,6 +65,38 @@ function handleAction(action, params) {
       .map((s) => s.trim())
       .filter(Boolean);
     return summarizeTaxonomyList(labels);
+  }
+
+  if (action === 'world_model') {
+    const trained = trainAndBenchmarkAlgorithm('world_model_mbpo', { seed });
+    const baseline = getBaselineEval(seed);
+    return {
+      algorithm: trained.algorithm,
+      wallTimeMs: trained.wallTimeMs,
+      trainingMetrics: trained.trainingMetrics,
+      benchmark: trained.benchmark,
+      metricToFieldConnections: trained.metricToFieldConnections,
+      regressionReport: detectPolicyRegression(trained.benchmark, baseline),
+      sampleEfficiencyComparison: compareSampleEfficiency({ seed }),
+    };
+  }
+
+  if (action === 'imitation') {
+    return runImitationSuite({ seed });
+  }
+
+  if (action === 'sample_efficiency') {
+    const budget = Number.parseInt(params.budget || '45', 10) || 45;
+    return compareSampleEfficiency({ seed, lowBudgetEpisodes: Math.max(20, Math.min(90, budget)) });
+  }
+
+  if (action === 'production_ops') {
+    const prodAlgo = String(params.algo || 'ppo').toLowerCase();
+    return runProductionOpsReport({
+      algo: prodAlgo,
+      seed,
+      telemetryOverrides: Array.isArray(params.telemetryOverrides) ? params.telemetryOverrides : null,
+    });
   }
 
   if (action === 'train') {
@@ -105,6 +145,7 @@ export default {
         seed: url.searchParams.get('seed'),
         algo: url.searchParams.get('algo'),
         labels: url.searchParams.get('labels'),
+        budget: url.searchParams.get('budget'),
       };
       const result = handleAction(action, params);
       if (!result) {

@@ -38,14 +38,14 @@ const GROQ_TOOLS = [
     function: {
       name: 'get_rl_policy_summary',
       description:
-        'Mengambil metrik training dan performa lapangan dari algoritma RL (PPO, SAC, atau TD-MPC) pada benchmark standar.',
+        'Mengambil metrik training dan performa lapangan dari algoritma RL (PPO, SAC, TD-MPC, World-Model MBPO, BC, IQL, GAIL, Bootstrapped-SAC) pada benchmark standar.',
       parameters: {
         type: 'object',
         properties: {
           algorithm: {
             type: 'string',
-            enum: ['ppo', 'sac', 'td_mpc'],
-            description: 'Nama algoritma RL yang dievaluasi.',
+            enum: ['ppo', 'sac', 'td_mpc', 'world_model_mbpo', 'bc', 'iql', 'gail', 'bootstrapped_sac'],
+            description: 'Nama algoritma RL/imitation yang dievaluasi.',
           },
         },
         required: ['algorithm'],

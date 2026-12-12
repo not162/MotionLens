@@ -99,6 +99,32 @@ test('3. Endpoint GET & POST /api/rl bekerja sesuai kontrak dan menolak method l
   const opsJson = await getOps.json();
   assert.equal(opsJson.iterativeImprovement.cycleSummary.rolloutDecision, 'PROMOTE_CANARY_TO_PROD');
 
+  const getPipeline = await rlHandler.fetch(
+    new Request('https://localhost/api/rl?action=pipeline&good=16&bad=2&seed=42')
+  );
+  assert.equal(getPipeline.status, 200);
+  const pipeJson = await getPipeline.json();
+  assert.equal(pipeJson.status, 'VALIDATED');
+  assert.equal(pipeJson.hiddenFromUserViews, true);
+  assert.equal(pipeJson.stages.validation.mathBounds.ehrhartValid, true);
+  assert.equal(pipeJson.stages.training.modelType, 'LoopedTransformerMini');
+
+  const getTransformer = await rlHandler.fetch(
+    new Request('https://localhost/api/rl?action=transformer&f=75,85,65,80')
+  );
+  assert.equal(getTransformer.status, 200);
+  const trJson = await getTransformer.json();
+  assert.equal(trJson.modelType, 'LoopedTransformerMini');
+  assert.equal(trJson.predictedPolarity, 'good_response');
+  assert.ok(trJson.loopsExecuted >= 1 && trJson.loopsExecuted <= 4);
+
+  const getFeedbackBad = await rlHandler.fetch(
+    new Request('https://localhost/api/rl?action=feedback&polarity=bad&f=20,30,15,10&score=22')
+  );
+  assert.equal(getFeedbackBad.status, 200);
+  const fbJson = await getFeedbackBad.json();
+  assert.equal(fbJson.antiDegradationPassed, true);
+
   const getTax = await rlHandler.fetch(
     new Request('https://localhost/api/rl?action=taxonomy&labels=person,pen,banana,dog')
   );
@@ -244,6 +270,8 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
     assert.equal(okJson.toolCalls.length, 2);
     assert.match(okJson.reasoning, /pulpen/);
     assert.match(okJson.analysis, /Ringkasan/);
+    assert.equal(okJson.behindTheScenes.modelType, 'LoopedTransformerMini');
+    assert.equal(okJson.behindTheScenes.validatedWeights.length, 4);
     assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
   } finally {
     globalThis.fetch = origFetch;
@@ -277,12 +305,22 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'Pixel 9 Pro Fold',
     'Galaxy Z Fold 6',
     'segModeSelect',
-    'computeSemanticSegmentation',
-    'rlWorldModelBtn',
-    'rlImitationBtn',
-    'rlProdOpsBtn',
+    'computeFrameMotionAndSegmentation',
+    'syncBackgroundCalibration',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
+  }
+
+  for (const hiddenToken of [
+    'Pembobotan Skor',
+    'Reset Bobot Default',
+    'Infrastruktur RL',
+    'Simpan untuk training',
+    'Train bobot',
+    'rlBenchmarkBtn',
+    'rlWorldModelBtn',
+  ]) {
+    assert.equal(html.includes(hiddenToken), false, `Fitur internal dilarang tampil ke views user: ${hiddenToken}`);
   }
 
   assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(html), false, 'Dilarang memakai alert/confirm/prompt');
@@ -321,4 +359,37 @@ out.release()
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('7. Verifikasi 10 rumus matematika pre-training, LoopedTransformerMini, anti-degradasi & cache latensi', async () => {
+  const { runBehindTheScenesTrainingPipeline, LoopedTransformerMini, computeMathPretrainPriors } = await import(
+    '../lib/ml/loopedTransformer.js'
+  );
+
+  // Uji kesetaraan good responses vs bad responses pada bobot pre-training
+  const highGood = computeMathPretrainPriors({ goodResponses: 30, badResponses: 1 });
+  const highBad = computeMathPretrainPriors({ goodResponses: 1, badResponses: 30 });
+  assert.ok(highGood.calibratedWeights[0] > highBad.calibratedWeights[0]);
+  assert.ok(highBad.calibratedWeights[1] > highGood.calibratedWeights[1]);
+  assert.equal(highGood.mathBounds.ehrhartValid, true);
+  assert.ok(highGood.mathBounds.cohnElkiesPackingDensity > 0);
+  assert.ok(highGood.mathBounds.arithmeticCircuitLowerBound > 100);
+  assert.ok(highGood.mathBounds.ramseyTriangleFloor === 384);
+  assert.ok(highGood.mathBounds.turanSparsityRatio > 0 && highGood.mathBounds.turanSparsityRatio <= 1);
+
+  const pipe = runBehindTheScenesTrainingPipeline({ goodResponses: 20, badResponses: 2, seed: 42 });
+  assert.equal(pipe.status, 'VALIDATED');
+  assert.equal(pipe.antiDegradationPassed, true);
+
+  const mini = new LoopedTransformerMini({ seed: 42, maxLoops: 4 });
+  const out = mini.forward([80, 88, 70, 85]);
+  assert.ok(out.score0to100 > 60);
+  assert.equal(out.predictedPolarity, 'good_response');
+  assert.ok(out.latencyMs < 50);
+
+  // Verifikasi cache latensi panggilan kedua GET /api/rl?action=benchmark
+  const t0 = performance.now();
+  await rlHandler.fetch(new Request('https://localhost/api/rl?action=benchmark&seed=42'));
+  const cachedElapsedMs = performance.now() - t0;
+  assert.ok(cachedElapsedMs < 35, `Expected cached RL response < 35ms, got ${cachedElapsedMs}ms`);
 });

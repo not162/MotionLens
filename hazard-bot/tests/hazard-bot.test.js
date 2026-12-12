@@ -470,11 +470,21 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     const rlProdOpsGet = await (await fetch(`${baseUrl}/api/rl?action=production_ops&algo=ppo&seed=42`)).json();
     assert.equal(rlProdOpsGet.iterativeImprovement.cycleSummary.rolloutDecision, 'PROMOTE_CANARY_TO_PROD');
 
-    // Validasi juga sintaks HTML frontend & OpenCV semantic segmentation metadata
+    const rlPipeGet = await (await fetch(`${baseUrl}/api/rl?action=pipeline&good=16&bad=2&seed=42`)).json();
+    assert.equal(rlPipeGet.status, 'VALIDATED');
+    assert.equal(rlPipeGet.stages.training.modelType, 'LoopedTransformerMini');
+
+    const rlTransformerGet = await (await fetch(`${baseUrl}/api/rl?action=transformer&f=75,86,60,82`)).json();
+    assert.equal(rlTransformerGet.modelType, 'LoopedTransformerMini');
+    assert.equal(rlTransformerGet.predictedPolarity, 'good_response');
+
+    // Validasi juga sintaks HTML frontend (panel RLOps tersembunyi dari user) & OpenCV semantic segmentation metadata
     assert.equal(visionEval.telemetry.visionFlow.semanticSegmentation.modelType, 'deterministic_flow_skin');
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.ratios.motionActivePct > 0);
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
     assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('hbViewportSelect') && hbHtml.includes('renderBioSemanticOverlay'));
+    assert.equal(hbHtml.includes('5. RLOps'), false);
+    assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);
     const hbScriptMatch = hbHtml.match(/<script>([\s\S]*?)<\/script>/i);
     assert.ok(hbScriptMatch);

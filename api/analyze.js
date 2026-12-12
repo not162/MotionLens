@@ -2,7 +2,11 @@
 // Mendukung GET (informasi endpoint, taksonomi, & kueri ringkas) serta POST (analisis lengkap dengan reasoning & function calling).
 
 import { summarizeTaxonomyList } from '../lib/taxonomy.js';
-import { trainAndBenchmarkAlgorithm } from '../lib/rl/benchmark.js';
+import {
+  trainAndBenchmarkAlgorithm,
+  recordResponseFeedback,
+  runLoopedTransformerInference,
+} from '../lib/rl/benchmark.js';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
@@ -236,6 +240,25 @@ async function runGroqAnalysis(metricsBody) {
       };
     }
 
+    // Kalibrasi di belakang layar: hitung respons good/bad + Looped Transformer Mini
+    const featureVec = metricsBody.fitur
+      ? [
+          Number(metricsBody.fitur.aktivitas ?? 50),
+          Number(metricsBody.fitur.kehalusan ?? 50),
+          Number(metricsBody.fitur.variasi_objek ?? 40),
+          Number(metricsBody.fitur.aktivitas_tangan ?? 50),
+        ]
+      : null;
+    const implicitPolarity =
+      metricsBody.feedback === 'bad' || (Number(metricsBody.skor) || 0) < 48 ? 'bad' : 'good';
+    const pipelineUpdate = recordResponseFeedback({
+      polarity: metricsBody.feedback || implicitPolarity,
+      features: featureVec,
+      score: Number.isFinite(Number(metricsBody.skor)) ? Number(metricsBody.skor) : null,
+      seed: 42,
+    });
+    const loopedEval = featureVec ? runLoopedTransformerInference(featureVec, { seed: 42 }) : null;
+
     return {
       status: 200,
       payload: {
@@ -244,6 +267,14 @@ async function runGroqAnalysis(metricsBody) {
         reasoning: finalMessage?.reasoning?.trim() || null,
         toolCalls: executedToolCalls,
         taxonomy,
+        behindTheScenes: {
+          modelType: 'LoopedTransformerMini',
+          status: pipelineUpdate.status,
+          validatedWeights: pipelineUpdate.stages.training.validatedWeights,
+          goodResponses: pipelineUpdate.stages.pretraining.goodResponses,
+          badResponses: pipelineUpdate.stages.pretraining.badResponses,
+          inference: loopedEval,
+        },
       },
     };
   } catch (error) {

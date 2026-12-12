@@ -243,17 +243,6 @@
       </div>
       <pre id="auditOutput"></pre>
     </section>
-
-    <section class="card">
-      <h2>5. RLOps: World-Model MBPO, Imitation Learning (BC/IQL/GAIL), &amp; Production Monitoring</h2>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" data-rl="?action=world_model&seed=42" class="rl-btn btn-primary">GET World-Model RL</button>
-        <button type="button" data-rl="?action=imitation&seed=42" class="rl-btn">GET Imitation Suite</button>
-        <button type="button" data-rl="?action=sample_efficiency&budget=45&seed=42" class="rl-btn">GET Efisiensi Sampel</button>
-        <button type="button" data-rl="?action=production_ops&algo=ppo&seed=42" class="rl-btn">GET Production Ops &amp; Iterasi</button>
-      </div>
-      <pre id="hbRlOutput"></pre>
-    </section>
   </main>
 
   <script>
@@ -279,7 +268,6 @@
       const actionOutputEl = document.getElementById('actionOutput');
       const biometricOutputEl = document.getElementById('biometricOutput');
       const auditOutputEl = document.getElementById('auditOutput');
-      const hbRlOutputEl = document.getElementById('hbRlOutput');
       const bioVideoEl = document.getElementById('bioVideo');
       const bioSegCanvas = document.getElementById('bioSegCanvas');
       const bioSegCtx = bioSegCanvas.getContext('2d');
@@ -588,19 +576,6 @@
             await refreshStatus();
           } catch (err) {
             auditOutputEl.textContent = err.message;
-          }
-        });
-      });
-
-      document.querySelectorAll('.rl-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          hbRlOutputEl.textContent = `Memuat GET /api/rl${btn.dataset.rl}...`;
-          try {
-            const res = await fetch(`/api/rl${btn.dataset.rl}`);
-            const data = await res.json();
-            hbRlOutputEl.textContent = JSON.stringify(data, null, 2);
-          } catch (err) {
-            hbRlOutputEl.textContent = err.message;
           }
         });
       });

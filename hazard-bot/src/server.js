@@ -23,6 +23,10 @@ import {
   compareSampleEfficiency,
   runImitationSuite,
   runProductionOpsReport,
+  runBackgroundTransformerPipeline,
+  recordResponseFeedback,
+  runLoopedTransformerInference,
+  getBehindTheScenesSummary,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
@@ -196,10 +200,25 @@ export async function createHazardBotContext(options = {}) {
         actor,
         hasValidOverride,
       });
+      const calibration = recordResponseFeedback({
+        polarity: evaluation.decision === 'BLOCK' ? 'bad' : 'good',
+        features: [
+          safetyStatus?.inSafeZone ? 78 : 25,
+          Math.round((safetyStatus?.maxSpeedRatio ?? 0.5) * 100),
+          evaluation.decision === 'ALLOW' ? 80 : 40,
+          hasValidOverride ? 95 : 50,
+        ],
+        seed: 42,
+      });
       return {
         evaluation,
         safetyStatus,
         overrideVerified: hasValidOverride,
+        behindTheScenes: {
+          modelType: 'LoopedTransformerMini',
+          status: calibration.status,
+          validatedWeights: calibration.stages.training.validatedWeights,
+        },
       };
     }
 
@@ -329,6 +348,41 @@ export async function createHazardBotContext(options = {}) {
         return runProductionOpsReport({ algo: prodAlgo, seed, telemetryOverrides });
       }
 
+      if (action === 'pipeline') {
+        return runBackgroundTransformerPipeline({
+          samples: Array.isArray(body?.samples) ? body.samples : null,
+          goodResponses: body?.good !== undefined && body?.good !== null ? Number(body.good) : null,
+          badResponses: body?.bad !== undefined && body?.bad !== null ? Number(body.bad) : null,
+          seed,
+        });
+      }
+
+      if (action === 'pretrain') {
+        return getBehindTheScenesSummary({ seed });
+      }
+
+      if (action === 'transformer') {
+        const rawF = Array.isArray(body?.f)
+          ? body.f.map(Number)
+          : String(body?.f || '70,82,60,80').split(',').map(Number);
+        const features = rawF.length === 4 && rawF.every(Number.isFinite) ? rawF : [70, 82, 60, 80];
+        return runLoopedTransformerInference(features, { seed });
+      }
+
+      if (action === 'feedback') {
+        const rawF = Array.isArray(body?.f)
+          ? body.f.map(Number)
+          : (body?.f ? String(body.f).split(',').map(Number) : null);
+        const features = rawF && rawF.length === 4 && rawF.every(Number.isFinite) ? rawF : null;
+        const score = body?.score !== undefined && body?.score !== null ? Number(body.score) : null;
+        return recordResponseFeedback({
+          polarity: body?.polarity || 'good',
+          features,
+          score,
+          seed,
+        });
+      }
+
       if (action === 'benchmark') {
         return runStandardizedComparison({ seed });
       }
@@ -407,6 +461,11 @@ export async function createHazardBotContext(options = {}) {
         algo: searchParams.get('algo') || 'world_model_mbpo',
         seed: searchParams.get('seed') || '42',
         budget: searchParams.get('budget') || '45',
+        good: searchParams.get('good'),
+        bad: searchParams.get('bad'),
+        f: searchParams.get('f'),
+        polarity: searchParams.get('polarity'),
+        score: searchParams.get('score'),
         locale,
       });
       return { status: 200, payload };

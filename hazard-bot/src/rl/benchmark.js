@@ -14,6 +14,34 @@ import {
   analyzeFailureModes,
   runIterativeImprovementCycle,
 } from './productionOps.js';
+import {
+  computeMathPretrainPriors,
+  LoopedTransformerMini,
+  runBehindTheScenesTrainingPipeline,
+} from '../ml/loopedTransformer.js';
+
+const RESULT_CACHE = new Map();
+const MAX_CACHE_ENTRIES = 48;
+
+function getMemoized(cacheKey, computeFn) {
+  if (RESULT_CACHE.has(cacheKey)) {
+    return RESULT_CACHE.get(cacheKey);
+  }
+  const computed = computeFn();
+  if (RESULT_CACHE.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = RESULT_CACHE.keys().next().value;
+    RESULT_CACHE.delete(oldestKey);
+  }
+  RESULT_CACHE.set(cacheKey, computed);
+  return computed;
+}
+
+const BEHIND_THE_SCENES_STATE = {
+  goodResponses: 14,
+  badResponses: 3,
+  feedbackLog: [],
+  latestPipeline: null,
+};
 
 const BENCHMARK_SCENARIOS = [
   { name: 'nominal', episodes: 8 },
@@ -239,6 +267,12 @@ function getDeterministicBaselinePolicy() {
 
 export function trainAndBenchmarkAlgorithm(algoName, { seed = 42, ...extraOpts } = {}) {
   const normalized = String(algoName || 'ppo').toLowerCase();
+  const hasExtra = Object.keys(extraOpts).length > 0;
+  const cacheKey = `algo:${normalized}:${seed}`;
+  if (!hasExtra && RESULT_CACHE.has(cacheKey)) {
+    return RESULT_CACHE.get(cacheKey);
+  }
+
   const runner = ALGORITHM_REGISTRY[normalized] || trainPPO;
   const startedAt = performance.now();
 
@@ -251,7 +285,7 @@ export function trainAndBenchmarkAlgorithm(algoName, { seed = 42, ...extraOpts }
     benchmark.fieldMetrics
   );
 
-  return {
+  const output = {
     algorithm: trained.algorithm,
     wallTimeMs,
     trainingMetrics: trained.trainingMetrics,
@@ -260,6 +294,14 @@ export function trainAndBenchmarkAlgorithm(algoName, { seed = 42, ...extraOpts }
     rollouts: trained.rollouts,
     policy: trained.policy,
   };
+
+  if (!hasExtra) {
+    if (RESULT_CACHE.size >= MAX_CACHE_ENTRIES) {
+      RESULT_CACHE.delete(RESULT_CACHE.keys().next().value);
+    }
+    RESULT_CACHE.set(cacheKey, output);
+  }
+  return output;
 }
 
 function formatComparisonEntry(item) {
@@ -275,63 +317,85 @@ function formatComparisonEntry(item) {
 }
 
 export function runStandardizedComparison({ seed = 42, includeExtended = true } = {}) {
-  const targetAlgos = includeExtended
-    ? SUPPORTED_RL_ALGORITHMS
-    : ['ppo', 'sac', 'td_mpc'];
-  const trainedItems = targetAlgos.map((algo) => trainAndBenchmarkAlgorithm(algo, { seed }));
-  const baselineEval = evaluatePolicyOnSuite(getDeterministicBaselinePolicy(), { seed: seed + 500 });
+  return getMemoized(`comp:${seed}:${includeExtended}`, () => {
+    const targetAlgos = includeExtended
+      ? SUPPORTED_RL_ALGORITHMS
+      : ['ppo', 'sac', 'td_mpc'];
+    const trainedItems = targetAlgos.map((algo) => trainAndBenchmarkAlgorithm(algo, { seed }));
+    const baselineEval = evaluatePolicyOnSuite(getDeterministicBaselinePolicy(), { seed: seed + 500 });
 
-  const regressionReports = {};
-  for (const item of trainedItems) {
-    regressionReports[item.algorithm] = detectPolicyRegression(item.benchmark, baselineEval);
-  }
+    const regressionReports = {};
+    for (const item of trainedItems) {
+      regressionReports[item.algorithm] = detectPolicyRegression(item.benchmark, baselineEval);
+    }
 
-  return {
-    benchmarkSuite: BENCHMARK_SCENARIOS,
-    baselineFieldEval: baselineEval,
-    algorithms: trainedItems.map(formatComparisonEntry),
-    regressionReports,
-  };
+    return {
+      benchmarkSuite: BENCHMARK_SCENARIOS,
+      baselineFieldEval: baselineEval,
+      algorithms: trainedItems.map(formatComparisonEntry),
+      regressionReports,
+    };
+  });
 }
 
 // Perbandingan efisiensi sampel: Model-Free vs World-Model MBPO vs Imitation-Bootstrapped RL pada anggaran 45 episode.
 export function compareSampleEfficiency({ seed = 42, lowBudgetEpisodes = 45 } = {}) {
-  const ppoLow = trainAndBenchmarkAlgorithm('ppo', { seed, episodes: lowBudgetEpisodes });
-  const sacLow = trainAndBenchmarkAlgorithm('sac', { seed, episodes: lowBudgetEpisodes });
-  const mbpoLow = trainAndBenchmarkAlgorithm('world_model_mbpo', { seed, episodes: lowBudgetEpisodes });
-  const bootLow = trainAndBenchmarkAlgorithm('bootstrapped_sac', { seed, episodes: lowBudgetEpisodes, demoEpisodes: 20 });
+  return getMemoized(`eff:${seed}:${lowBudgetEpisodes}`, () => {
+    const ppoLow = trainAndBenchmarkAlgorithm('ppo', { seed, episodes: lowBudgetEpisodes });
+    const sacLow = trainAndBenchmarkAlgorithm('sac', { seed, episodes: lowBudgetEpisodes });
+    const mbpoLow = trainAndBenchmarkAlgorithm('world_model_mbpo', { seed, episodes: lowBudgetEpisodes });
+    const bootLow = trainAndBenchmarkAlgorithm('bootstrapped_sac', { seed, episodes: lowBudgetEpisodes, demoEpisodes: 20 });
 
-  return {
-    budgetEpisodes: lowBudgetEpisodes,
-    entries: [ppoLow, sacLow, mbpoLow, bootLow].map(formatComparisonEntry),
-    summary: {
-      worldModelVsSacReturnGain: Number(
-        (mbpoLow.benchmark.meanBenchmarkReturn - sacLow.benchmark.meanBenchmarkReturn).toFixed(3)
-      ),
-      bootstrapVsSacReturnGain: Number(
-        (bootLow.benchmark.meanBenchmarkReturn - sacLow.benchmark.meanBenchmarkReturn).toFixed(3)
-      ),
-      worldModelImaginedSteps: mbpoLow.trainingMetrics.imaginedRolloutSteps,
-    },
-  };
+    return {
+      budgetEpisodes: lowBudgetEpisodes,
+      entries: [ppoLow, sacLow, mbpoLow, bootLow].map(formatComparisonEntry),
+      summary: {
+        worldModelVsSacReturnGain: Number(
+          (mbpoLow.benchmark.meanBenchmarkReturn - sacLow.benchmark.meanBenchmarkReturn).toFixed(3)
+        ),
+        bootstrapVsSacReturnGain: Number(
+          (bootLow.benchmark.meanBenchmarkReturn - sacLow.benchmark.meanBenchmarkReturn).toFixed(3)
+        ),
+        worldModelImaginedSteps: mbpoLow.trainingMetrics.imaginedRolloutSteps,
+      },
+    };
+  });
 }
 
 export function runImitationSuite({ seed = 42 } = {}) {
-  const imitationAlgos = ['bc', 'iql', 'gail', 'bootstrapped_sac'];
-  const items = imitationAlgos.map((algo) => trainAndBenchmarkAlgorithm(algo, { seed }));
-  const baselineEval = evaluatePolicyOnSuite(getDeterministicBaselinePolicy(), { seed: seed + 500 });
-  const regressionReports = {};
-  for (const item of items) {
-    regressionReports[item.algorithm] = detectPolicyRegression(item.benchmark, baselineEval);
-  }
-  return {
-    algorithms: items.map(formatComparisonEntry),
-    baselineFieldEval: baselineEval,
-    regressionReports,
-  };
+  return getMemoized(`imit:${seed}`, () => {
+    const imitationAlgos = ['bc', 'iql', 'gail', 'bootstrapped_sac'];
+    const items = imitationAlgos.map((algo) => trainAndBenchmarkAlgorithm(algo, { seed }));
+    const baselineEval = evaluatePolicyOnSuite(getDeterministicBaselinePolicy(), { seed: seed + 500 });
+    const regressionReports = {};
+    for (const item of items) {
+      regressionReports[item.algorithm] = detectPolicyRegression(item.benchmark, baselineEval);
+    }
+    return {
+      algorithms: items.map(formatComparisonEntry),
+      baselineFieldEval: baselineEval,
+      regressionReports,
+    };
+  });
 }
 
 export function runProductionOpsReport({ algo = 'ppo', seed = 42, telemetryOverrides = null } = {}) {
+  if (!telemetryOverrides) {
+    return getMemoized(`ops:${algo}:${seed}`, () => {
+      const trained = trainAndBenchmarkAlgorithm(algo, { seed });
+      const monitoring = monitorProductionPolicy(trained.policy, { seed: seed + 9001 });
+      const failureAnalysis = analyzeFailureModes(monitoring);
+      const iterativeImprovement = runIterativeImprovementCycle({ candidateAlgo: algo, seed });
+      return {
+        evaluatedAlgorithm: trained.algorithm,
+        benchmarkReturn: trained.benchmark.meanBenchmarkReturn,
+        monitoring,
+        failureAnalysis,
+        iterativeImprovement,
+      };
+    });
+  }
+
   const trained = trainAndBenchmarkAlgorithm(algo, { seed });
   const monitoring = monitorProductionPolicy(trained.policy, { seed: seed + 9001, telemetryOverrides });
   const failureAnalysis = analyzeFailureModes(monitoring);
@@ -346,9 +410,90 @@ export function runProductionOpsReport({ algo = 'ppo', seed = 42, telemetryOverr
   };
 }
 
+export function runBackgroundTransformerPipeline({
+  samples = null,
+  goodResponses = null,
+  badResponses = null,
+  seed = 42,
+} = {}) {
+  const g = goodResponses !== null ? Number(goodResponses) : BEHIND_THE_SCENES_STATE.goodResponses;
+  const b = badResponses !== null ? Number(badResponses) : BEHIND_THE_SCENES_STATE.badResponses;
+  const mergedSamples = Array.isArray(samples) && samples.length > 0
+    ? samples
+    : (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 6 ? BEHIND_THE_SCENES_STATE.feedbackLog : null);
+
+  if (!mergedSamples) {
+    return getMemoized(`pipe:${g}:${b}:${seed}`, () => {
+      const report = runBehindTheScenesTrainingPipeline({ goodResponses: g, badResponses: b, seed });
+      BEHIND_THE_SCENES_STATE.latestPipeline = report;
+      return report;
+    });
+  }
+
+  const report = runBehindTheScenesTrainingPipeline({
+    samples: mergedSamples,
+    goodResponses: g,
+    badResponses: b,
+    seed,
+  });
+  BEHIND_THE_SCENES_STATE.latestPipeline = report;
+  return report;
+}
+
+export function recordResponseFeedback({ polarity = 'good', features = null, score = null, seed = 42 } = {}) {
+  const isGood = polarity === 'good' || polarity === 'good_response';
+  if (isGood) BEHIND_THE_SCENES_STATE.goodResponses += 1;
+  else BEHIND_THE_SCENES_STATE.badResponses += 1;
+
+  if (Array.isArray(features) && features.length === 4) {
+    if (BEHIND_THE_SCENES_STATE.feedbackLog.length >= 120) {
+      BEHIND_THE_SCENES_STATE.feedbackLog.shift();
+    }
+    BEHIND_THE_SCENES_STATE.feedbackLog.push({
+      f: features.map(Number),
+      y: score !== null && Number.isFinite(Number(score)) ? Number(score) : undefined,
+      explicitFeedback: isGood ? 'good' : 'bad',
+    });
+  }
+
+  return runBackgroundTransformerPipeline({ seed });
+}
+
+export function runLoopedTransformerInference(features = [70, 82, 60, 80], { seed = 42 } = {}) {
+  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ seed });
+  const model = new LoopedTransformerMini({ seed });
+  model.scoreWeights = [...pipeline.stages.training.validatedWeights];
+  const inference = model.forward(features);
+  return {
+    modelType: 'LoopedTransformerMini',
+    validatedWeights: model.scoreWeights,
+    ...inference,
+  };
+}
+
+export function getBehindTheScenesSummary({ seed = 42 } = {}) {
+  const pipeline = BEHIND_THE_SCENES_STATE.latestPipeline || runBackgroundTransformerPipeline({ seed });
+  const priors = computeMathPretrainPriors({
+    goodResponses: BEHIND_THE_SCENES_STATE.goodResponses,
+    badResponses: BEHIND_THE_SCENES_STATE.badResponses,
+  });
+  return {
+    hiddenFromUserViews: true,
+    goodResponses: BEHIND_THE_SCENES_STATE.goodResponses,
+    badResponses: BEHIND_THE_SCENES_STATE.badResponses,
+    feedbackBufferSize: BEHIND_THE_SCENES_STATE.feedbackLog.length,
+    validatedWeights: pipeline.stages.training.validatedWeights,
+    antiDegradationPassed: pipeline.antiDegradationPassed,
+    status: pipeline.status,
+    qprConfidence: priors.qprConfidence,
+    mathBounds: pipeline.stages.validation.mathBounds,
+  };
+}
+
 // Mengekspor dataset RL + fitur MotionLens dalam format JSON langsung untuk Rust scorer/evaluator.
 export function exportRustTrainingDataset({ algo = 'ppo', seed = 42 } = {}) {
   const result = trainAndBenchmarkAlgorithm(algo, { seed });
+  const bgSummary = getBehindTheScenesSummary({ seed });
 
   // Petakan sampel rollout ke fitur MotionLens [F1, F2, F3, F4] + label kualitas + data RL
   const scoringSamples = result.rollouts.slice(0, 24).map((r) => {
@@ -366,7 +511,7 @@ export function exportRustTrainingDataset({ algo = 'ppo', seed = 42 } = {}) {
     mode: 'rl_eval',
     algorithm: result.algorithm,
     generatedAt: new Date().toISOString(),
-    weights: [0.35, 0.25, 0.2, 0.2],
+    weights: bgSummary.validatedWeights,
     trainingMetrics: result.trainingMetrics,
     fieldMetrics: result.benchmark.fieldMetrics,
     scoringSamples,

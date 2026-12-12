@@ -8,6 +8,10 @@ import {
   compareSampleEfficiency,
   runImitationSuite,
   runProductionOpsReport,
+  runBackgroundTransformerPipeline,
+  recordResponseFeedback,
+  runLoopedTransformerInference,
+  getBehindTheScenesSummary,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
@@ -49,6 +53,10 @@ function handleAction(action, params) {
         imitationSuite: 'GET /api/rl?action=imitation&seed=42',
         sampleEfficiency: 'GET /api/rl?action=sample_efficiency&seed=42',
         productionOps: 'GET /api/rl?action=production_ops&algo=ppo&seed=42',
+        backgroundPipeline: 'GET /api/rl?action=pipeline&good=14&bad=3&seed=42',
+        loopedTransformer: 'GET /api/rl?action=transformer&f=72,85,60,78',
+        responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
+        behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
         trainSingle: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
         regressionCheck: 'GET /api/rl?action=regression&algo=ppo&seed=42',
         exportRustData: 'GET /api/rl?action=export_rust_data&algo=world_model_mbpo&seed=42',
@@ -99,6 +107,41 @@ function handleAction(action, params) {
     });
   }
 
+  if (action === 'pipeline') {
+    return runBackgroundTransformerPipeline({
+      samples: Array.isArray(params.samples) ? params.samples : null,
+      goodResponses: params.good !== undefined && params.good !== null ? Number(params.good) : null,
+      badResponses: params.bad !== undefined && params.bad !== null ? Number(params.bad) : null,
+      seed,
+    });
+  }
+
+  if (action === 'pretrain') {
+    return getBehindTheScenesSummary({ seed });
+  }
+
+  if (action === 'transformer') {
+    const rawF = Array.isArray(params.f)
+      ? params.f.map(Number)
+      : String(params.f || '70,82,60,80').split(',').map(Number);
+    const features = rawF.length === 4 && rawF.every(Number.isFinite) ? rawF : [70, 82, 60, 80];
+    return runLoopedTransformerInference(features, { seed });
+  }
+
+  if (action === 'feedback') {
+    const rawF = Array.isArray(params.f)
+      ? params.f.map(Number)
+      : (params.f ? String(params.f).split(',').map(Number) : null);
+    const features = rawF && rawF.length === 4 && rawF.every(Number.isFinite) ? rawF : null;
+    const score = params.score !== undefined && params.score !== null ? Number(params.score) : null;
+    return recordResponseFeedback({
+      polarity: params.polarity || 'good',
+      features,
+      score,
+      seed,
+    });
+  }
+
   if (action === 'train') {
     const trained = trainAndBenchmarkAlgorithm(algo, { seed });
     const baseline = getBaselineEval(seed);
@@ -146,6 +189,11 @@ export default {
         algo: url.searchParams.get('algo'),
         labels: url.searchParams.get('labels'),
         budget: url.searchParams.get('budget'),
+        good: url.searchParams.get('good'),
+        bad: url.searchParams.get('bad'),
+        f: url.searchParams.get('f'),
+        polarity: url.searchParams.get('polarity'),
+        score: url.searchParams.get('score'),
       };
       const result = handleAction(action, params);
       if (!result) {

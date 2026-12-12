@@ -9,21 +9,23 @@ Aplikasi web visi komputer client-side **MotionLens** (deteksi objek real-time, 
 - **Pelacakan Tangan**: Menggunakan `@mediapipe/hands@0.4.1675469240` (`maxNumHands=2`, `modelComplexity=0`) beserta perhitungan kecepatan gerak pergelangan tangan.
 - **Deteksi Gerakan & Uji Layar**: Frame differencing `64x48` (`0–100%`) dan overlay layar penuh berurutan (Merah, Hijau, Biru, Putih, Hitam).
 - **Analisis AI Qwen3.8 + Function Calling (`api/analyze.js`)**: Mendukung `GET` dan `POST` dengan model default `qwen/qwen3.8-27b`, reasoning terstruktur (`reasoning_format: 'parsed'`), dan 3 tool (`classify_object_taxonomy`, `get_rl_policy_summary`, `evaluate_rust_training_readiness`).
-- **Infrastruktur RL Lanjutan & Production Ops (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**:
-  - Model-Free (**PPO**, **SAC**), Model Predictive (**TD-MPC**), **World-Model MBPO** (ensemble dinamika + reward + hazard classifier + *imagined rollouts* untuk efisiensi sampel), **Imitation Learning** (**Behavior Cloning**, **IQL**, **GAIL**) + **BC -> SAC Bootstrap**, serta **Production RLOps** (monitoring drift OOD, taksonomi akar kegagalan, siklus *iterative improvement* otomatis + gate regresi `PROMOTE`/`REJECT`), dan ekspor dataset `mode: "rl_eval"` untuk Rust CLI.
+- **Sistem Belakang Layar (Tanpa Tampil di Views User)**:
+  - **Looped Transformer Mini (`lib/ml/loopedTransformer.js`)**: Jaringan transformer rekuren terikat-bobot (*weight-tied* 4 loop dengan *sparse Turán attention* & *early-exit halting*) + siklus otomatis *pre-training → auto-labelling (good_response vs bad_response) → training → validasi anti-degradasi* menggunakan 10 formula batas matematika (Cohn–Elkies sphere packing, spherical codes, non-sofic commutator defect, Connes spectral invariance, permanent circuit bound $n^4/\log n$, quantum parallel repetition, CVP lattice hardness, Ehrhart convex polytope centroid, multicolor Ramsey diversity Erdős #183, dan Turán extremal sparsity Erdős #146/#180).
+  - **Pembobotan Skor & Infrastruktur RL (`lib/rl/*`, `api/rl.js`, `rust/src/main.rs`)**: Berjalan sepenuhnya di belakang layar (kartu RL dan kontrol bobot manual dihapus dari views user), dipercepat cache deterministik, mencakup **PPO**, **SAC**, **TD-MPC**, **World-Model MBPO**, **BC/IQL/GAIL**, **Bootstrapped-SAC**, **Production RLOps**, serta ekspor `mode: "rl_eval"` ke Rust.
 
 ## Struktur Proyek
 
 ```text
 motionlens/
-  index.html          -> UI mandiri, inferensi client-side, Uji Foto, scoring, training, UI RL
+  index.html          -> UI bersih (Kamera/Video/Foto/Uji Layar/Segmentasi/Laporan), kalibrasi berjalan di belakang layar
   package.json        -> {"name":"motionlens","private":true,"type":"module"}
   api/
-    analyze.js        -> Serverless Function GET & POST (Groq qwen/qwen3.8-27b + tools)
-    rl.js             -> Serverless Function GET & POST (PPO, SAC, TD-MPC, benchmark, Rust export)
+    analyze.js        -> Serverless Function GET & POST (Groq qwen/qwen3.8-27b + kalibrasi Looped Transformer)
+    rl.js             -> Serverless Function GET & POST (PPO, SAC, TD-MPC, MBPO, BC/IQL/GAIL, pipeline ML, Rust export)
   lib/
     taxonomy.js       -> Klasifikasi person/fruit/living_other/object_non_living
-    rl/               -> environments.js, algorithms.js, benchmark.js
+    ml/               -> loopedTransformer.js (10 math priors, pre-train, train, label, validate)
+    rl/               -> environments.js, algorithms.js, imitation.js, productionOps.js, benchmark.js
   python/
     analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy)
   rust/
@@ -31,7 +33,7 @@ motionlens/
     src/main.rs       -> CLI scoring berbobot & evaluasi dataset RL (mode: rl_eval)
   tests/
     motionlens.test.js-> Suite pengujian terpadu MotionLens
-  hazard-bot/         -> Subproyek Vercel terpisah untuk keselamatan industri PQC + OpenCV + RL
+  hazard-bot/         -> Subproyek Vercel terpisah untuk keselamatan industri PQC + OpenCV + RL + Looped Transformer
 ```
 
 ## Endpoint API GET & POST

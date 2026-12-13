@@ -435,6 +435,8 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'Dokumentasi Metrik:',
     'Benchmark Akurasi &amp; Validasi Jembatan',
     'Utilitas Terpisah:',
+    'Posisi Produk:',
+    'privacy-note',
   ]) {
     assert.equal(html.includes(hiddenToken), false, `Fitur internal/dark-theme/dihapus dilarang tampil di index.html: ${hiddenToken}`);
   }

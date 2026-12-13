@@ -302,9 +302,41 @@ test('4. Endpoint GET & POST /api/analyze (Qwen3.8-27b, reasoning, function call
     assert.equal(okJson.behindTheScenes.rustAiBridge.rustVerified, true);
     assert.equal(okJson.behindTheScenes.triRuntimeHybrid.crossRuntimeParity, true);
     assert.ok(okJson.behindTheScenes.triRuntimeHybrid.predictedNextPattern.tokenLabel.length > 0);
+    assert.equal(okJson.behindTheScenes.golangResilienceBridge?.interDataBridge?.bridgeVerified, true);
+    assert.equal(okJson.behindTheScenes.golangResilienceBridge?.tokenDegradation?.tier, 'NOMINAL');
     assert.ok(okJson.behindTheScenes.probabilisticSegmentation.classPosteriors.person > 0);
     assert.ok(okJson.behindTheScenes.deviceSupport.loopedTransformerSupported === true);
     assert.ok(!JSON.stringify(okJson).includes('mock-groq-key-for-test'));
+
+    // Uji degradasi token AI (upstream Groq 429) -> Golang menjalankan GC + Retensi + Fallback Deterministik
+    const { resetGoResilienceStateForTest } = await import('../lib/bridge/goBridge.js');
+    resetGoResilienceStateForTest();
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { message: 'OTPM limit reached for qwen/qwen3.8-27b' } }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'retry-after': '8' },
+      });
+    const degRes = await analyzeHandler.fetch(
+      new Request('https://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.88' },
+        body: JSON.stringify({
+          fitur: { aktivitas: 58, kehalusan: 84, variasi_objek: 60, aktivitas_tangan: 75 },
+          bobot: [0.35, 0.25, 0.2, 0.2],
+          skor: 68.4,
+          durasi_detik: 8,
+          kelas: ['person', 'apple', 'cup'],
+          timeline_gerak: [8, 12, 11, 14],
+        }),
+      })
+    );
+    assert.equal(degRes.status, 200);
+    const degJson = await degRes.json();
+    assert.equal(degJson.degradedFallback, true);
+    assert.match(degJson.analysis, /Fallback Deterministik/i);
+    assert.equal(degJson.behindTheScenes.golangResilienceBridge.tokenDegradation.tier, 'DEGRADED_FALLBACK');
+    assert.equal(degJson.behindTheScenes.golangResilienceBridge.garbageCollector.gcTriggered, true);
+    resetGoResilienceStateForTest();
 
     // Rate limiter burst protection pada IP penguji khusus -> 429 + Retry-After
     let hit429 = null;
@@ -350,6 +382,8 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   }
 
   for (const featureToken of [
+    '<meta name="color-scheme" content="light">',
+    'color-scheme: light;',
     'viewport-fit=cover',
     'flipCameraBtn',
     'mirrorViewBtn',
@@ -364,12 +398,9 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'flushRealtimeCameraCapture',
     '/worker/vision-worker.js',
     '/sw.js',
-    '/uji-layar.html',
     'exportJsonBtn',
     'exportCsvBtn',
     'exportPdfBtn',
-    'runBenchmarkBtn',
-    'metricsDocsCard',
     'unit-norm/frame',
     'unit-norm/detik',
     'analyzeFaceMeshMetrics',
@@ -381,6 +412,8 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   }
 
   for (const hiddenToken of [
+    'prefers-color-scheme: dark',
+    'color-scheme: light dark',
     'Pembobotan Skor',
     'Reset Bobot Default',
     'Infrastruktur RL',
@@ -392,8 +425,15 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'Dimensi Layar:',
     'screenTestBtn',
     'Segmentasi Deterministik, RL',
+    'metricsDocsCard',
+    'accuracyBenchmarkCard',
+    'runBenchmarkBtn',
+    'openScreenTestLink',
+    'Dokumentasi Metrik:',
+    'Benchmark Akurasi &amp; Validasi Jembatan',
+    'Utilitas Terpisah:',
   ]) {
-    assert.equal(html.includes(hiddenToken), false, `Fitur internal/terpisah dilarang tampil di index.html: ${hiddenToken}`);
+    assert.equal(html.includes(hiddenToken), false, `Fitur internal/dark-theme/dihapus dilarang tampil di index.html: ${hiddenToken}`);
   }
 
   assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(html), false, 'Dilarang memakai alert/confirm/prompt');
@@ -405,8 +445,10 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     assert.doesNotThrow(() => new vm.Script(match[1], { filename: 'index.html' }));
   }
 
-  // Validasi halaman terpisah uji-layar.html + Web Worker + Service Worker
+  // Validasi halaman terpisah uji-layar.html (juga light theme only) + Web Worker + Service Worker
   const ujiHtml = await fs.readFile(path.join(ROOT_DIR, 'uji-layar.html'), 'utf8');
+  assert.equal(ujiHtml.includes('prefers-color-scheme: dark'), false, 'uji-layar.html wajib light theme only');
+  assert.ok(ujiHtml.includes('<meta name="color-scheme" content="light">'));
   for (const colorHex of ['#ff0000', '#00ff00', '#0000ff', '#ffffff', '#000000']) {
     assert.ok(ujiHtml.includes(colorHex), `Warna Uji Layar wajib ada di uji-layar.html: ${colorHex}`);
   }
@@ -637,10 +679,16 @@ test('9. Verifikasi Rust Bridge (Python -> Rust -> Training -> AI -> CV), keaman
   );
 });
 
-test('10. Verifikasi Arsitektur Tri-Runtime (Golang + Rust + Python): Looped Transformer & GPT-4 Mini', async () => {
+test('10. Verifikasi Arsitektur Tri-Runtime: Python/Rust Looped+GPT-4 & Golang Resilience (Latency, Retensi, GC, Fallback, Inter-Data Bridge)', async () => {
   const { runTriRuntimeHybridPipeline } = await import('../lib/bridge/triRuntimeBridge.js');
-  const { runGoBridge } = await import('../lib/bridge/goBridge.js');
+  const {
+    runGoBridge,
+    recordAiOutcomeAndCollectGarbage,
+    resetGoResilienceStateForTest,
+  } = await import('../lib/bridge/goBridge.js');
   const { encodeMultimodalTelemetryToTokens } = await import('../lib/ml/gpt4LoopedHybrid.js');
+
+  resetGoResilienceStateForTest();
 
   const tokens = encodeMultimodalTelemetryToTokens({
     motionIntensity: 18,
@@ -664,12 +712,49 @@ test('10. Verifikasi Arsitektur Tri-Runtime (Golang + Rust + Python): Looped Tra
   assert.ok(tri.predictedNextPattern.causalPerplexity > 1);
   assert.equal(tri.predictedNextPattern.topCandidates.length, 3);
   assert.equal(tri.loopedTransformerState.refinedWeights.length, 4);
+  assert.match(tri.runtimes.golang.role, /latency.*retensi.*fallback.*garbage collector/i);
+  assert.equal(tri.runtimes.golang.tokenDegradationTier, 'NOMINAL');
+  assert.match(tri.runtimes.golang.interBridgeDigest, /^go-fnv1a-/);
 
-  const goDirect = runGoBridge({ features: [72, 85, 65, 92], patternTokens: tokens, maxLoops: 4 });
-  assert.equal(goDirect.gpt4NextTokenId, tri.predictedNextPattern.tokenId);
+  // Uji mode CONSERVE + DEGRADED_FALLBACK + Garbage Collector Golang secara langsung
+  const conserveGo = runGoBridge({
+    mode: 'resilience_bridge',
+    features: [72, 85, 65, 92],
+    windowTokensUsed: 3200,
+    windowBudgetTokens: 5500,
+    requestedCompletionTokens: 900,
+    rawPayloadChars: 4800,
+  });
+  assert.equal(conserveGo.tokenDegradation.tier, 'CONSERVE');
+  assert.equal(conserveGo.tokenDegradation.recommendedReasoningEffort, 'none');
+  assert.ok(conserveGo.garbageCollector.compactedContextChars > 0);
+  assert.equal(conserveGo.interDataBridge.bridgeVerified, true);
+
+  recordAiOutcomeAndCollectGarbage({ status: 429, retryAfterSec: 10 });
+  const fallbackGo = runGoBridge({
+    mode: 'resilience_bridge',
+    features: [72, 85, 65, 92],
+    upstreamStatus: 429,
+    recent429Count: 2,
+    classes: ['person', 'apple'],
+    forceGc: true,
+  });
+  assert.equal(fallbackGo.tokenDegradation.tier, 'DEGRADED_FALLBACK');
+  assert.equal(fallbackGo.garbageCollector.gcTriggered, true);
+  assert.equal(fallbackGo.fallback.active, true);
+  assert.match(fallbackGo.fallback.fallbackSummary, /Fallback Deterministik/i);
+
+  resetGoResilienceStateForTest();
 
   const bridgeTriRes = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=tri_runtime_hybrid&motion=19'));
   assert.equal(bridgeTriRes.status, 200);
   const bridgeTriJson = await bridgeTriRes.json();
   assert.equal(bridgeTriJson.crossRuntimeParity, true);
+
+  const bridgeGoRes = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=go_resilience&upstreamStatus=429&forceGc=true'));
+  assert.equal(bridgeGoRes.status, 200);
+  const bridgeGoJson = await bridgeGoRes.json();
+  assert.equal(bridgeGoJson.tokenDegradation.tier, 'DEGRADED_FALLBACK');
+  assert.equal(bridgeGoJson.fallback.active, true);
+  resetGoResilienceStateForTest();
 });

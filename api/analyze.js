@@ -10,6 +10,13 @@ import {
 } from '../lib/rl/benchmark.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 import { runRustBridge } from '../lib/bridge/rustBridge.js';
+import {
+  compactMetricsForAiBridge,
+  computeAiCacheKey,
+  getCachedAiAnalysis,
+  recordAiOutcomeAndCollectGarbage,
+  runGoBridge,
+} from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import {
   SECURITY_HEADERS,
@@ -223,6 +230,8 @@ async function runGroqAnalysis(metricsBody) {
     handMetrics: metricsBody.tangan_detail || metricsBody.handMetrics || null,
     objectCounts: taxonomy.counts || {},
     gesturePattern: metricsBody.pola_gerakan || metricsBody.gesturePattern || 'Statis',
+    classes: Array.isArray(metricsBody.kelas) ? metricsBody.kelas : [],
+    rawPayloadChars: JSON.stringify(metricsBody).length,
   });
   const enrichedBody = {
     ...metricsBody,
@@ -230,7 +239,21 @@ async function runGroqAnalysis(metricsBody) {
     rustBridgeDigest: rustPreAiBridge.bridgeDigest,
     gpt4LoopedNextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
   };
-  const serializedMetrics = JSON.stringify(enrichedBody).slice(0, MAX_USER_CONTENT_CHARS);
+  const cacheKey = computeAiCacheKey(metricsBody);
+  const goPreCheck = triRuntimeHybrid.golangResilience || runGoBridge({
+    mode: 'resilience_bridge',
+    features: initialFeatureVec,
+    rustDigest: rustPreAiBridge.bridgeDigest,
+    verifiedScore: rustPreAiBridge.verifiedScore,
+    gpt4NextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
+    classes: Array.isArray(metricsBody.kelas) ? metricsBody.kelas : [],
+    rawPayloadChars: JSON.stringify(enrichedBody).length,
+  });
+  const compactedPrompt = compactMetricsForAiBridge(
+    enrichedBody,
+    Math.min(MAX_USER_CONTENT_CHARS, goPreCheck.tokenDegradation?.recommendedPayloadCharLimit || MAX_USER_CONTENT_CHARS)
+  );
+  const serializedMetrics = compactedPrompt.compactJson;
 
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -240,24 +263,135 @@ async function runGroqAnalysis(metricsBody) {
   const executedToolCalls = [];
   const reasoningChunks = [];
   let finalMessage = null;
+  let usedCompletionTokensTotal = 0;
+
+  const buildBehindTheScenesPayload = (goSnapshot) => {
+    const featureVec = metricsBody.fitur
+      ? [
+          Number(metricsBody.fitur.aktivitas ?? 50),
+          Number(metricsBody.fitur.kehalusan ?? 50),
+          Number(metricsBody.fitur.variasi_objek ?? metricsBody.fitur.variasi ?? 40),
+          Number(metricsBody.fitur.aktivitas_tangan ?? metricsBody.fitur.tangan ?? 50),
+        ]
+      : null;
+    const probSegReport = computeProbabilisticSegmentationSummary({
+      ratiosPct: metricsBody.segRatios || {},
+      motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+      handCount: taxonomy.counts?.person ? 1 : 0,
+      objectCounts: taxonomy.counts || {},
+    });
+    const implicitPolarity =
+      metricsBody.feedback === 'bad' || (Number(metricsBody.skor) || 0) < 48 ? 'bad' : 'good';
+    const pipelineUpdate = recordResponseFeedback({
+      polarity: metricsBody.feedback || implicitPolarity,
+      features: featureVec,
+      score: Number.isFinite(Number(metricsBody.skor)) ? Number(metricsBody.skor) : null,
+      entropy: probSegReport.normalizedEntropy,
+      deviceProfile: metricsBody.deviceProfile || null,
+      seed: 42,
+    });
+    const validatedWeights =
+      pipelineUpdate.stages?.posttraining?.validatedWeights ||
+      pipelineUpdate.stages?.training?.validatedWeights;
+    const loopedEval = featureVec
+      ? runLoopedTransformerInference(featureVec, {
+          seed: 42,
+          deviceProfile: metricsBody.deviceProfile || null,
+        })
+      : null;
+
+    return {
+      modelType: 'LoopedTransformerMini',
+      status: pipelineUpdate.status,
+      validatedWeights,
+      goodResponses: pipelineUpdate.stages.pretraining.goodResponses,
+      badResponses: pipelineUpdate.stages.pretraining.badResponses,
+      posttraining: pipelineUpdate.stages.posttraining,
+      probabilisticSegmentation: probSegReport,
+      deviceSupport: pipelineUpdate.deviceSupport,
+      rustAiBridge: rustPreAiBridge,
+      triRuntimeHybrid: {
+        architecture: triRuntimeHybrid.architecture,
+        predictedNextPattern: triRuntimeHybrid.predictedNextPattern,
+        crossRuntimeParity: triRuntimeHybrid.crossRuntimeParity,
+        runtimes: triRuntimeHybrid.runtimes,
+      },
+      golangResilienceBridge: goSnapshot,
+      inference: loopedEval,
+    };
+  };
+
+  const buildDegradedFallbackResult = (upstreamStatus, fallbackReason) => {
+    const gcSummary = recordAiOutcomeAndCollectGarbage({
+      cacheKey,
+      status: upstreamStatus || 429,
+      retryAfterSec: 15,
+    });
+    const fallbackGo = runGoBridge({
+      mode: 'resilience_bridge',
+      features: initialFeatureVec,
+      pythonFlow: metricsBody.pythonMetrics || { activity: initialFeatureVec[0], smoothness: initialFeatureVec[1] },
+      verifiedScore: rustPreAiBridge.verifiedScore,
+      rustDigest: rustPreAiBridge.bridgeDigest,
+      gpt4NextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
+      classes: Array.isArray(metricsBody.kelas) ? metricsBody.kelas : [],
+      rawPayloadChars: compactedPrompt.rawPayloadChars,
+      upstreamStatus: upstreamStatus || 429,
+      recent429Count: 2,
+      forceGc: true,
+      gesturePattern: metricsBody.pola_gerakan || metricsBody.gesturePattern || 'Statis',
+      faceExpression: metricsBody.wajah?.expression || 'Netral / Tidak Terdeteksi',
+      handPosture: metricsBody.tangan_detail?.posture || 'Tidak Aktif',
+    });
+    const cached = getCachedAiAnalysis(cacheKey);
+    const analysisText =
+      cached?.analysis ||
+      fallbackGo.fallback?.fallbackSummary ||
+      'Ringkasan Fallback Golang Bridge aktif selama degradasi kuota token AI.';
+    return {
+      status: 200,
+      payload: {
+        model,
+        analysis: analysisText,
+        reasoning:
+          cached?.reasoning ||
+          (reasoningChunks.length > 0 ? reasoningChunks.join('\n\n') : null),
+        toolCalls: cached?.toolCalls?.length ? cached.toolCalls : executedToolCalls,
+        degradedFallback: true,
+        fallbackProvider: cached ? 'golang-retention-cache' : fallbackGo.fallback.provider,
+        fallbackReason: redactSecrets(fallbackReason || fallbackGo.tokenDegradation.reason),
+        taxonomy,
+        behindTheScenes: buildBehindTheScenesPayload({ ...fallbackGo, postGc: gcSummary }),
+      },
+    };
+  };
+
+  if (goPreCheck.tokenDegradation?.shouldServeFallback) {
+    return buildDegradedFallbackResult(429, goPreCheck.tokenDegradation.reason);
+  }
 
   try {
     for (let round = 0; round < 3; round += 1) {
+      const roundMaxTokens =
+        round === 0
+          ? goPreCheck.tokenDegradation?.recommendedMaxCompletionTokens || 900
+          : Math.min(640, goPreCheck.tokenDegradation?.recommendedMaxCompletionTokens || 640);
       const requestBody = {
         model,
         temperature: 0.3,
-        max_completion_tokens: 1800,
+        max_completion_tokens: roundMaxTokens,
         messages,
         tools: GROQ_TOOLS,
-        tool_choice: round === 0 ? 'auto' : 'none',
+        tool_choice: round === 0 && goPreCheck.tokenDegradation?.allowToolCalls !== false ? 'auto' : 'none',
       };
 
-      // Aktifkan reasoning terstruktur ('low' agar ringkas namun cukup menyisakan token untuk jawaban akhir)
       if (model.includes('qwen') || model.includes('gpt-oss')) {
-        requestBody.reasoning_effort = round >= 2 ? 'none' : 'low';
+        requestBody.reasoning_effort =
+          round >= 2 ? 'none' : goPreCheck.tokenDegradation?.recommendedReasoningEffort || 'low';
         requestBody.reasoning_format = 'parsed';
       }
 
+      const timeoutBudgetMs = goPreCheck.latency?.recommendedTimeoutMs || REQUEST_TIMEOUT_MS;
       let groqResponse = await fetch(GROQ_ENDPOINT, {
         method: 'POST',
         headers: {
@@ -265,7 +399,7 @@ async function runGroqAnalysis(metricsBody) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutBudgetMs),
       });
 
       if (groqResponse.status === 429) {
@@ -279,7 +413,7 @@ async function runGroqAnalysis(metricsBody) {
               Authorization: `Bearer ${apiKey}`,
             },
             body: JSON.stringify(requestBody),
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            signal: AbortSignal.timeout(timeoutBudgetMs),
           });
         }
       }
@@ -287,17 +421,30 @@ async function runGroqAnalysis(metricsBody) {
       if (!groqResponse.ok) {
         const errorPayload = await groqResponse.json().catch(() => null);
         const upstreamMessage = errorPayload?.error?.message;
-        const status = groqResponse.status === 429 ? 429 : 502;
-        const message =
-          groqResponse.status === 401
-            ? 'GROQ_API_KEY tidak valid atau ditolak oleh layanan Groq.'
-            : groqResponse.status === 429
-              ? redactSecrets(`Batas laju (rate limit) Groq tercapai${upstreamMessage ? `: ${upstreamMessage}` : '. Coba lagi beberapa saat.'}`)
-              : redactSecrets(`Layanan Groq mengembalikan status ${groqResponse.status}${upstreamMessage ? `: ${upstreamMessage}` : '.'}`);
-        return { status, payload: { error: message } };
+        if (groqResponse.status === 401) {
+          return {
+            status: 502,
+            payload: { error: 'GROQ_API_KEY tidak valid atau ditolak oleh layanan Groq.' },
+          };
+        }
+        if (groqResponse.status === 429 || groqResponse.status >= 500) {
+          return buildDegradedFallbackResult(
+            groqResponse.status,
+            upstreamMessage || `Layanan Groq status ${groqResponse.status}; ditangani Golang fallback & GC.`
+          );
+        }
+        return {
+          status: 502,
+          payload: {
+            error: redactSecrets(
+              `Layanan Groq mengembalikan status ${groqResponse.status}${upstreamMessage ? `: ${upstreamMessage}` : '.'}`
+            ),
+          },
+        };
       }
 
       const groqData = await groqResponse.json();
+      usedCompletionTokensTotal += Number(groqData?.usage?.completion_tokens || 240);
       const assistantMsg = groqData?.choices?.[0]?.message;
       if (!assistantMsg) {
         return {
@@ -352,46 +499,32 @@ async function runGroqAnalysis(metricsBody) {
 
     const analysis = finalMessage?.content?.trim();
     if (!analysis) {
-      return {
-        status: 502,
-        payload: { error: 'Respons teks analisis dari model AI kosong.' },
-      };
+      return buildDegradedFallbackResult(502, 'Respons teks AI kosong; beralih ke fallback deterministik Golang.');
     }
 
-    // Kalibrasi di belakang layar: hitung respons good/bad + segmentasi probabilistik + Looped Transformer Mini
-    const featureVec = metricsBody.fitur
-      ? [
-          Number(metricsBody.fitur.aktivitas ?? 50),
-          Number(metricsBody.fitur.kehalusan ?? 50),
-          Number(metricsBody.fitur.variasi_objek ?? 40),
-          Number(metricsBody.fitur.aktivitas_tangan ?? 50),
-        ]
-      : null;
-    const probSegReport = computeProbabilisticSegmentationSummary({
-      ratiosPct: metricsBody.segRatios || {},
-      motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
-      handCount: taxonomy.counts?.person ? 1 : 0,
-      objectCounts: taxonomy.counts || {},
+    const gcAfterOk = recordAiOutcomeAndCollectGarbage({
+      cacheKey,
+      status: 200,
+      usedCompletionTokens: usedCompletionTokensTotal,
+      analysisPayload: {
+        analysis,
+        reasoning: reasoningChunks.length > 0 ? reasoningChunks.join('\n\n') : null,
+        toolCalls: executedToolCalls,
+      },
     });
-    const implicitPolarity =
-      metricsBody.feedback === 'bad' || (Number(metricsBody.skor) || 0) < 48 ? 'bad' : 'good';
-    const pipelineUpdate = recordResponseFeedback({
-      polarity: metricsBody.feedback || implicitPolarity,
-      features: featureVec,
-      score: Number.isFinite(Number(metricsBody.skor)) ? Number(metricsBody.skor) : null,
-      entropy: probSegReport.normalizedEntropy,
-      deviceProfile: metricsBody.deviceProfile || null,
-      seed: 42,
-    });
-    const validatedWeights =
-      pipelineUpdate.stages?.posttraining?.validatedWeights ||
-      pipelineUpdate.stages?.training?.validatedWeights;
-    const loopedEval = featureVec
-      ? runLoopedTransformerInference(featureVec, {
-          seed: 42,
-          deviceProfile: metricsBody.deviceProfile || null,
-        })
-      : null;
+    const goPostCheck = {
+      ...goPreCheck,
+      garbageCollector: {
+        ...goPreCheck.garbageCollector,
+        gcRuns: gcAfterOk.gcRuns,
+        evictedEntries: goPreCheck.garbageCollector.evictedEntries + gcAfterOk.evictedEntries,
+        compactedContextChars: compactedPrompt.compactedChars,
+      },
+      retention: {
+        ...goPreCheck.retention,
+        retainedAfterGc: gcAfterOk.retainedEntries,
+      },
+    };
 
     return {
       status: 200,
@@ -400,38 +533,18 @@ async function runGroqAnalysis(metricsBody) {
         analysis,
         reasoning: reasoningChunks.length > 0 ? reasoningChunks.join('\n\n') : null,
         toolCalls: executedToolCalls,
+        degradedFallback: false,
         taxonomy,
-        behindTheScenes: {
-          modelType: 'LoopedTransformerMini',
-          status: pipelineUpdate.status,
-          validatedWeights,
-          goodResponses: pipelineUpdate.stages.pretraining.goodResponses,
-          badResponses: pipelineUpdate.stages.pretraining.badResponses,
-          posttraining: pipelineUpdate.stages.posttraining,
-          probabilisticSegmentation: probSegReport,
-          deviceSupport: pipelineUpdate.deviceSupport,
-          rustAiBridge: rustPreAiBridge,
-          triRuntimeHybrid: {
-            architecture: triRuntimeHybrid.architecture,
-            predictedNextPattern: triRuntimeHybrid.predictedNextPattern,
-            crossRuntimeParity: triRuntimeHybrid.crossRuntimeParity,
-            runtimes: triRuntimeHybrid.runtimes,
-          },
-          inference: loopedEval,
-        },
+        behindTheScenes: buildBehindTheScenesPayload(goPostCheck),
       },
     };
   } catch (error) {
     const isTimeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
     console.error('Kesalahan komunikasi Groq:', error?.name || 'UnknownError');
-    return {
-      status: isTimeout ? 504 : 502,
-      payload: {
-        error: isTimeout
-          ? 'Permintaan ke layanan Groq melebihi batas waktu.'
-          : 'Gagal menghubungi layanan Groq. Periksa koneksi server dan coba lagi.',
-      },
-    };
+    return buildDegradedFallbackResult(
+      isTimeout ? 504 : 502,
+      isTimeout ? 'Timeout komunikasi AI upstream; ditangani Golang fallback.' : 'Gangguan jaringan AI upstream; ditangani Golang fallback.'
+    );
   }
 }
 

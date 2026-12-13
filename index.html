@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
   <title>MotionLens — Analisis Kualitas Gerak, Deteksi Objek &amp; Pelacakan Tangan Real-Time</title>
   <style>
     :root {
-      color-scheme: light dark;
+      color-scheme: light;
       --bg: #f3f7f4;
       --surface: #ffffff;
       --surface-alt: #eef5f0;
@@ -23,26 +24,6 @@
       --warn-soft: rgba(217, 119, 6, 0.14);
       --shadow: 0 6px 24px rgba(17, 28, 21, 0.08);
       --radius: 14px;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b120e;
-        --surface: #131e18;
-        --surface-alt: #1a2921;
-        --border: #283b30;
-        --text: #eef6f0;
-        --text-muted: #a3b8aa;
-        --accent: #22c55e;
-        --accent-hover: #16a34a;
-        --accent-soft: rgba(34, 197, 94, 0.16);
-        --accent-text: #06210f;
-        --danger: #f87171;
-        --danger-soft: rgba(248, 113, 113, 0.16);
-        --warn: #fbbf24;
-        --warn-soft: rgba(251, 191, 36, 0.16);
-        --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-      }
     }
 
     * { box-sizing: border-box; }
@@ -266,7 +247,7 @@
       position: relative;
       width: 100%;
       min-height: 240px;
-      background: #080d0a;
+      background: var(--surface-alt);
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -324,7 +305,7 @@
       height: 11px;
       border-radius: 3px;
       display: inline-block;
-      border: 1px solid rgba(255, 255, 255, 0.35);
+      border: 1px solid rgba(17, 28, 21, 0.25);
     }
 
     #photoEl { display: none; }
@@ -340,7 +321,7 @@
     .video-placeholder {
       padding: 36px 18px;
       text-align: center;
-      color: #b7c9bd;
+      color: var(--text-muted);
       font-size: 0.96rem;
     }
 
@@ -594,65 +575,10 @@
       font-size: 0.86rem;
     }
 
-    .docs-details summary {
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 1.02rem;
-      list-style: none;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .docs-details summary::-webkit-details-marker { display: none; }
-    .docs-details summary::after { content: '+'; font-size: 1.2rem; color: var(--accent); }
-    .docs-details[open] summary::after { content: '−'; }
-
-    .docs-body {
-      margin-top: 12px;
-      display: grid;
-      gap: 10px;
-      font-size: 0.9rem;
-      color: var(--text-muted);
-    }
-
-    .docs-body h3 {
-      margin: 4px 0 2px;
-      font-size: 0.96rem;
-      color: var(--text);
-    }
-
-    .utility-footer {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.88rem;
-      color: var(--text-muted);
-    }
-
-    .utility-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      font-weight: 600;
-      text-decoration: none;
-    }
-
-    .utility-link:hover { border-color: var(--accent); }
-
     @media print {
       body { background: #ffffff; color: #111111; }
       .card:not(#reportCard),
-      .report-actions,
-      .utility-footer { display: none !important; }
+      .report-actions { display: none !important; }
       #reportCard { display: block !important; box-shadow: none; border: 1px solid #cccccc; }
     }
   </style>
@@ -772,58 +698,6 @@
 
       <div id="aiAnalysisResult" class="ai-output" role="region" aria-label="Hasil Analisis AI"></div>
     </section>
-
-    <details id="metricsDocsCard" class="card docs-details">
-      <summary>Dokumentasi Metrik: Skor (0–100), Satuan Kecepatan &amp; Arti "Deterministik"</summary>
-      <div class="docs-body">
-        <div>
-          <h3>1. Skor Kualitas Gerak (0–100)</h3>
-          <p style="margin:0;">
-            Dihitung sebagai rata-rata berbobot 4 fitur ternormalisasi: <strong>F1 Aktivitas</strong> = min(100, rata-rata gerak × 5);
-            <strong>F2 Kehalusan</strong> = max(0, 100 − rata-rata |Δgerak| × 10); <strong>F3 Variasi Objek</strong> = min(100, kelas unik × 20);
-            <strong>F4 Aktivitas Tangan</strong> = persentase sampel bertangan (%). Interpretasi: 0–30 (minim/statis), 31–60 (sedang),
-            61–80 (tinggi &amp; terkontrol), 81–100 (tinggi, halus, kaya objek &amp; interaksi tangan).
-          </p>
-        </div>
-        <div>
-          <h3>2. Satuan Kecepatan</h3>
-          <p style="margin:0;">
-            <strong>Kecepatan Tangan Web (<code>unit-norm/frame</code> &amp; <code>unit-norm/detik</code>)</strong>: jarak perpindahan Euclidean landmark
-            pergelangan (indeks 0) pada koordinat frame ternormalisasi <code>[0..1]×[0..1]</code> (maksimum diagonal 1.414). Nilai <code>norm/detik</code>
-            membagi perpindahan dengan selang waktu frame (<code>Δt</code>) agar sebanding di 15–60 FPS. Pada modul batch Python OpenCV (Farneback 320×240),
-            kecepatan optik diukur dalam <strong><code>px/frame</code> (piksel per frame)</strong> dan disalurkan lewat jembatan Rust.
-          </p>
-        </div>
-        <div>
-          <h3>3. Arti "Segmentasi Semantik Deterministik"</h3>
-          <p style="margin:0;">
-            <strong>Deterministik</strong> berarti grid mask 80×60 dibangun menggunakan aturan matematis pasti dan dapat direproduksi 100%
-            (selisih intensitas RGB piksel ≥ 14 untuk zona gerak aktif, kontras warna tepi-ke-inti bounding box untuk Manusia/Buah/Hidup Lain/Benda Mati,
-            serta proyeksi kerangka tangan). Masukan frame identik selalu menghasilkan luaran identik tanpa faktor acak, sedangkan jembatan Rust
-            menjaga keselarasan data antara Python OpenCV, kalibrasi bobot adaptif di belakang layar, dan ringkasan ke AI Groq.
-          </p>
-        </div>
-      </div>
-    </details>
-
-    <details id="accuracyBenchmarkCard" class="card docs-details">
-      <summary>Benchmark Akurasi &amp; Validasi Jembatan Python–Rust–CV</summary>
-      <div class="docs-body">
-        <p style="margin:0;">
-          Menjalankan pengujian terukur pada piksel sintetis 80×60 (Pixel Accuracy &amp; Mean IoU), akurasi taksonomi objek, serta paritas skoring
-          antar-runtime melalui endpoint <code>/api/bridge?action=accuracy_benchmark</code>.
-        </p>
-        <div class="report-actions" style="margin-bottom:0;">
-          <button id="runBenchmarkBtn" type="button" class="btn-primary">Jalankan Benchmark Akurasi</button>
-        </div>
-        <div id="benchmarkResult" class="ai-output" role="region" aria-label="Hasil Benchmark Akurasi"></div>
-      </div>
-    </details>
-
-    <footer class="card utility-footer">
-      <span><strong>Utilitas Terpisah:</strong> Pemeriksaan <em>dead pixel</em> / <em>stuck pixel</em> / kerataan warna layar tersedia pada halaman khusus.</span>
-      <a href="/uji-layar.html" id="openScreenTestLink" class="utility-link">Buka Halaman Uji Layar →</a>
-    </footer>
   </main>
 
   <!-- Pustaka visi komputer sisi klien dengan versi terkunci -->
@@ -940,8 +814,6 @@
       const exportJsonBtn = document.getElementById('exportJsonBtn');
       const exportCsvBtn = document.getElementById('exportCsvBtn');
       const exportPdfBtn = document.getElementById('exportPdfBtn');
-      const runBenchmarkBtn = document.getElementById('runBenchmarkBtn');
-      const benchmarkResultEl = document.getElementById('benchmarkResult');
 
       const segPctEls = {
         person: document.getElementById('segPctPerson'),
@@ -1062,7 +934,6 @@
       let currentHandSpeed = 0;
       let currentHandSpeedPerSec = 0;
       let latestAiAnalysisText = '';
-      let latestBenchmarkReport = null;
 
       let isSessionActive = false;
       let sessionStartMs = 0;
@@ -2959,7 +2830,6 @@
           polaGerakTerdeteksi: lastReportData.gesturePatterns || [],
           timelineGerakPerDetik: lastReportData.timelinePerSecond,
           analisisAi: latestAiAnalysisText || null,
-          benchmarkAkurasi: latestBenchmarkReport || null,
         };
         const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
         triggerDownloadBlob(`motionlens-laporan-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
@@ -2987,39 +2857,6 @@
         window.print();
       }
 
-      async function runAccuracyBenchmark() {
-        if (!runBenchmarkBtn || !benchmarkResultEl) return;
-        runBenchmarkBtn.disabled = true;
-        runBenchmarkBtn.textContent = 'Menjalankan Benchmark...';
-        benchmarkResultEl.className = 'ai-output visible';
-        benchmarkResultEl.textContent = 'Menguji segmentasi deterministik 80×60 & paritas jembatan Rust...';
-
-        try {
-          const res = await fetch('/api/bridge?action=accuracy_benchmark');
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          latestBenchmarkReport = data;
-          const lines = [
-            `Versi Benchmark: ${data.benchmarkVersion}`,
-            `Segmentasi Deterministik (${data.segmentation.gridResolution}): Pixel Acc = ${data.segmentation.meanPixelAccuracyPct}% | Mean IoU = ${data.segmentation.meanIoU}`,
-            `Taksonomi Objek: ${data.taxonomy.exactMatches}/${data.taxonomy.totalSamples} cocok (${data.taxonomy.accuracyPct}%)`,
-            `Skoring & Paritas Jembatan Rust (${data.scoringAndCrossBridgeParity.rustExecutionEngine}):`,
-            `  - Score MAE = ${data.scoringAndCrossBridgeParity.scoreMae} | Score RMSE = ${data.scoringAndCrossBridgeParity.scoreRmse}`,
-            `  - Precision = ${data.scoringAndCrossBridgeParity.precision} | Recall = ${data.scoringAndCrossBridgeParity.recall} | F1 = ${data.scoringAndCrossBridgeParity.f1Score}`,
-            `Waktu Eksekusi: ${data.wallTimeMs} ms`,
-            `Catatan Metode: ${data.deterministicMethodNote}`,
-          ];
-          benchmarkResultEl.className = 'ai-output visible';
-          benchmarkResultEl.textContent = lines.join('\n');
-        } catch (err) {
-          benchmarkResultEl.className = 'ai-output visible error';
-          benchmarkResultEl.textContent = `Gagal menjalankan benchmark akurasi: ${err?.message || 'kesalahan jaringan'}`;
-        } finally {
-          runBenchmarkBtn.disabled = false;
-          runBenchmarkBtn.textContent = 'Jalankan Benchmark Akurasi';
-        }
-      }
-
       cameraBtn.addEventListener('click', () => activateCamera({ preserveSession: false }));
       flipCameraBtn.addEventListener('click', flipCameraFacingMode);
       mirrorViewBtn.addEventListener('click', () => {
@@ -3042,7 +2879,6 @@
       exportJsonBtn.addEventListener('click', exportReportJson);
       exportCsvBtn.addEventListener('click', exportReportCsv);
       exportPdfBtn.addEventListener('click', exportReportPdf);
-      runBenchmarkBtn.addEventListener('click', runAccuracyBenchmark);
 
       window.addEventListener('resize', () => {
         if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);

@@ -8,6 +8,13 @@ import { summarizeTaxonomyList } from './taxonomy.js';
 import { DEFAULT_SAFETY_THRESHOLDS } from './multisensorCompliance.js';
 import { probeDeviceSupport } from '../ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from '../ml/probabilisticSeg.js';
+import {
+  compactMetricsForAiBridge,
+  computeAiCacheKey,
+  getCachedAiAnalysis,
+  recordAiOutcomeAndCollectGarbage,
+  runGoBridge,
+} from '../bridge/goBridge.js';
 
 const DEFAULT_LLM_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_LLM_MODEL = 'qwen/qwen3.8-27b';
@@ -285,6 +292,30 @@ export class RealTimeEthicalFilter {
 
     try {
       let parsed = null;
+      const goPre = runGoBridge({
+        mode: 'resilience_bridge',
+        features: [65, 80, 50, 75],
+        rawPayloadChars: JSON.stringify(oversightPayload).length,
+      });
+      const cacheKey = computeAiCacheKey(oversightPayload);
+      const compactOversight = compactMetricsForAiBridge(
+        oversightPayload,
+        goPre.tokenDegradation?.recommendedPayloadCharLimit || 2200
+      );
+      messages[1].content = compactOversight.compactJson;
+
+      if (goPre.tokenDegradation?.shouldServeFallback) {
+        if (!isCritical && isReadonly) {
+          const cached = getCachedAiAnalysis(cacheKey);
+          if (cached) {
+            await this.recordReview(actor, actionType, locale, cached, 'golang_retention_cache_hit');
+            return cached;
+          }
+        }
+        throw new Error('GOLANG_TOKEN_DEGRADATION_COOLDOWN');
+      }
+
+      let usedTokensTotal = 0;
 
       for (let round = 0; round < 3; round += 1) {
         const reqInit = {
@@ -296,14 +327,14 @@ export class RealTimeEthicalFilter {
           body: JSON.stringify({
             model: this.llmModel,
             temperature: 0.1,
-            max_completion_tokens: 1400,
-            reasoning_effort: round >= 2 ? 'none' : 'low',
+            max_completion_tokens: Math.min(850, goPre.tokenDegradation?.recommendedMaxCompletionTokens || 850),
+            reasoning_effort: round >= 2 ? 'none' : goPre.tokenDegradation?.recommendedReasoningEffort || 'low',
             reasoning_format: 'parsed',
             tools: ETHICAL_OVERSIGHT_TOOLS,
             tool_choice: round === 0 ? 'auto' : 'none',
             messages,
           }),
-          signal: AbortSignal.timeout(this.timeoutMs),
+          signal: AbortSignal.timeout(Math.min(this.timeoutMs, goPre.latency?.recommendedTimeoutMs || this.timeoutMs)),
         };
         let response = await this.fetchImpl(this.llmEndpoint, reqInit);
         if (response.status === 429) {
@@ -312,10 +343,12 @@ export class RealTimeEthicalFilter {
         }
 
         if (!response.ok) {
+          recordAiOutcomeAndCollectGarbage({ cacheKey, status: response.status, retryAfterSec: 12 });
           throw new Error(`HTTP_${response.status}`);
         }
 
         const body = await response.json();
+        usedTokensTotal += Number(body?.usage?.completion_tokens || 180);
         const choiceMsg = body?.choices?.[0]?.message || {};
         let rawChoiceText = choiceMsg?.content?.trim() || '';
         let reasoningPiece = String(choiceMsg.reasoning || choiceMsg.reasoning_content || '').trim();
@@ -387,9 +420,17 @@ export class RealTimeEthicalFilter {
         ...(combinedReasoning ? { reasoning: combinedReasoning } : {}),
       };
 
+      recordAiOutcomeAndCollectGarbage({
+        cacheKey: !isCritical && isReadonly ? cacheKey : null,
+        status: 200,
+        usedCompletionTokens: usedTokensTotal,
+        analysisPayload: !isCritical && isReadonly ? result : null,
+      });
+
       await this.recordReview(actor, actionType, locale, result, 'llm_evaluated');
       return result;
     } catch (err) {
+      recordAiOutcomeAndCollectGarbage({ status: 503 });
       const result = isCritical || !isReadonly
         ? {
             decision: 'BLOCK',
@@ -405,7 +446,7 @@ export class RealTimeEthicalFilter {
             layer: 'deterministic_readonly_fallback',
             isCritical: false,
             failClosed: false,
-            reason: 'LLM oversight timeout/error; akses baca dibatasi ke aturan deterministik.',
+            reason: 'LLM oversight timeout/degradasi token; akses baca dibatasi ke aturan deterministik & Golang fallback.',
             standards: ['ISO 42001'],
           };
 

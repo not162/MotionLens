@@ -13,6 +13,7 @@ import { PqcAuditStorage, getStoragePolicyStatus } from './storage/pqcStorage.js
 import { PqcStateStore } from './storage/pqcStateStore.js';
 import { CulturalPolicyManager } from './safety/culturalAlignment.js';
 import { evaluateMultisensorSafety } from './safety/multisensorCompliance.js';
+import { runGoBridge } from './bridge/goBridge.js';
 import { RealTimeEthicalFilter } from './safety/ethicalFilter.js';
 import { BiometricOverrideManager } from './safety/biometricOverride.js';
 import { summarizeTaxonomyList } from './safety/taxonomy.js';
@@ -597,6 +598,17 @@ export async function createHazardBotContext(options = {}) {
           status: 200,
           payload: runTriRuntimeHybridPipeline({
             motionIntensity: Number(searchParams.get('motion') ?? 14),
+          }),
+        };
+      }
+      if (action === 'go_resilience' || action === 'golang_resilience') {
+        return {
+          status: 200,
+          payload: runGoBridge({
+            mode: 'resilience_bridge',
+            windowTokensUsed: searchParams.has('windowTokensUsed') ? Number(searchParams.get('windowTokensUsed')) : undefined,
+            upstreamStatus: searchParams.has('upstreamStatus') ? Number(searchParams.get('upstreamStatus')) : 0,
+            forceGc: searchParams.get('forceGc') === 'true',
           }),
         };
       }

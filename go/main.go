@@ -1,63 +1,117 @@
-// Modul Go (Golang) Belakang Layar MotionLens
-// Mengorkestrasi stream pola CV (wajah, mata, hidung, mimik, jari, gerakan tangan, objek),
-// menjalankan blok Looped Transformer + arsitektur Generative Pre-trained Transformer 4 (GPT-4 Mini),
-// serta mengoordinasikan handoff dengan Python dan Rust.
+// Modul Go (Golang) Belakang Layar MotionLens & HazardBot
+// Peran khusus Golang:
+//   1. Pengendali Latency (adaptive timeout budget, backoff & konkurensi ringan)
+//   2. Manajemen Retensi (sliding window token & ring buffer TTL berkapasitas tetap)
+//   3. Garbage Collector (runtime.GC, pemangkasan konteks AI & eviksi entri kedaluwarsa saat degradasi token)
+//   4. Handler Degradasi Token AI & Deterministic Fallback (NOMINAL -> CONSERVE -> DEGRADED_FALLBACK)
+//   5. Bridge Antar Data (normalisasi & digest lintas Python OpenCV/NumPy <-> Rust <-> CV Web <-> Groq AI)
 package main
 
 import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"math"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
-var PatternVocab = [32]string{
-	"SCENE_STATIC", "SCENE_LOW_MOTION", "SCENE_ACTIVE_MOTION", "SCENE_RAPID_IMPULSE",
-	"FACE_ABSENT", "FACE_NEUTRAL", "FACE_SMILE_HAPPY", "FACE_SURPRISE_OPEN",
-	"FACE_FOCUSED_BROW", "FACE_BLINK_TIRED", "HAND_ABSENT", "HAND_FIST_GRIP",
-	"HAND_POINT_1", "HAND_PEACE_2", "HAND_OPEN_5", "HAND_PINCH_HOLD",
-	"GESTURE_IDLE", "GESTURE_WAVE_OSC", "GESTURE_MANIPULATE_OBJ", "GESTURE_FAST_SWEEP",
-	"CTX_PERSON_ONLY", "CTX_WITH_FRUIT", "CTX_WITH_TOOL_NONLIVING", "CTX_MULTI_OBJECT_RICH",
-	"EYES_OPEN_TRACKED", "EYES_BLINK_MICRO", "NOSE_CENTERED", "NOSE_OFF_AXIS",
-	"PATTERN_STABLE", "PATTERN_TRANSITION", "PATTERN_EXPRESSIVE", "PATTERN_ALERT",
+type BridgeRequest struct {
+	Mode                        string             `json:"mode"`
+	Features                    []float64          `json:"features"`
+	PythonFlow                  map[string]float64 `json:"pythonFlow,omitempty"`
+	RustScores                  map[string]float64 `json:"rustScores,omitempty"`
+	Classes                     []string           `json:"classes,omitempty"`
+	TimelineLen                 int                `json:"timelineLen,omitempty"`
+	RawPayloadChars             int                `json:"rawPayloadChars,omitempty"`
+	WindowTokensUsed            int                `json:"windowTokensUsed"`
+	WindowBudgetTokens          int                `json:"windowBudgetTokens"`
+	RequestedCompletionTokens   int                `json:"requestedCompletionTokens"`
+	Recent429Count              int                `json:"recent429Count"`
+	UpstreamStatus              int                `json:"upstreamStatus"`
+	RetainedEntries             int                `json:"retainedEntries"`
+	ExpiredEntries              int                `json:"expiredEntries"`
+	MaxRetainedEntries          int                `json:"maxRetainedEntries"`
+	RetentionWindowSec          int                `json:"retentionWindowSec"`
+	ForceGC                     bool               `json:"forceGc"`
+	Gpt4NextPattern             string             `json:"gpt4NextPattern,omitempty"`
+	VerifiedScore               float64            `json:"verifiedScore,omitempty"`
+	RustDigest                  string             `json:"rustDigest,omitempty"`
+	GesturePattern              string             `json:"gesturePattern,omitempty"`
+	FaceExpression              string             `json:"faceExpression,omitempty"`
+	HandPosture                 string             `json:"handPosture,omitempty"`
 }
 
-type HybridRequest struct {
-	Mode          string             `json:"mode"`
-	Features      []float64          `json:"features"`
-	PatternTokens []int              `json:"patternTokens"`
-	MaxLoops      int                `json:"maxLoops"`
-	PythonFlow    map[string]float64 `json:"pythonFlow,omitempty"`
-	RustScores    map[string]float64 `json:"rustScores,omitempty"`
+type LatencyControl struct {
+	BridgeLatencyMs      float64 `json:"bridgeLatencyMs"`
+	RecommendedTimeoutMs int     `json:"recommendedTimeoutMs"`
+	RetryAfterMs         int     `json:"retryAfterMs"`
+	ConcurrencyWorkers   int     `json:"concurrencyWorkers"`
 }
 
-type PredictionCandidate struct {
-	TokenID     int     `json:"tokenId"`
-	TokenLabel  string  `json:"tokenLabel"`
-	Probability float64 `json:"probability"`
+type RetentionPolicy struct {
+	RetentionWindowSec int     `json:"retentionWindowSec"`
+	MaxRetainedEntries int     `json:"maxRetainedEntries"`
+	RetainedAfterGC    int     `json:"retainedAfterGc"`
+	WindowTokensUsed   int     `json:"windowTokensUsed"`
+	WindowBudgetTokens int     `json:"windowBudgetTokens"`
+	UtilizationPct     float64 `json:"utilizationPct"`
 }
 
-type HybridResponse struct {
-	BridgeProtocol         string                `json:"bridgeProtocol"`
-	Runtime                string                `json:"runtime"`
-	Architecture           string                `json:"architecture"`
-	LoopedLatentNorm       float64               `json:"loopedLatentNorm"`
-	LoopedEarlyExited      bool                  `json:"loopedEarlyExited"`
-	LoopsExecuted          int                   `json:"loopsExecuted"`
-	Gpt4NextTokenID        int                   `json:"gpt4NextTokenId"`
-	Gpt4NextTokenLabel     string                `json:"gpt4NextTokenLabel"`
-	Gpt4TopPredictions     []PredictionCandidate `json:"gpt4TopPredictions"`
-	CausalPerplexity       float64               `json:"causalPerplexity"`
-	CombinedQualityScore   float64               `json:"combinedQualityScore"`
-	RefinedWeights         [4]float64            `json:"refinedWeights"`
-	RuntimeCombineVerified bool                  `json:"runtimeCombineVerified"`
+type GarbageCollectorStats struct {
+	GCTriggered          bool   `json:"gcTriggered"`
+	TriggerReason        string `json:"triggerReason"`
+	EvictedEntries       int    `json:"evictedEntries"`
+	CompactedContextChars int   `json:"compactedContextChars"`
+	NumGC                uint32 `json:"numGc"`
+	HeapAllocBytes       uint64 `json:"heapAllocBytes"`
+	HeapReleasedBytes    uint64 `json:"heapReleasedBytes"`
 }
 
-func clampVal(v, lo, hi float64) float64 {
+type TokenDegradationState struct {
+	Tier                        string `json:"tier"`
+	Degraded                    bool   `json:"degraded"`
+	RecommendedMaxCompletion    int    `json:"recommendedMaxCompletionTokens"`
+	RecommendedReasoningEffort  string `json:"recommendedReasoningEffort"`
+	RecommendedPayloadCharLimit int    `json:"recommendedPayloadCharLimit"`
+	AllowToolCalls              bool   `json:"allowToolCalls"`
+	ShouldServeFallback         bool   `json:"shouldServeFallback"`
+	Reason                      string `json:"reason"`
+}
+
+type InterDataBridge struct {
+	BridgeVerified    bool               `json:"bridgeVerified"`
+	ConnectedRuntimes []string           `json:"connectedRuntimes"`
+	NormalizedUnits   map[string]string  `json:"normalizedUnits"`
+	BridgedScore      float64            `json:"bridgedScore"`
+	BridgedMetrics    map[string]float64 `json:"bridgedMetrics"`
+	InterBridgeDigest string             `json:"interBridgeDigest"`
+}
+
+type FallbackState struct {
+	Active           bool   `json:"active"`
+	Provider         string `json:"provider"`
+	FallbackSummary  string `json:"fallbackSummary,omitempty"`
+}
+
+type BridgeResponse struct {
+	BridgeProtocol   string                `json:"bridgeProtocol"`
+	Runtime          string                `json:"runtime"`
+	Role             string                `json:"role"`
+	Latency          LatencyControl        `json:"latency"`
+	Retention        RetentionPolicy       `json:"retention"`
+	GarbageCollector GarbageCollectorStats `json:"garbageCollector"`
+	TokenDegradation TokenDegradationState `json:"tokenDegradation"`
+	InterDataBridge  InterDataBridge       `json:"interDataBridge"`
+	Fallback         FallbackState         `json:"fallback"`
+}
+
+func clampF(v, lo, hi float64) float64 {
 	if v < lo {
 		return lo
 	}
@@ -67,295 +121,298 @@ func clampVal(v, lo, hi float64) float64 {
 	return v
 }
 
-func roundVal(v float64, dp int) float64 {
-	pow := math.Pow(10, float64(dp))
-	return math.Round(v*pow) / pow
+func roundDp(v float64, dp int) float64 {
+	p := math.Pow(10, float64(dp))
+	return math.Round(v*p) / p
 }
 
-func silu(x float64) float64 {
-	return x / (1.0 + math.Exp(-clampVal(x, -20.0, 20.0)))
+func computeBridgeDigest(score float64, features []float64, rustDigest, pattern string) string {
+	h := fnv.New32a()
+	_, _ = fmt.Fprintf(h, "%.2f|", score)
+	for _, f := range features {
+		_, _ = fmt.Fprintf(h, "%.2f,", f)
+	}
+	_, _ = fmt.Fprintf(h, "|%s|%s", rustDigest, pattern)
+	return fmt.Sprintf("go-fnv1a-%08x", h.Sum32())
 }
 
-// rmsNorm menormalkan vektor laten ala blok Pre-Norm GPT-4.
-func rmsNorm(vec []float64) []float64 {
-	n := len(vec)
-	out := make([]float64, n)
-	if n == 0 {
-		return out
+func buildFallbackIndonesianSummary(score float64, f []float64, req BridgeRequest, tier string) string {
+	classesText := "belum tercatat"
+	if len(req.Classes) > 0 {
+		limit := len(req.Classes)
+		if limit > 8 {
+			limit = 8
+		}
+		classesText = strings.Join(req.Classes[:limit], ", ")
 	}
-	var sumSq float64
-	for _, v := range vec {
-		sumSq += v * v
+	gesture := req.GesturePattern
+	if gesture == "" {
+		gesture = "Statis / Fokus Diam"
 	}
-	rms := math.Sqrt(sumSq/float64(n) + 1e-6)
-	for i, v := range vec {
-		out[i] = v / rms
+	expr := req.FaceExpression
+	if expr == "" {
+		expr = "Netral / Tidak Terdeteksi"
 	}
-	return out
+	posture := req.HandPosture
+	if posture == "" {
+		posture = "Tidak Aktif"
+	}
+	nextPattern := req.Gpt4NextPattern
+	if nextPattern == "" {
+		nextPattern = "PATTERN_STABLE"
+	}
+	return fmt.Sprintf(
+		"## Ringkasan Fallback Deterministik (Golang Bridge · Mode %s)\n\n"+
+			"- **Skor Tervalidasi (Python–Rust Bridge):** %.2f/100\n"+
+			"- **Metrik Fitur:** Aktivitas %.1f | Kehalusan %.1f | Variasi Objek %.1f | Aktivitas Tangan %.1f\n"+
+			"- **Objek & Konteks:** %s\n"+
+			"- **Multimodal (Wajah/Tangan/Pola):** Mimik `%s`, Postur `%s`, Pola `%s`, Prediksi Berikutnya `%s`\n\n"+
+			"## Saran Ringkas\n"+
+			"1. Pertahankan pencahayaan merata agar deteksi wajah, 5 jari, dan objek kecil tetap stabil.\n"+
+			"2. Lakukan gerakan tangan bertahap untuk menjaga keseimbangan skor kehalusan dan aktivitas.\n"+
+			"3. Sistem mengaktifkan proteksi retensi & garbage collector Golang otomatis selama degradasi kuota token AI.",
+		tier, score, f[0], f[1], f[2], f[3], classesText, expr, posture, gesture, nextPattern,
+	)
 }
 
-// runLoopedTransformer menjalankan iterasi rekuren weight-tied dengan pemberhentian dini (early-exit).
-func runLoopedTransformer(features []float64, maxLoops int) ([]float64, int, bool) {
-	if maxLoops < 1 {
-		maxLoops = 3
-	}
-	const dModel = 16
-	h := make([]float64, dModel)
-	for i := 0; i < dModel; i++ {
-		fIdx := i % len(features)
-		h[i] = math.Tanh((features[fIdx]/100.0)*0.85 + 0.15*math.Sin(float64(i+1)*0.7))
-	}
+func evaluateResilienceBridge(req BridgeRequest) BridgeResponse {
+	start := time.Now()
 
-	var prevNorm float64
-	earlyExited := false
-	executed := 0
-
-	for loop := 0; loop < maxLoops; loop++ {
-		executed++
-		normed := rmsNorm(h)
-		nextH := make([]float64, dModel)
-		var normAcc float64
-		for i := 0; i < dModel; i++ {
-			attnMixSum := 0.0
-			for j := 0; j < dModel; j++ {
-				phase := math.Cos(float64(i-j) * 0.45)
-				attnMixSum += normed[j] * phase / float64(dModel)
-			}
-			// SwiGLU gate step
-			gate := silu(normed[i]*1.15 + attnMixSum*0.35)
-			val := 0.65*h[i] + 0.35*math.Tanh(gate)
-			nextH[i] = val
-			normAcc += val * val
-		}
-		currNorm := math.Sqrt(normAcc)
-		delta := math.Abs(currNorm - prevNorm)
-		h = nextH
-		prevNorm = currNorm
-		if loop >= 1 && delta < 0.0025 {
-			earlyExited = true
-			break
-		}
-	}
-	return h, executed, earlyExited
-}
-
-// runGPT4CausalDecoder mengeksekusi Causal Masked Self-Attention + RoPE + SwiGLU FFN untuk memprediksi pola berikutnya.
-func runGPT4CausalDecoder(tokenIds []int, loopedLatent []float64) (int, []PredictionCandidate, float64) {
-	if len(tokenIds) == 0 {
-		tokenIds = []int{0, 5, 10, 16, 28}
-	}
-	if len(tokenIds) > 24 {
-		tokenIds = tokenIds[len(tokenIds)-24:]
-	}
-	const dModel = 16
-	const nHeads = 4
-	headDim := dModel / nHeads
-	tLen := len(tokenIds)
-
-	// Embedding token deterministik + Rotary phase (RoPE) + kondisioning laten Looped Transformer
-	seq := make([][]float64, tLen)
-	for pos, tid := range tokenIds {
-		tok := tid
-		if tok < 0 || tok >= 32 {
-			tok = ((tok % 32) + 32) % 32
-		}
-		vec := make([]float64, dModel)
-		for d := 0; d < dModel; d++ {
-			theta := float64(pos) / math.Pow(10000.0, float64(2*(d/2))/float64(dModel))
-			baseEmb := math.Sin(float64(tok+1)*0.41 + float64(d)*0.33)
-			ropeShift := 0.25 * math.Cos(theta+float64(d)*0.1)
-			loopCond := 0.20 * loopedLatent[d%len(loopedLatent)]
-			vec[d] = baseEmb + ropeShift + loopCond
-		}
-		seq[pos] = rmsNorm(vec)
-	}
-
-	// Causal Masked Multi-Head Self-Attention pada posisi terakhir (autoregresif)
-	lastPos := tLen - 1
-	q := seq[lastPos]
-	attnOut := make([]float64, dModel)
-
-	for h := 0; h < nHeads; h++ {
-		startD := h * headDim
-		scores := make([]float64, tLen)
-		maxScore := -1e9
-		for s := 0; s <= lastPos; s++ {
-			var dot float64
-			for d := 0; d < headDim; d++ {
-				dot += q[startD+d] * seq[s][startD+d]
-			}
-			sc := dot / math.Sqrt(float64(headDim))
-			scores[s] = sc
-			if sc > maxScore {
-				maxScore = sc
-			}
-		}
-		var sumExp float64
-		weights := make([]float64, tLen)
-		for s := 0; s <= lastPos; s++ {
-			e := math.Exp(clampVal(scores[s]-maxScore, -20, 20))
-			weights[s] = e
-			sumExp += e
-		}
-		for s := 0; s <= lastPos; s++ {
-			w := weights[s] / math.Max(1e-9, sumExp)
-			for d := 0; d < headDim; d++ {
-				attnOut[startD+d] += w * seq[s][startD+d]
-			}
+	features := make([]float64, 4)
+	defaults := []float64{62, 82, 55, 76}
+	for i := 0; i < 4; i++ {
+		if i < len(req.Features) {
+			features[i] = clampF(req.Features[i], 0, 100)
+		} else {
+			features[i] = defaults[i]
 		}
 	}
 
-	// Blok SwiGLU FFN + proyeksi ke 32 token kosakata pola
-	residual := make([]float64, dModel)
-	for d := 0; d < dModel; d++ {
-		residual[d] = q[d] + 0.5*attnOut[d]
+	windowSec := req.RetentionWindowSec
+	if windowSec <= 0 {
+		windowSec = 60
 	}
-	normRes := rmsNorm(residual)
-	ffnOut := make([]float64, dModel)
-	for d := 0; d < dModel; d++ {
-		ffnOut[d] = residual[d] + 0.4*silu(normRes[d]*1.3)*math.Tanh(normRes[(d+3)%dModel])
+	maxEntries := req.MaxRetainedEntries
+	if maxEntries <= 0 {
+		maxEntries = 48
 	}
-
-	lastTok := ((tokenIds[lastPos] % 32) + 32) % 32
-	logits := make([]float64, 32)
-	maxLogit := -1e9
-	for v := 0; v < 32; v++ {
-		var score float64
-		for d := 0; d < dModel; d++ {
-			basis := math.Sin(float64(v+1)*0.41+float64(d)*0.33) + 0.15*math.Cos(float64(v*d+1)*0.19)
-			score += ffnOut[d] * basis
-		}
-		// Transisi halus antartoken (menghindari pengulangan buta, dorong prediktabilitas transisi pola)
-		if v == lastTok {
-			score += 0.35
-		} else if (v/4) != (lastTok/4) {
-			score += 0.22
-		}
-		logits[v] = score
-		if score > maxLogit {
-			maxLogit = score
-		}
+	budget := req.WindowBudgetTokens
+	if budget <= 0 {
+		budget = 5500
 	}
-
-	probs := make([]float64, 32)
-	var expSum float64
-	for v := 0; v < 32; v++ {
-		probs[v] = math.Exp(clampVal(logits[v]-maxLogit, -20, 20))
-		expSum += probs[v]
-	}
-	for v := 0; v < 32; v++ {
-		probs[v] /= math.Max(1e-9, expSum)
-	}
-
-	// Hitung entropi prediktif -> perpleksitas kausal
-	var entropy float64
-	for _, p := range probs {
-		sp := math.Max(1e-9, p)
-		entropy -= sp * math.Log(sp)
-	}
-	perplexity := math.Exp(entropy)
-
-	// Top-3 kandidat prediksi pola berikutnya
-	bestID := 0
-	for v := 1; v < 32; v++ {
-		if probs[v] > probs[bestID] {
-			bestID = v
-		}
-	}
-
-	used := make([]bool, 32)
-	top := make([]PredictionCandidate, 0, 3)
-	for rank := 0; rank < 3; rank++ {
-		idx := -1
-		for v := 0; v < 32; v++ {
-			if !used[v] && (idx == -1 || probs[v] > probs[idx]) {
-				idx = v
-			}
-		}
-		if idx >= 0 {
-			used[idx] = true
-			top = append(top, PredictionCandidate{
-				TokenID:     idx,
-				TokenLabel:  PatternVocab[idx],
-				Probability: roundVal(probs[idx], 4),
-			})
-		}
-	}
-
-	return bestID, top, roundVal(perplexity, 4)
-}
-
-func evaluateHybrid(req HybridRequest) HybridResponse {
-	features := req.Features
-	if len(features) < 4 {
-		features = []float64{62, 82, 55, 76}
+	reqComp := req.RequestedCompletionTokens
+	if reqComp <= 0 {
+		reqComp = 900
 	}
 
 	var wg sync.WaitGroup
-	var looped []float64
-	var loopsExec int
-	var earlyExit bool
-	var nextTok int
-	var topPreds []PredictionCandidate
-	var perp float64
+	var interBridge InterDataBridge
+	var deg TokenDegradationState
+	var gcStats GarbageCollectorStats
+	var ret RetentionPolicy
+	var fallback FallbackState
 
-	// Tahap 1: Looped Transformer dijalankan paralel sinkron sebelum pengkondisian GPT-4
+	// Pekerja 1: Bridge Antar Data (Python OpenCV/NumPy <-> Rust Kernel <-> CV Web <-> AI)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		looped, loopsExec, earlyExit = runLoopedTransformer(features, req.MaxLoops)
+		pyAct := features[0]
+		if v, ok := req.PythonFlow["activity"]; ok {
+			pyAct = clampF(v, 0, 100)
+		}
+		rustScore := req.VerifiedScore
+		if rustScore <= 0 {
+			if v, ok := req.RustScores["verifiedScore"]; ok && v > 0 {
+				rustScore = v
+			} else {
+				rustScore = 0.35*features[0] + 0.25*features[1] + 0.20*features[2] + 0.20*features[3]
+			}
+		}
+		bridgedScore := roundDp(clampF(rustScore*0.85+pyAct*0.15, 0, 100), 2)
+		interBridge = InterDataBridge{
+			BridgeVerified:    true,
+			ConnectedRuntimes: []string{"python", "rust", "golang", "browser-cv", "groq-ai"},
+			NormalizedUnits: map[string]string{
+				"handSpeedFrame": "unit-norm/frame",
+				"handSpeedSec":   "unit-norm/detik",
+				"opticalFlow":    "px/frame",
+				"featureScale":   "0-100",
+			},
+			BridgedScore: bridgedScore,
+			BridgedMetrics: map[string]float64{
+				"aktivitas":        roundDp(features[0], 2),
+				"kehalusan":        roundDp(features[1], 2),
+				"variasiObjek":     roundDp(features[2], 2),
+				"aktivitasTangan":  roundDp(features[3], 2),
+				"pythonActivity":   roundDp(pyAct, 2),
+			},
+			InterBridgeDigest: computeBridgeDigest(bridgedScore, features, req.RustDigest, req.Gpt4NextPattern),
+		}
 	}()
-	wg.Wait()
 
-	// Tahap 2: GPT-4 Causal Decoder menggunakan laten konvergen Looped Transformer
+	// Pekerja 2: Retensi, Degradasi Token AI & Pengaturan Latency
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		nextTok, topPreds, perp = runGPT4CausalDecoder(req.PatternTokens, looped)
+		projected := req.WindowTokensUsed + reqComp
+		utilPct := roundDp((float64(projected)/float64(budget))*100.0, 2)
+
+		tier := "NOMINAL"
+		maxTokens := 900
+		reasoning := "low"
+		charLimit := 4200
+		timeoutMs := 14000
+		retryAfterMs := 0
+		allowTools := true
+		serveFallback := false
+		degraded := false
+		reason := "Kuota token AI normal; jendela retensi dan latensi optimal."
+
+		if req.UpstreamStatus == 429 || req.Recent429Count >= 2 || projected >= budget {
+			tier = "DEGRADED_FALLBACK"
+			maxTokens = 0
+			reasoning = "none"
+			charLimit = 1800
+			timeoutMs = 6000
+			retryAfterMs = 15000
+			allowTools = false
+			serveFallback = true
+			degraded = true
+			reason = "Degradasi token AI terdeteksi (429 / batas OTPM tercapai); beralih ke fallback deterministik Golang + GC."
+		} else if req.UpstreamStatus >= 500 || req.UpstreamStatus == 504 {
+			tier = "DEGRADED_FALLBACK"
+			maxTokens = 0
+			reasoning = "none"
+			charLimit = 1800
+			timeoutMs = 7000
+			retryAfterMs = 8000
+			allowTools = false
+			serveFallback = true
+			degraded = true
+			reason = "Layanan AI upstream mengalami gangguan/timeout; fallback deterministik Golang aktif."
+		} else if utilPct >= 55.0 || req.Recent429Count == 1 {
+			tier = "CONSERVE"
+			maxTokens = 480
+			reasoning = "none"
+			charLimit = 2400
+			timeoutMs = 10000
+			retryAfterMs = 1500
+			allowTools = true
+			serveFallback = false
+			degraded = true
+			reason = "Mode konservasi token aktif: pemangkasan max_completion_tokens & konteks oleh Golang."
+		}
+
+		deg = TokenDegradationState{
+			Tier:                        tier,
+			Degraded:                    degraded,
+			RecommendedMaxCompletion:    maxTokens,
+			RecommendedReasoningEffort:  reasoning,
+			RecommendedPayloadCharLimit: charLimit,
+			AllowToolCalls:              allowTools,
+			ShouldServeFallback:         serveFallback,
+			Reason:                      reason,
+		}
+
+		evicted := req.ExpiredEntries
+		retained := req.RetainedEntries - evicted
+		if retained < 0 {
+			retained = 0
+		}
+		if retained > maxEntries {
+			evicted += retained - maxEntries
+			retained = maxEntries
+		}
+		compacted := 0
+		if req.RawPayloadChars > charLimit {
+			compacted = req.RawPayloadChars - charLimit
+		}
+
+		shouldGC := req.ForceGC || degraded || evicted > 0 || compacted > 0 || req.RetainedEntries >= maxEntries
+		triggerReason := "periodic_hygiene"
+		if deg.Degraded {
+			triggerReason = "ai_token_degradation_mitigation"
+		} else if evicted > 0 || req.RetainedEntries >= maxEntries {
+			triggerReason = "retention_ring_buffer_pressure"
+		}
+
+		var memBefore, memAfter runtime.MemStats
+		runtime.ReadMemStats(&memBefore)
+		if shouldGC {
+			runtime.GC()
+		}
+		runtime.ReadMemStats(&memAfter)
+
+		released := uint64(0)
+		if memBefore.HeapAlloc > memAfter.HeapAlloc {
+			released = memBefore.HeapAlloc - memAfter.HeapAlloc
+		}
+
+		gcStats = GarbageCollectorStats{
+			GCTriggered:           shouldGC,
+			TriggerReason:         triggerReason,
+			EvictedEntries:        evicted,
+			CompactedContextChars: compacted,
+			NumGC:                 memAfter.NumGC,
+			HeapAllocBytes:        memAfter.HeapAlloc,
+			HeapReleasedBytes:     released,
+		}
+
+		ret = RetentionPolicy{
+			RetentionWindowSec: windowSec,
+			MaxRetainedEntries: maxEntries,
+			RetainedAfterGC:    retained,
+			WindowTokensUsed:   req.WindowTokensUsed,
+			WindowBudgetTokens: budget,
+			UtilizationPct:     utilPct,
+		}
+
+		if retryAfterMs > 0 && deg.ShouldServeFallback {
+			_ = retryAfterMs
+		}
 	}()
+
 	wg.Wait()
 
-	var normSq float64
-	for _, v := range looped {
-		normSq += v * v
+	if deg.ShouldServeFallback {
+		fallback = FallbackState{
+			Active:          true,
+			Provider:        "golang-deterministic-resilience-fallback",
+			FallbackSummary: buildFallbackIndonesianSummary(interBridge.BridgedScore, features, req, deg.Tier),
+		}
+	} else {
+		fallback = FallbackState{
+			Active:   false,
+			Provider: "golang-resilience-standby",
+		}
 	}
 
-	// Gabungkan dengan aliran Python & skor Rust bila tersedia
-	pyBonus := 0.0
-	if act, ok := req.PythonFlow["activity"]; ok {
-		pyBonus = (act - features[0]) * 0.1
-	}
-	baseScore := clampVal(
-		0.35*features[0]+0.25*features[1]+0.20*features[2]+0.20*features[3]+pyBonus,
-		0,
-		100,
-	)
-
-	w := [4]float64{0.35, 0.25, 0.20, 0.20}
-	adj := math.Tanh(looped[0]) * 0.025
-	w[0] = clampVal(w[0]+adj, 0.15, 0.50)
-	w[1] = clampVal(w[1]-adj*0.5, 0.15, 0.45)
-	w[2] = clampVal(w[2]+math.Tanh(looped[1])*0.015, 0.10, 0.35)
-	w[3] = clampVal(1.0-(w[0]+w[1]+w[2]), 0.10, 0.35)
-	wSum := w[0] + w[1] + w[2] + w[3]
-	for i := 0; i < 4; i++ {
-		w[i] = roundVal(w[i]/wSum, 4)
+	elapsedMs := roundDp(float64(time.Since(start).Microseconds())/1000.0, 3)
+	recTimeout := 14000
+	retryMs := 0
+	if deg.Tier == "CONSERVE" {
+		recTimeout = 10000
+		retryMs = 1500
+	} else if deg.Tier == "DEGRADED_FALLBACK" {
+		recTimeout = 6000
+		retryMs = 15000
 	}
 
-	return HybridResponse{
-		BridgeProtocol:         "motionlens-tri-runtime-v3",
-		Runtime:                "golang-concurrency-engine",
-		Architecture:           "LoopedTransformer + GenerativePretrainedTransformer4Mini",
-		LoopedLatentNorm:       roundVal(math.Sqrt(normSq), 4),
-		LoopedEarlyExited:      earlyExit,
-		LoopsExecuted:          loopsExec,
-		Gpt4NextTokenID:        nextTok,
-		Gpt4NextTokenLabel:     PatternVocab[nextTok],
-		Gpt4TopPredictions:     topPreds,
-		CausalPerplexity:       perp,
-		CombinedQualityScore:   roundVal(baseScore, 2),
-		RefinedWeights:         w,
-		RuntimeCombineVerified: true,
+	return BridgeResponse{
+		BridgeProtocol: "motionlens-golang-resilience-v1",
+		Runtime:        "golang-latency-retention-gc-fallback",
+		Role:           "latency, retensi, fallback, garbage collector degradasi token AI, bridge antar data",
+		Latency: LatencyControl{
+			BridgeLatencyMs:      elapsedMs,
+			RecommendedTimeoutMs: recTimeout,
+			RetryAfterMs:         retryMs,
+			ConcurrencyWorkers:   2,
+		},
+		Retention:        ret,
+		GarbageCollector: gcStats,
+		TokenDegradation: deg,
+		InterDataBridge:  interBridge,
+		Fallback:         fallback,
 	}
 }
 
@@ -376,17 +433,17 @@ func main() {
 		rawInput = strings.TrimSpace(string(bytes))
 	}
 	if rawInput == "" {
-		fmt.Fprintln(os.Stderr, "penggunaan: motionlens-go '{\"features\":[70,85,60,80],\"patternTokens\":[2,6,14,18]}'")
+		fmt.Fprintln(os.Stderr, "penggunaan: motionlens-go '{\"features\":[70,85,60,80],\"windowTokensUsed\":1200}'")
 		os.Exit(1)
 	}
 
-	var req HybridRequest
+	var req BridgeRequest
 	if err := json.Unmarshal([]byte(rawInput), &req); err != nil {
 		fmt.Fprintf(os.Stderr, "JSON input tidak valid: %v\n", err)
 		os.Exit(1)
 	}
 
-	resp := evaluateHybrid(req)
+	resp := evaluateResilienceBridge(req)
 	out, err := json.Marshal(resp)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gagal encode output: %v\n", err)

@@ -518,6 +518,8 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.ratios.motionActivePct > 0);
     assert.ok(visionEval.telemetry.visionFlow.semanticSegmentation.probabilisticSegmentation.classPosteriors.motion_active > 0);
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
+    assert.ok(hbHtml.includes('<meta name="color-scheme" content="light">') && hbHtml.includes('color-scheme: light;'));
+    assert.equal(hbHtml.includes('prefers-color-scheme: dark'), false, 'HazardBot UI wajib light theme only');
     assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay') && hbHtml.includes('pushBioCameraCapture'));
     assert.equal(hbHtml.includes('(PQC + RL)'), false);
     assert.equal(hbHtml.includes('hbViewportSelect'), false);
@@ -528,6 +530,11 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     const bridgeTriGet = await (await fetch(`${baseUrl}/api/bridge?action=tri_runtime_hybrid&motion=18`)).json();
     assert.equal(bridgeTriGet.crossRuntimeParity, true);
     assert.ok(bridgeTriGet.predictedNextPattern.tokenLabel.length > 0);
+    assert.match(bridgeTriGet.runtimes.golang.role, /latency.*retensi.*fallback.*garbage collector/i);
+
+    const bridgeGoGet = await (await fetch(`${baseUrl}/api/bridge?action=go_resilience&windowTokensUsed=3600`)).json();
+    assert.equal(bridgeGoGet.tokenDegradation.tier, 'CONSERVE');
+    assert.equal(bridgeGoGet.interDataBridge.bridgeVerified, true);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

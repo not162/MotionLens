@@ -1,4 +1,7 @@
-// Orkestrator Tri-Runtime Belakang Layar: Menggabungkan Python (OpenCV / NumPy GPT-4 + Looped) + Golang (Concurrency) + Rust (Kernel Scoring & Digest)
+// Salinan sinkron Orkestrator Tri-Runtime untuk HazardBot:
+//   - Python (OpenCV + NumPy Looped Transformer Mini & GPT-4 Mini)
+//   - Rust (Kernel Scoring & Checksum FNV-1a)
+//   - Golang (Khusus Latency, Retensi, Fallback, Garbage Collector Degradasi Token AI & Bridge Antar Data)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,6 +46,10 @@ export function runTriRuntimeHybridPipeline({
   patternTokens = null,
   maxLoops = 3,
   pythonFlow = null,
+  classes = [],
+  rawPayloadChars = 0,
+  upstreamStatus = 0,
+  forceGc = false,
   executePythonSubprocess = false,
 } = {}) {
   const t0 = performance.now();
@@ -68,13 +75,6 @@ export function runTriRuntimeHybridPipeline({
     },
   };
 
-  // 1. Golang Engine (Concurrent Pattern & GPT-4 Looped Hybrid)
-  const goOut = runGoBridge(payload);
-
-  // 2. Rust Kernel Engine (Weight Refinement, Hybrid Score & Checksum FNV-1a)
-  const rustOut = runRustBridge(payload);
-
-  // 3. Python NumPy GPT-4 + Looped Transformer (opsional subproses lokal, atau paritas analitik identik di serverless)
   const pySub = executePythonSubprocess ? tryRunPythonHybrid(payload) : { available: false, reason: 'on_demand_or_serverless' };
   const pySpec = pySub.available
     ? pySub
@@ -84,20 +84,40 @@ export function runTriRuntimeHybridPipeline({
         subprocessExecuted: false,
       };
 
-  // Konsistensi silang Go ↔ Rust ↔ JS/Python
-  const crossRuntimeDigestMatch =
-    Number(Math.abs((goOut.loopedLatentNorm || 0) - (rustOut.loopedLatentNorm || 0)).toFixed(4)) <= 0.001 &&
-    goOut.gpt4NextTokenId === (pySpec.gpt4NextTokenId ?? goOut.gpt4NextTokenId);
+  const rustOut = runRustBridge(payload);
+
+  const goOut = runGoBridge({
+    mode: 'resilience_bridge',
+    features,
+    pythonFlow: payload.pythonFlow,
+    rustScores: { verifiedScore: rustOut.verifiedHybridScore },
+    verifiedScore: rustOut.verifiedHybridScore,
+    rustDigest: rustOut.bridgeDigest,
+    gpt4NextPattern: pySpec.gpt4NextTokenLabel,
+    classes,
+    rawPayloadChars,
+    upstreamStatus,
+    forceGc,
+    gesturePattern,
+    faceExpression: faceMetrics?.expression || 'Netral / Tidak Terdeteksi',
+    handPosture: handMetrics?.posture || 'Tidak Aktif',
+  });
+
+  const crossRuntimeParity =
+    Math.abs((pySpec.loopedLatentNorm || 0) - (rustOut.loopedLatentNorm || 0)) <= 0.001 &&
+    pySpec.gpt4NextTokenId === (rustOut.gpt4NextTokenId ?? pySpec.gpt4NextTokenId) &&
+    goOut.interDataBridge?.bridgeVerified === true;
 
   return {
-    architecture: 'TriRuntime(Python+Golang+Rust) · LoopedTransformer + GPT-4-Mini',
+    architecture:
+      'TriRuntime(Python[Looped+GPT4]+Rust[Kernel]+Golang[Latency,Retention,GC,Fallback,InterDataBridge])',
     hiddenFromUserViews: true,
     patternTokens: tokens,
     predictedNextPattern: {
-      tokenId: goOut.gpt4NextTokenId,
-      tokenLabel: goOut.gpt4NextTokenLabel,
-      topCandidates: goOut.gpt4TopPredictions,
-      causalPerplexity: goOut.causalPerplexity,
+      tokenId: pySpec.gpt4NextTokenId,
+      tokenLabel: pySpec.gpt4NextTokenLabel,
+      topCandidates: pySpec.gpt4TopPredictions,
+      causalPerplexity: pySpec.causalPerplexity,
     },
     loopedTransformerState: {
       loopsExecuted: rustOut.loopsExecuted,
@@ -109,8 +129,17 @@ export function runTriRuntimeHybridPipeline({
     runtimes: {
       golang: {
         executionEngine: goOut.executionEngine,
-        loopsExecuted: goOut.loopsExecuted,
-        gpt4NextTokenLabel: goOut.gpt4NextTokenLabel,
+        role: goOut.role,
+        bridgeLatencyMs: goOut.latency.bridgeLatencyMs,
+        recommendedTimeoutMs: goOut.latency.recommendedTimeoutMs,
+        retentionWindowSec: goOut.retention.retentionWindowSec,
+        retainedAfterGc: goOut.retention.retainedAfterGc,
+        gcTriggered: goOut.garbageCollector.gcTriggered,
+        evictedEntries: goOut.garbageCollector.evictedEntries,
+        tokenDegradationTier: goOut.tokenDegradation.tier,
+        fallbackActive: goOut.fallback.active,
+        interBridgeDigest: goOut.interDataBridge.interBridgeDigest,
+        bridgedScore: goOut.interDataBridge.bridgedScore,
       },
       rust: {
         executionEngine: rustOut.executionEngine,
@@ -124,7 +153,8 @@ export function runTriRuntimeHybridPipeline({
         causalPerplexity: pySpec.causalPerplexity,
       },
     },
-    crossRuntimeParity: crossRuntimeDigestMatch,
+    golangResilience: goOut,
+    crossRuntimeParity,
     wallTimeMs: Number((performance.now() - t0).toFixed(3)),
   };
 }

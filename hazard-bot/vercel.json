@@ -1,23 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "web": {
-      "root": ".",
-      "entrypoint": "api/index.js",
-      "functions": {
-        "api/index.js": {
-          "includeFiles": "{config/**,public/**}",
-          "excludeFiles": "{vision/**,tests/**,.pqc-vault/**,python/**}"
-        }
-      },
-      "bindings": [
-        {
-          "type": "service",
-          "service": "vision",
-          "format": "url",
-          "env": "VISION_INTERNAL_URL"
-        }
-      ]
+    "rust_core": {
+      "root": "rust-core",
+      "entrypoint": "src/main.rs"
+    },
+    "go_ai": {
+      "root": "go-ai",
+      "entrypoint": "main.go"
     },
     "vision": {
       "root": "vision",
@@ -26,10 +16,32 @@
         "main.py": {
           "maxDuration": 30
         }
-      }
+      },
+      "bindings": [
+        { "type": "service", "service": "rust_core", "format": "url", "env": "RUST_CORE_INTERNAL_URL" },
+        { "type": "service", "service": "go_ai", "format": "url", "env": "GO_AI_INTERNAL_URL" }
+      ]
+    },
+    "web": {
+      "root": ".",
+      "entrypoint": "api/index.js",
+      "functions": {
+        "api/index.js": {
+          "includeFiles": "{config/**,public/**}",
+          "excludeFiles": "{vision/**,rust-core/**,go-ai/**,tests/**,.pqc-vault/**,python/**}"
+        }
+      },
+      "bindings": [
+        { "type": "service", "service": "vision", "format": "url", "env": "VISION_INTERNAL_URL" },
+        { "type": "service", "service": "rust_core", "format": "url", "env": "RUST_CORE_INTERNAL_URL" },
+        { "type": "service", "service": "go_ai", "format": "url", "env": "GO_AI_INTERNAL_URL" }
+      ]
     }
   },
   "rewrites": [
+    { "source": "/api/hazard/(.*)", "destination": { "service": "vision" } },
+    { "source": "/api/rust/(.*)", "destination": { "service": "rust_core" } },
+    { "source": "/api/go/(.*)", "destination": { "service": "go_ai" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ]
 }

@@ -3,13 +3,24 @@
 import base64
 import hashlib
 import hmac
+import json
 import math
 import os
+import sys
 import time
+import urllib.request
 
 import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if CURRENT_DIR not in sys.path:
+    sys.path.insert(0, CURRENT_DIR)
+
+from kv_cache import run_full_kv_cache_suite  # noqa: E402
+from safety_core import evaluate_multisensor_safety_python  # noqa: E402
+from voice_qc import screen_voice_python  # noqa: E402
 
 FACE_CASCADE = cv2.CascadeClassifier(
     os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
@@ -249,3 +260,128 @@ async def handle_dispatch(request: Request):
     verify_internal_signature(raw_body, request)
     payload = await request.json()
     return dispatch_command(payload)
+
+
+def _call_internal_binding(env_key: str, path: str, payload: dict | None = None) -> dict:
+    base_url = os.environ.get(env_key, "").strip()
+    if not base_url:
+        return {"called": False, "reason": f"Binding {env_key} belum aktif."}
+    url = base_url.rstrip("/") + path
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST" if payload is not None else "GET",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return {"called": True, "status": resp.status, "data": json.loads(resp.read().decode("utf-8"))}
+    except Exception as err:
+        return {"called": True, "error": str(err)}
+
+
+@app.get("/api/hazard/health")
+async def hazard_python_health():
+    return {
+        "ok": True,
+        "primaryArchitecture": "Python FastAPI + Rust Safety/KV Core + Golang API/AI Oversight",
+        "runtime": "python-fastapi",
+        "opencvVersion": cv2.__version__,
+        "bindingsConfigured": {
+            "rustCore": bool(os.environ.get("RUST_CORE_INTERNAL_URL")),
+            "goAi": bool(os.environ.get("GO_AI_INTERNAL_URL")),
+        },
+        "kvMethods": ["Ada-KV", "DMS", "EchoKV", "Sim-LLM", "KVLink"],
+    }
+
+
+@app.post("/api/hazard/evaluate")
+async def hazard_evaluate_python_rust(request: Request):
+    raw = await request.body()
+    body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    locale = str(body.get("locale", "id"))
+    telemetry = body.get("telemetry") or body
+
+    py_safety = evaluate_multisensor_safety_python(telemetry, locale=locale)
+    rust_sync = _call_internal_binding(
+        "RUST_CORE_INTERNAL_URL",
+        "/api/rust/hazard/evaluate",
+        {"telemetry": telemetry, "locale": locale},
+    )
+    kv_suite = run_full_kv_cache_suite(
+        {
+            "taskSummary": f"hazard_eval:{py_safety['state']}:{locale}",
+            **(body.get("kvConfig") or {}),
+        }
+    )
+
+    return {
+        "runtime": "python+rust",
+        "safetyStatus": py_safety,
+        "rustVerification": rust_sync,
+        "kvCacheSuite": kv_suite,
+    }
+
+
+@app.post("/api/hazard/voice")
+async def hazard_voice_python_rust(request: Request):
+    raw = await request.body()
+    body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    locale = str(body.get("locale", "id"))
+    voice_qc = screen_voice_python(
+        transcript=body.get("transcript") or body.get("text", ""),
+        acoustic=body.get("acoustic"),
+        hint_locale=locale,
+        strict_en_id_only=bool(body.get("strictEnIdOnly", False)),
+    )
+    telemetry = {
+        "timestampMs": int(time.time() * 1000),
+        "sensorOnline": True,
+        "collision": body.get("collision") or {"distanceMeters": 3.4},
+        "voice": voice_qc,
+        "faceMetrics": body.get("faceMetrics") or {},
+        "handMetrics": body.get("handMetrics") or {},
+    }
+    py_safety = evaluate_multisensor_safety_python(telemetry, locale=locale)
+    rust_sync = _call_internal_binding(
+        "RUST_CORE_INTERNAL_URL",
+        "/api/rust/voice/qc",
+        {
+            "transcript": voice_qc["transcript"],
+            "acoustic": voice_qc["signal"],
+            "strictEnIdOnly": bool(body.get("strictEnIdOnly", False)),
+        },
+    )
+    return {
+        "runtime": "python+rust",
+        "voiceQc": voice_qc,
+        "safetyStatus": py_safety,
+        "rustCrossCheck": rust_sync,
+    }
+
+
+@app.get("/api/hazard/kv-benchmark")
+async def hazard_kv_benchmark():
+    py_kv = run_full_kv_cache_suite({"taskSummary": "hazardbot-edge-kv-benchmark"})
+    rust_kv = _call_internal_binding("RUST_CORE_INTERNAL_URL", "/api/rust/kv", {"mode": "kv_suite"})
+    go_kv = _call_internal_binding("GO_AI_INTERNAL_URL", "/api/go/kv-optimize", {"taskSummary": "hazardbot-edge-kv-benchmark"})
+    return {
+        "runtime": "python+rust+go",
+        "pythonKv": py_kv,
+        "rustKv": rust_kv,
+        "goKv": go_kv,
+    }
+
+
+@app.post("/api/hazard/kv-optimize")
+async def hazard_kv_optimize(request: Request):
+    raw = await request.body()
+    body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    py_kv = run_full_kv_cache_suite(body)
+    rust_kv = _call_internal_binding("RUST_CORE_INTERNAL_URL", "/api/rust/kv", {"mode": "kv_suite", **body})
+    return {
+        "runtime": "python+rust",
+        "pythonKv": py_kv,
+        "rustKv": rust_kv,
+    }

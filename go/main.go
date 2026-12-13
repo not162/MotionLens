@@ -437,6 +437,21 @@ func main() {
 		os.Exit(1)
 	}
 
+	var rawMap map[string]interface{}
+	if err := json.Unmarshal([]byte(rawInput), &rawMap); err == nil {
+		if m, ok := rawMap["mode"].(string); ok && (m == "kv_suite" || m == "ada_kv" || m == "dms" || m == "echokv" || m == "sim_llm" || m == "kvlink") {
+			var kvReq KVRequest
+			_ = json.Unmarshal([]byte(rawInput), &kvReq)
+			out, err := json.Marshal(RunFullKVSuite(kvReq))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "gagal encode kv output: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Println(string(out))
+			return
+		}
+	}
+
 	var req BridgeRequest
 	if err := json.Unmarshal([]byte(rawInput), &req); err != nil {
 		fmt.Fprintf(os.Stderr, "JSON input tidak valid: %v\n", err)

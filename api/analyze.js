@@ -19,6 +19,7 @@ import {
 } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
+import { runKvCacheSuiteUnified } from '../lib/kv/kvCacheSuite.js';
 import { screenVoiceWithQcWorker } from '../lib/voice/qcVoiceFilter.js';
 import { getLatestVoicePipelineSummary, ingestVoiceLabelText } from '../lib/voice/voicePipeline.js';
 import { getHumanoidCsvStats, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
@@ -115,6 +116,21 @@ const GROQ_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'optimize_kv_cache_suite',
+      description:
+        'Menjalankan 5 metode optimasi KV Cache (Ada-KV, DMS 8x, EchoKV, Sim-LLM LSH, dan KVLink RoPE) pada konteks gerak & AI.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskSummary: { type: 'string' },
+          totalBudget: { type: 'number' },
+        },
+      },
+    },
+  },
 ];
 
 function createJsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -194,6 +210,13 @@ function executeToolCall(name, rawArgs) {
       deviceTier: bgSummary.deviceSupport?.deviceTier,
       eceAfter: bgSummary.posttraining?.eceAfter,
     };
+  }
+
+  if (name === 'optimize_kv_cache_suite') {
+    return runKvCacheSuiteUnified({
+      taskSummary: args.taskSummary || 'motionlens-ai-tool',
+      totalBudget: args.totalBudget,
+    });
   }
 
   return { error: `Tool tidak dikenal: ${name}` };
@@ -581,6 +604,10 @@ async function runGroqAnalysis(metricsBody) {
       },
     };
 
+    const kvCacheSuite = runKvCacheSuiteUnified({
+      taskSummary: `analyze:${Array.isArray(metricsBody.kelas) ? metricsBody.kelas.join(',') : ''}`,
+    });
+
     return {
       status: 200,
       payload: {
@@ -590,6 +617,7 @@ async function runGroqAnalysis(metricsBody) {
         toolCalls: executedToolCalls,
         degradedFallback: false,
         taxonomy,
+        kvCacheSuite,
         behindTheScenes: buildBehindTheScenesPayload(goPostCheck),
       },
     };

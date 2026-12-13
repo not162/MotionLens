@@ -1,0 +1,101 @@
+"""
+Layanan Python FastAPI MotionLens (`py-service`) untuk KV Cache Suite (Ada-KV, DMS 8x, EchoKV,
+Sim-LLM Edge LSH, KVLink), kalibrasi Humanoid Behavior Cloning, & orkestrasi ke Rust/Go via Vercel Service Bindings.
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any, Dict, Optional
+
+import numpy as np
+from fastapi import FastAPI, Request
+
+# Pastikan root / modul lokal terimpor dengan aman
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if CURRENT_DIR not in sys.path:
+    sys.path.insert(0, CURRENT_DIR)
+
+from kv_cache_suite import (  # noqa: E402
+    ada_kv_adaptive_budget,
+    dms_dynamic_sparsification,
+    echokv_similarity_compress,
+    kvlink_stitch_segments,
+    run_full_kv_cache_suite,
+    sim_llm_edge_reuse,
+)
+
+app = FastAPI(title="MotionLens Python CV & KV-Cache Service")
+
+
+def call_bound_service(env_var: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    base_url = os.environ.get(env_var, "").strip()
+    if not base_url:
+        return {"called": False, "reason": f"Binding {env_var} tidak tersedia (mode lokal/independen)."}
+    target_url = base_url.rstrip("/") + path
+    body_bytes = json.dumps(payload or {}).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        target_url,
+        data=body_bytes,
+        method="POST" if payload is not None else "GET",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return {"called": True, "status": resp.status, "data": json.loads(resp.read().decode("utf-8"))}
+    except Exception as err:
+        return {"called": True, "error": str(err)}
+
+
+@app.get("/api/py/health")
+def py_health():
+    return {
+        "ok": True,
+        "runtime": "python-fastapi",
+        "pythonVersion": sys.version.split()[0],
+        "numpyVersion": np.__version__,
+        "bindingsConfigured": {
+            "rustCore": bool(os.environ.get("RUST_CORE_INTERNAL_URL")),
+            "goApi": bool(os.environ.get("GO_AI_INTERNAL_URL")),
+        },
+        "kvAlgorithms": ["Ada-KV", "DMS", "EchoKV", "Sim-LLM", "KVLink"],
+    }
+
+
+@app.get("/api/py/kv-benchmark")
+def py_kv_benchmark():
+    suite = run_full_kv_cache_suite({})
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/kv", {"mode": "kv_suite"})
+    return {
+        "pythonSuite": suite,
+        "rustBindingSync": rust_sync,
+    }
+
+
+@app.post("/api/py/kv-optimize")
+async def py_kv_optimize(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    return run_full_kv_cache_suite(body)
+
+
+@app.post("/api/py/humanoid-targets")
+async def py_humanoid_targets(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    hazard_state = str(body.get("hazardState", "SAFE")).upper()
+    hand_speed = max(0.0, float(body.get("handSpeedNormSec", 0.1)))
+    distress = max(0.0, min(1.0, float(body.get("voiceDistress", 0.0))))
+    nose_x = max(0.0, min(1.0, float(body.get("faceNoseX", 0.5))))
+
+    arm_speed = 0.0 if hazard_state == "E_STOP" else max(0.2, min(1.0, 0.88 - hand_speed * 0.65 - distress * 0.35))
+    gripper_comp = min(1.0, max(0.15, 0.68 + distress * 0.28 + (0.12 if hazard_state == "E_STOP" else 0.0)))
+    head_yaw = max(-1.0, min(1.0, (nose_x - 0.5) * 2.0))
+
+    return {
+        "runtime": "python-fastapi",
+        "targetArmSpeedScale": round(arm_speed, 4),
+        "targetGripperCompliance": round(gripper_comp, 4),
+        "targetHeadYawNorm": round(head_yaw, 4),
+        "kvAllocation": ada_kv_adaptive_budget(),
+    }

@@ -1,3 +1,5 @@
+mod kv_cache;
+
 use serde_json::{json, Value};
 use std::env;
 use std::io::{self, Read};
@@ -527,6 +529,15 @@ fn process_json_input(raw_json: &str) -> Result<String, String> {
         Some("training_to_ai") => return bridge_training_to_ai(&parsed),
         Some("accuracy_benchmark") => return bridge_accuracy_benchmark(&parsed),
         Some("gpt4_looped_hybrid") => return bridge_gpt4_looped_hybrid(&parsed),
+        Some("kv_suite") => return Ok(kv_cache::run_full_kv_suite(&parsed).to_string()),
+        Some("ada_kv") => return Ok(kv_cache::run_ada_kv(&parsed).to_string()),
+        Some("dms") => return Ok(kv_cache::run_dms(&parsed).to_string()),
+        Some("echokv") => return Ok(kv_cache::run_echokv(&parsed).to_string()),
+        Some("sim_llm") => {
+            let sum = parsed.get("taskSummary").and_then(|v| v.as_str()).unwrap_or("motionlens-cli");
+            return Ok(kv_cache::run_sim_llm(sum, "rust-cli", None).to_string());
+        }
+        Some("kvlink") => return Ok(kv_cache::run_kvlink(&parsed).to_string()),
         Some("rl_eval") => return evaluate_rl_dataset(&parsed),
         _ => {}
     }

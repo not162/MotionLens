@@ -15,6 +15,7 @@ import {
   recordAiOutcomeAndCollectGarbage,
   runGoBridge,
 } from '../bridge/goBridge.js';
+import { runKvCacheSuiteUnified } from '../kv/kvCacheSuite.js';
 
 const DEFAULT_LLM_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_LLM_MODEL = 'qwen/qwen3.8-27b';
@@ -78,6 +79,20 @@ const ETHICAL_OVERSIGHT_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'optimize_kv_cache_suite',
+      description: 'Menjalankan 5 algoritma optimasi KV cache (Ada-KV, DMS 8x, EchoKV, Sim-LLM, KVLink) untuk menekan memori dan latensi reasoning HazardBot.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskSummary: { type: 'string' },
+          totalBudget: { type: 'number' },
+        },
+      },
+    },
+  },
 ];
 
 const CRITICAL_ACTIONS = new Set([
@@ -102,6 +117,7 @@ export class RealTimeEthicalFilter {
     this.llmEndpoint = (llmEndpoint || process.env.LLM_OVERSIGHT_ENDPOINT || DEFAULT_LLM_ENDPOINT).replace(/^\uFEFF/, '').trim();
     this.llmModel = (llmModel || process.env.GROQ_MODEL || DEFAULT_LLM_MODEL).replace(/^\uFEFF/, '').trim();
     this.timeoutMs = timeoutMs || DEFAULT_LLM_TIMEOUT_MS;
+    this.hasCustomFetch = Boolean(fetchImpl);
     this.fetchImpl = fetchImpl || globalThis.fetch;
   }
 
@@ -244,6 +260,32 @@ export class RealTimeEthicalFilter {
         : {}),
     };
 
+    const kvCacheSuite = runKvCacheSuiteUnified({
+      taskSummary: `hazard_oversight:${actionType}:${safetyStatus?.state || 'SAFE'}`,
+    });
+
+    // Di Vercel Services, delegasikan API & pengawasan AI langsung ke layanan native Golang (`go_ai`)
+    if (!this.hasCustomFetch && process.env.GO_AI_INTERNAL_URL) {
+      try {
+        const goUrl = new URL('/api/go/oversight', process.env.GO_AI_INTERNAL_URL);
+        const goResp = await this.fetchImpl(goUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(oversightPayload),
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        if (goResp.ok) {
+          const goResult = await goResp.json();
+          if (goResult && goResult.decision) {
+            await this.recordReview(actor, actionType, locale, goResult, 'golang_ai_oversight');
+            return goResult;
+          }
+        }
+      } catch {
+        // Fallback ke klien fetch Groq langsung bila layanan Go belum merespons
+      }
+    }
+
     const messages = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: JSON.stringify(oversightPayload) },
@@ -299,6 +341,9 @@ export class RealTimeEthicalFilter {
           normalizedEntropy: seg.normalizedEntropy,
           confidenceMargin: seg.confidenceMargin,
         };
+      }
+      if (toolName === 'optimize_kv_cache_suite') {
+        return runKvCacheSuiteUnified({ taskSummary: args.taskSummary || `hazard:${actionType}`, totalBudget: args.totalBudget });
       }
       return { error: `Tool tidak dikenal: ${toolName}` };
     };
@@ -430,6 +475,7 @@ export class RealTimeEthicalFilter {
         reason: String(parsed.reason || this.culturalManager.getMessage(locale, 'ethical_block')),
         standards: Array.isArray(parsed.standards) ? parsed.standards : ['ISO 42001', 'ISO/TS 15066'],
         toolCallsExecuted,
+        kvCacheSuite,
         ...(combinedReasoning ? { reasoning: combinedReasoning } : {}),
       };
 

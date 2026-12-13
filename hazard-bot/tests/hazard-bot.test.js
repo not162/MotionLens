@@ -639,3 +639,54 @@ test('6. Integrasi Suara QC Worker (EN/ID + Filter Jawa/Sunda/Dialek), Fusi Mult
     await ctx.close();
   }
 });
+
+test('7. HazardBot Polyglot Core: Python (FastAPI/OpenCV/KV) + Rust (Safety/Voice QC/KV) + Golang AI (Groq/KV) & 5 Metode KV Cache', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hazardbot-polyglot-kv-'));
+  const ctx = await createHazardBotContext({ vaultDir, llmTimeoutMs: 400 });
+  await new Promise((resolve) => ctx.server.listen(0, '127.0.0.1', resolve));
+  const addr = ctx.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Uji modul Python primary HazardBot (voice_qc + safety_core + kv_cache + FastAPI routes via python subprocess)
+    const pyCheckScript = `
+import json, sys
+sys.path.insert(0, 'vision')
+from voice_qc import screen_voice_python
+from safety_core import evaluate_multisensor_safety_python
+from kv_cache import run_full_kv_suite
+
+v = screen_voice_python('eureun ulah maju', {'rms': 0.34, 'zcr': 0.24, 'snrDb': 20})
+s = evaluate_multisensor_safety_python({'timestampMs': 9999999999999, 'sensorOnline': True, 'collision': {'distanceMeters': 3.2}, 'voice': v})
+kv = run_full_kv_suite({'taskSummary': 'hazardbot-py-test'})
+print(json.dumps({'voice': v, 'safety': s, 'kv': kv}))
+`;
+    const pyOut = JSON.parse(execFileSync('python', ['-c', pyCheckScript], { encoding: 'utf8', timeout: 20000 }).trim());
+    assert.equal(pyOut.voice.detectedLanguage, 'su');
+    assert.equal(pyOut.safety.state, 'E_STOP');
+    assert.ok(pyOut.kv.adaKv.lossBoundReductionPct > 0);
+    assert.equal(pyOut.kv.dms.achievedCompressionRatio, 8);
+    assert.equal(pyOut.kv.echoKv.fullCacheReversible, true);
+    assert.equal(pyOut.kv.simLlmReuse.cacheHit, true);
+    assert.ok(pyOut.kv.kvLink.alignmentErrorAfterRoPE < 1e-6);
+
+    // 2. Uji endpoint /api/kv/benchmark & /api/kv/optimize
+    const kvGetRes = await fetch(`${baseUrl}/api/kv/benchmark`);
+    assert.equal(kvGetRes.status, 200);
+    const kvGetJson = await kvGetRes.json();
+    assert.equal(kvGetJson.dms.achievedCompressionRatio, 8);
+    assert.equal(kvGetJson.simLlmReuse.throughputGainPct, 39.4);
+    assert.equal(kvGetJson.simLlmReuse.memoryReductionPct, 34.6);
+
+    // 3. Verifikasi vercel.json Services & sumber Rust + Go HazardBot
+    const hbVercel = JSON.parse(await fs.readFile(path.resolve('vercel.json'), 'utf8'));
+    assert.ok(hbVercel.services.rust_core && hbVercel.services.vision && hbVercel.services.go_ai && hbVercel.services.web);
+    const rustSafety = await fs.readFile(path.resolve('rust-core/src/safety_voice.rs'), 'utf8');
+    assert.ok(rustSafety.includes('evaluate_hazard_rust') && rustSafety.includes('screen_voice_rust'));
+    const goAiMain = await fs.readFile(path.resolve('go-ai/main.go'), 'utf8');
+    assert.ok(goAiMain.includes('/api/go/oversight') && goAiMain.includes('RunFullKVSuite'));
+  } finally {
+    await ctx.close();
+  }
+});

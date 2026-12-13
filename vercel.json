@@ -1,0 +1,50 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "go_api": {
+      "root": "go-ai",
+      "entrypoint": "main.go"
+    },
+    "rust_core": {
+      "root": "rust-service",
+      "entrypoint": "src/main.rs"
+    },
+    "py_cv": {
+      "root": "py-service",
+      "entrypoint": "main:app",
+      "functions": {
+        "main.py": {
+          "maxDuration": 30
+        }
+      },
+      "bindings": [
+        { "type": "service", "service": "go_api", "format": "url", "env": "GO_AI_INTERNAL_URL" },
+        { "type": "service", "service": "rust_core", "format": "url", "env": "RUST_CORE_INTERNAL_URL" }
+      ]
+    },
+    "web": {
+      "root": ".",
+      "entrypoint": "api/web.js",
+      "functions": {
+        "api/web.js": {
+          "includeFiles": "{index.html,uji-layar.html,sw.js,worker/**,lib/**}",
+          "excludeFiles": "{go-ai/**,rust-service/**,py-service/**,hazard-bot/**,tests/**,go/**,rust/**,python/**}"
+        }
+      },
+      "bindings": [
+        { "type": "service", "service": "go_api", "format": "url", "env": "GO_AI_INTERNAL_URL" },
+        { "type": "service", "service": "rust_core", "format": "url", "env": "RUST_CORE_INTERNAL_URL" },
+        { "type": "service", "service": "py_cv", "format": "url", "env": "PY_CV_INTERNAL_URL" }
+      ]
+    }
+  },
+  "rewrites": [
+    { "source": "/api/analyze", "destination": { "service": "go_api" } },
+    { "source": "/api/analyze/(.*)", "destination": { "service": "go_api" } },
+    { "source": "/api/go/(.*)", "destination": { "service": "go_api" } },
+    { "source": "/api/kv/(.*)", "destination": { "service": "go_api" } },
+    { "source": "/api/rust/(.*)", "destination": { "service": "rust_core" } },
+    { "source": "/api/py/(.*)", "destination": { "service": "py_cv" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

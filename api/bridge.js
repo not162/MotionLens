@@ -6,6 +6,7 @@ import { runGoBridge } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
+import { runKvCacheSuiteUnified } from '../lib/kv/kvCacheSuite.js';
 import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
 import {
   ingestRealTimeCameraCapture,
@@ -35,7 +36,7 @@ function handleBridgeAction(action, params = {}) {
       bridgeProtocol: 'motionlens-rust-bridge-v2',
       golangResilienceProtocol: 'motionlens-golang-resilience-v1',
       executionEngine: sampleBench.scoringAndCrossBridgeParity.rustExecutionEngine,
-      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience', 'yolo_preproc', 'seg_labelling', 'deep_pattern', 'voice_qc', 'voice_pipeline', 'humanoid_csv'],
+      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience', 'yolo_preproc', 'seg_labelling', 'deep_pattern', 'voice_qc', 'voice_pipeline', 'humanoid_csv', 'kv_benchmark', 'kv_optimize'],
       endpoints: {
         overview: 'GET /api/bridge?action=overview',
         accuracyBenchmark: 'GET /api/bridge?action=accuracy_benchmark',
@@ -205,6 +206,10 @@ function handleBridgeAction(action, params = {}) {
       ...getHumanoidCsvStats(),
       csvPreview: exportHumanoidTrainingCsv({ limit: 15 }),
     };
+  }
+
+  if (action === 'kv_benchmark' || action === 'kv_optimize') {
+    return runKvCacheSuiteUnified(params || {}, { preferPython: false });
   }
 
   return null;

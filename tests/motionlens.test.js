@@ -1054,3 +1054,50 @@ test('13. Verifikasi Voice Detection (EN/ID + QC Worker Dialek Jawa/Sunda/Daerah
   resetVoicePipelineStoreForTest();
   resetHumanoidCaptureForTest({ seedAnchors: false });
 });
+
+test('14. Verifikasi 5 Algoritma KV Cache (Ada-KV, DMS 8x, EchoKV, Sim-LLM LSH, KVLink) di Python, JS Parity, Go & Rust Source, dan Endpoint Bridge/Analyze', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { runKvCacheSuiteUnified, resetSimLlmEdgeStoreForTest } = await import('../lib/kv/kvCacheSuite.js');
+  const { default: analyzeHandler } = await import('../api/analyze.js');
+
+  // 1. Uji eksekusi Python py_service/kv_cache_suite.py & python/kv_cache_suite.py
+  const pyOut = execFileSync('python', [path.join(ROOT_DIR, 'python', 'kv_cache_suite.py')], { encoding: 'utf8', timeout: 20000 });
+  const pySuite = JSON.parse(pyOut.trim());
+  assert.equal(pySuite.runtime, 'python');
+  assert.ok(pySuite.adaKv.adaKvLossUpperBound <= pySuite.adaKv.uniformLossUpperBound);
+  assert.ok(pySuite.adaKv.lossBoundReductionPct > 0);
+  assert.equal(pySuite.dms.trainingStepsCalibrated, 1000);
+  assert.equal(pySuite.dms.achievedCompressionRatio, 8);
+  assert.ok(pySuite.dms.dmsReasoningRetentionPct > pySuite.dms.trainingFreeReasoningRetentionPct);
+  assert.equal(pySuite.echoKv.projectionWeightsAltered, false);
+  assert.equal(pySuite.echoKv.fullCacheReversible, true);
+  assert.ok(pySuite.echoKv.reconstructionCosineFidelity >= 0.9);
+  assert.equal(pySuite.simLlmReuse.cacheHit, true);
+  assert.equal(pySuite.simLlmReuse.throughputGainPct, 39.4);
+  assert.equal(pySuite.simLlmReuse.memoryReductionPct, 34.6);
+  assert.ok(pySuite.kvLink.rawPositionalCollisionsBefore > 0);
+  assert.ok(pySuite.kvLink.alignmentErrorAfterRoPE < 1e-6);
+
+  // 2. Uji JS Spec Parity & Endpoint Bridge KV
+  resetSimLlmEdgeStoreForTest();
+  const jsSuite = runKvCacheSuiteUnified({ taskSummary: 'parity-test' });
+  assert.equal(jsSuite.adaKv.method, 'Ada-KV');
+  assert.equal(jsSuite.simLlmReuse.cacheHit, true);
+
+  const bridgeKvRes = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=kv_benchmark'));
+  assert.equal(bridgeKvRes.status, 200);
+  const bridgeKvJson = await bridgeKvRes.json();
+  assert.equal(bridgeKvJson.dms.achievedCompressionRatio, 8);
+  assert.equal(bridgeKvJson.kvLink.method, 'KVLink');
+
+  // 3. Verifikasi file layanan Vercel Go, Rust, Python & vercel.json
+  const vJson = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'vercel.json'), 'utf8'));
+  assert.ok(vJson.services.go_api && vJson.services.rust_core && vJson.services.py_cv && vJson.services.web);
+  const goAiMain = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'main.go'), 'utf8');
+  assert.ok(goAiMain.includes('RunFullKVSuite') && goAiMain.includes('api.groq.com'));
+  const rustSrvMain = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'main.rs'), 'utf8');
+  assert.ok(rustSrvMain.includes('run_full_kv_suite') && rustSrvMain.includes('fnv1a_digest'));
+  const pyFastApiSrc = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'main.py'), 'utf8');
+  assert.ok(pyFastApiSrc.includes('/api/py/kv-benchmark') && pyFastApiSrc.includes('run_full_kv_cache_suite'));
+  assert.equal(typeof analyzeHandler.fetch, 'function');
+});

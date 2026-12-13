@@ -45,6 +45,7 @@ import {
   getHumanoidCsvStats,
   exportHumanoidTrainingCsv,
 } from './robotics/humanoidCsvLogger.js';
+import { runKvCacheSuiteUnified } from './kv/kvCacheSuite.js';
 import { probeDeviceSupport } from './ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
@@ -196,6 +197,40 @@ export async function createHazardBotContext(options = {}) {
       await stateStore.set('safety', 'latest_telemetry', telemetry);
       const safetyStatus = evaluateMultisensorSafety(telemetry, culturalManager, { locale });
 
+      // Di Vercel Services, verifikasi tambahan oleh layanan native Rust Core & Python FastAPI
+      let rustVerification = null;
+      let pythonOrchestration = null;
+      if (process.env.RUST_CORE_INTERNAL_URL) {
+        try {
+          const rResp = await fetch(new URL('/api/rust/hazard/evaluate', process.env.RUST_CORE_INTERNAL_URL), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ telemetry, locale }),
+            signal: AbortSignal.timeout(4500),
+          });
+          if (rResp.ok) rustVerification = await rResp.json();
+        } catch {
+          // Layanan Rust internal belum siap
+        }
+      }
+      if (process.env.VISION_INTERNAL_URL) {
+        try {
+          const pResp = await fetch(new URL('/api/hazard/evaluate', process.env.VISION_INTERNAL_URL), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ telemetry, locale }),
+            signal: AbortSignal.timeout(4500),
+          });
+          if (pResp.ok) pythonOrchestration = await pResp.json();
+        } catch {
+          // Layanan Python internal opsional
+        }
+      }
+
+      const kvCacheSuite = pythonOrchestration?.kvCacheSuite || runKvCacheSuiteUnified({
+        taskSummary: `hazard_telemetry:${safetyStatus.state}`,
+      });
+
       recordHumanoidCapture({
         sourceApp: 'hazard-bot',
         captureOrigin: 'realtime_capture',
@@ -227,6 +262,9 @@ export async function createHazardBotContext(options = {}) {
       return {
         safetyStatus,
         telemetry,
+        rustVerification,
+        pythonOrchestration,
+        kvCacheSuite,
         voicePipeline: getLatestVoicePipelineSummary(),
         humanoidCsvStats: getHumanoidCsvStats(),
       };
@@ -286,6 +324,10 @@ export async function createHazardBotContext(options = {}) {
         captureOrigin: 'realtime_capture',
       });
       return { row, stats: getHumanoidCsvStats() };
+    }
+
+    if (route === 'kv/optimize' || route === 'kv/benchmark') {
+      return runKvCacheSuiteUnified(body || {});
     }
 
     if (route === 'action/evaluate') {
@@ -641,6 +683,10 @@ export async function createHazardBotContext(options = {}) {
         };
       }
 
+      if (action === 'kv_benchmark' || action === 'kv_optimize') {
+        return runKvCacheSuiteUnified(body || {});
+      }
+
       const err = new Error(`Aksi RL tidak dikenal: ${action}`);
       err.statusCode = 400;
       throw err;
@@ -659,11 +705,17 @@ export async function createHazardBotContext(options = {}) {
         status: 200,
         payload: {
           ok: true,
-          service: 'HazardBot Industrial Safety Gateway',
+          service: 'HazardBot Industrial Safety Gateway (Rust + Python + Golang AI)',
           pqcSuite: identity.suite,
           fingerprint: identity.fingerprint,
           llmModel: ethicalFilter.llmModel,
           storagePolicy: getStoragePolicyStatus(),
+          polyglotServices: {
+            rustCoreBound: Boolean(process.env.RUST_CORE_INTERNAL_URL),
+            pythonVisionBound: Boolean(process.env.VISION_INTERNAL_URL),
+            golangAiBound: Boolean(process.env.GO_AI_INTERNAL_URL),
+          },
+          kvMethods: ['Ada-KV', 'DMS', 'EchoKV', 'Sim-LLM', 'KVLink'],
         },
       };
     }
@@ -744,6 +796,15 @@ export async function createHazardBotContext(options = {}) {
       };
     }
 
+    if (pathname === '/api/kv/benchmark' || pathname === '/api/kv/optimize') {
+      return {
+        status: 200,
+        payload: runKvCacheSuiteUnified({
+          taskSummary: searchParams.get('taskSummary') || 'hazardbot-kv-get',
+        }),
+      };
+    }
+
     if (pathname === '/api/audit') {
       const storeName = searchParams.get('storeName') || 'review_log';
       const payload = await dispatchCommand(
@@ -793,6 +854,14 @@ export async function createHazardBotContext(options = {}) {
           payload: runDeepPatternDetectionPipeline({
             motionIntensity: Number(searchParams.get('motion') ?? 16),
             handPresent: searchParams.has('hands') ? Number(searchParams.get('hands')) > 0 : true,
+          }),
+        };
+      }
+      if (action === 'kv_benchmark' || action === 'kv_optimize') {
+        return {
+          status: 200,
+          payload: runKvCacheSuiteUnified({
+            taskSummary: searchParams.get('taskSummary') || 'hazardbot-kv-bridge',
           }),
         };
       }

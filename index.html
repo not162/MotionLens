@@ -593,6 +593,7 @@
         <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
         <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
         <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
+        <button id="voiceMicBtn" type="button">Suara: Mati</button>
         <label class="file-btn" for="videoFileInput">
           Pilih Video
           <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
@@ -640,7 +641,7 @@
       </div>
 
       <div id="multimodalPatternBar" class="taxonomy-bar">
-        <span>Wajah/Mimik: -- | Mata: -- | Hidung: -- | Jari/Tangan: 0 jari (--) | Pola Gerak: Statis</span>
+        <span>Wajah/Mimik: -- | Mata: -- | Hidung: -- | Jari/Tangan: 0 jari (--) | Pola Gerak: Statis | Suara: --</span>
       </div>
 
       <div id="semanticLegendBar" class="semantic-legend" aria-label="Legenda segmentasi semantik deterministik">
@@ -680,6 +681,7 @@
         <button id="analyzeAiBtn" type="button" class="btn-primary">Analisis AI (Groq Qwen3.8 + Reasoning)</button>
         <button id="exportJsonBtn" type="button">Ekspor JSON</button>
         <button id="exportCsvBtn" type="button">Ekspor CSV</button>
+        <button id="exportHumanoidCsvBtn" type="button">Ekspor CSV Humanoid</button>
         <button id="exportPdfBtn" type="button">Cetak / PDF</button>
       </div>
 
@@ -793,6 +795,7 @@
       const cameraBtn = document.getElementById('cameraBtn');
       const flipCameraBtn = document.getElementById('flipCameraBtn');
       const mirrorViewBtn = document.getElementById('mirrorViewBtn');
+      const voiceMicBtn = document.getElementById('voiceMicBtn');
       const segModeSelectEl = document.getElementById('segModeSelect');
       const videoFileInput = document.getElementById('videoFileInput');
       const photoFileInput = document.getElementById('photoFileInput');
@@ -800,6 +803,7 @@
       const stopBtn = document.getElementById('stopBtn');
       const exportJsonBtn = document.getElementById('exportJsonBtn');
       const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const exportHumanoidCsvBtn = document.getElementById('exportHumanoidCsvBtn');
       const exportPdfBtn = document.getElementById('exportPdfBtn');
 
       const segPctEls = {
@@ -911,9 +915,20 @@
         noseStatus: '--',
         isBlinking: false,
         noseCentered: true,
+        noseX: 0.5,
+        noseY: 0.5,
         ear: 0,
         mar: 0,
       };
+      let qcVoiceWorker = null;
+      let voiceMicActive = false;
+      let voiceRecognition = null;
+      let voiceAudioCtx = null;
+      let voiceMediaStream = null;
+      let voiceMeterTimer = null;
+      let voiceLocaleIdx = 0;
+      let latestVoiceQcState = null;
+      const localHumanoidCaptures = [];
       let latestHandAnalyses = [];
       let latestHandSummary = { handCount: 0, totalExtendedFingers: 0, posture: '--', fingerNames: [] };
       let latestGesturePattern = 'Statis / Fokus Diam';
@@ -1064,10 +1079,15 @@
               faceMetrics: { ...latestFaceSummary },
               handMetrics: {
                 handCount: latestHandSummary.handCount,
+                speedNormSec: Number((currentHandSpeedPerSec || 0).toFixed(4)),
+                extendedFingers: latestHandSummary.totalExtendedFingers,
                 totalExtendedFingers: latestHandSummary.totalExtendedFingers,
+                fingerMask: (latestHandAnalyses[0]?.extendedFlags || [false, false, false, false, false]).map((v) => (v ? '1' : '0')).join(''),
                 posture: latestHandSummary.posture,
               },
               gesturePattern: latestGesturePattern,
+              classes: Array.from(distinctClasses),
+              voiceMetrics: latestVoiceQcState,
               yoloPreprocMeta: latestYoloPreprocMeta,
               yoloSegAnnotations: latestYoloSegAnnotations.slice(0, 8),
               deepPatternStats: latestDeepPatternStats,
@@ -1393,6 +1413,8 @@
             noseStatus: '--',
             isBlinking: false,
             noseCentered: true,
+            noseX: 0.5,
+            noseY: 0.5,
             ear: 0,
             mar: 0,
           };
@@ -1441,6 +1463,8 @@
           noseStatus,
           isBlinking,
           noseCentered,
+          noseX: Number((landmarks[1]?.x ?? 0.5).toFixed(4)),
+          noseY: Number((landmarks[1]?.y ?? 0.5).toFixed(4)),
           ear: Number(ear.toFixed(3)),
           mar: Number(mar.toFixed(3)),
         };
@@ -1941,8 +1965,11 @@
         handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeedPerSec.toFixed(3)} norm/dtk (${currentHandSpeed.toFixed(3)}/frm)`;
 
         if (multimodalPatternBarEl) {
+          const voiceLabel = latestVoiceQcState
+            ? `${latestVoiceQcState.detectedLanguage}/${latestVoiceQcState.detectedDialect} (${latestVoiceQcState.normalizedIntent})`
+            : 'Hening';
           multimodalPatternBarEl.textContent =
-            `Wajah/Mimik: ${latestFaceSummary.expression} | Mata: ${latestFaceSummary.eyesStatus} | Hidung: ${latestFaceSummary.noseStatus} | Jari/Tangan: ${latestHandSummary.totalExtendedFingers} jari (${latestHandSummary.posture}) | Pola: ${latestGesturePattern}`;
+            `Wajah/Mimik: ${latestFaceSummary.expression} | Mata: ${latestFaceSummary.eyesStatus} | Hidung: ${latestFaceSummary.noseStatus} | Jari/Tangan: ${latestHandSummary.totalExtendedFingers} jari (${latestHandSummary.posture}) | Pola: ${latestGesturePattern} | Suara: ${voiceLabel}`;
         }
 
         // Hitung ringkasan taksonomi saat ini
@@ -2747,6 +2774,7 @@
           segRatios: { ...latestSemanticRatios },
           deepPatternStats: latestDeepPatternStats,
           yoloPreprocMeta: latestYoloPreprocMeta,
+          suara: latestVoiceQcState,
           deviceProfile: probeClientDeviceCapabilities()
         };
 
@@ -2860,12 +2888,232 @@
         window.print();
       }
 
+      const HUMANOID_CSV_COLS = [
+        'timestamp_ms', 'source_app', 'capture_origin', 'face_expression', 'face_ear', 'face_mar',
+        'face_nose_x', 'face_nose_y', 'face_centered', 'hand_count', 'hand_speed_norm_s',
+        'hand_extended_fingers', 'hand_finger_mask', 'hand_posture', 'gesture_pattern',
+        'motion_intensity_pct', 'object_count', 'unique_classes', 'voice_language',
+        'voice_dialect', 'voice_qc_status', 'voice_intent', 'voice_distress', 'voice_snr_db',
+        'voice_transcript', 'hazard_state', 'target_arm_speed_scale', 'target_gripper_compliance',
+        'target_head_yaw_norm'
+      ];
+
+      function pushLocalHumanoidCapture(origin = 'realtime_capture') {
+        const classes = getCombinedDetections().map((d) => d.rawClass || d.class);
+        const uniqueCls = Array.from(new Set(classes));
+        const fingerMask = (latestHandAnalyses[0]?.extendedFlags || [false, false, false, false, false]).map((v) => (v ? '1' : '0')).join('');
+        const distress = Number(latestVoiceQcState?.distressScore || 0);
+        const hazardState = distress >= 0.85 ? 'E_STOP' : distress >= 0.5 ? 'CAUTION_SLOWDOWN' : 'NOMINAL';
+        const armSpeed = hazardState === 'E_STOP' ? 0 : Math.max(0.25, Math.min(1, 0.88 - (currentHandSpeedPerSec || 0) * 0.6 - distress * 0.35));
+        const row = {
+          timestamp_ms: Date.now(),
+          source_app: 'motionlens',
+          capture_origin: origin,
+          face_expression: latestFaceSummary.expression || 'Netral',
+          face_ear: Number(latestFaceSummary.ear || 0.28),
+          face_mar: Number(latestFaceSummary.mar || 0.05),
+          face_nose_x: Number(latestFaceSummary.noseX ?? 0.5),
+          face_nose_y: Number(latestFaceSummary.noseY ?? 0.5),
+          face_centered: Boolean(latestFaceSummary.noseCentered ?? true),
+          hand_count: Number(latestHandSummary.handCount || 0),
+          hand_speed_norm_s: Number((currentHandSpeedPerSec || 0).toFixed(4)),
+          hand_extended_fingers: Number(latestHandSummary.totalExtendedFingers || 0),
+          hand_finger_mask: fingerMask,
+          hand_posture: latestHandSummary.posture || '--',
+          gesture_pattern: latestGesturePattern || 'Statis',
+          motion_intensity_pct: Number((currentMotionIntensity || 0).toFixed(2)),
+          object_count: uniqueCls.length,
+          unique_classes: uniqueCls.join('|'),
+          voice_language: latestVoiceQcState?.detectedLanguage || 'silent',
+          voice_dialect: latestVoiceQcState?.detectedDialect || 'none',
+          voice_qc_status: latestVoiceQcState?.qcStatus || 'SILENT_FRAME',
+          voice_intent: latestVoiceQcState?.normalizedIntent || 'SILENT_FRAME',
+          voice_distress: Number(distress.toFixed(4)),
+          voice_snr_db: Number(latestVoiceQcState?.signal?.snrDb || 0),
+          voice_transcript: String(latestVoiceQcState?.transcript || '').slice(0, 160),
+          hazard_state: hazardState,
+          target_arm_speed_scale: Number(armSpeed.toFixed(4)),
+          target_gripper_compliance: Number(Math.min(1, 0.68 + distress * 0.28).toFixed(4)),
+          target_head_yaw_norm: Number(Math.max(-1, Math.min(1, ((latestFaceSummary.noseX ?? 0.5) - 0.5) * 2)).toFixed(4)),
+        };
+        localHumanoidCaptures.push(row);
+        if (localHumanoidCaptures.length > 256) localHumanoidCaptures.shift();
+      }
+
+      function initQcVoiceWorker() {
+        if (qcVoiceWorker || typeof Worker === 'undefined') return;
+        try {
+          qcVoiceWorker = new Worker('/worker/qc-voice-worker.js');
+          qcVoiceWorker.onmessage = (evt) => {
+            if (evt?.data?.type === 'VOICE_QC_RESULT' && evt.data.payload) {
+              latestVoiceQcState = evt.data.payload;
+              pushLocalHumanoidCapture('voice_qc_realtime');
+              updateTelemetryDisplay();
+              if (latestVoiceQcState.transcript) {
+                fetch('/api/rl', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'voice_qc',
+                    transcript: latestVoiceQcState.transcript,
+                    acoustic: latestVoiceQcState.signal,
+                    faceMetrics: { ...latestFaceSummary },
+                    handMetrics: {
+                      handCount: latestHandSummary.handCount,
+                      speedNormSec: Number((currentHandSpeedPerSec || 0).toFixed(4)),
+                      extendedFingers: latestHandSummary.totalExtendedFingers,
+                      fingerMask: (latestHandAnalyses[0]?.extendedFlags || [false, false, false, false, false]).map((v) => (v ? '1' : '0')).join(''),
+                      posture: latestHandSummary.posture,
+                    },
+                    gesturePattern: latestGesturePattern,
+                    motion: Number((currentMotionIntensity || 0).toFixed(2)),
+                    classes: Array.from(sessionUniqueClasses),
+                  }),
+                }).catch(() => {});
+              }
+            }
+          };
+        } catch {
+          qcVoiceWorker = null;
+        }
+      }
+
+      function dispatchVoiceToQcWorker(transcript, acoustic) {
+        initQcVoiceWorker();
+        if (qcVoiceWorker) {
+          qcVoiceWorker.postMessage({
+            type: 'PROCESS_VOICE',
+            payload: {
+              transcript,
+              acoustic,
+              hintLocale: voiceLocaleIdx % 2 === 0 ? 'id' : 'en',
+              strictEnIdOnly: false,
+            },
+          });
+        }
+      }
+
+      async function toggleVoiceMic() {
+        if (voiceMicActive) {
+          voiceMicActive = false;
+          if (voiceMeterTimer) { clearInterval(voiceMeterTimer); voiceMeterTimer = null; }
+          if (voiceRecognition) { try { voiceRecognition.stop(); } catch {} voiceRecognition = null; }
+          if (voiceMediaStream) { voiceMediaStream.getTracks().forEach((t) => t.stop()); voiceMediaStream = null; }
+          if (voiceAudioCtx) { try { await voiceAudioCtx.close(); } catch {} voiceAudioCtx = null; }
+          if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Mati';
+          showStatusMessage('Deteksi suara dinonaktifkan.', 'info');
+          return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          showStatusMessage('Browser tidak mendukung mikrofon Web Audio API.', 'error');
+          return;
+        }
+
+        try {
+          initQcVoiceWorker();
+          voiceMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          voiceAudioCtx = new AudioCtx();
+          const source = voiceAudioCtx.createMediaStreamSource(voiceMediaStream);
+          const analyser = voiceAudioCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          source.connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+
+          let lastTranscript = '';
+          let lastTranscriptTs = 0;
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRec) {
+            const startRec = () => {
+              if (!voiceMicActive) return;
+              voiceRecognition = new SpeechRec();
+              voiceRecognition.continuous = true;
+              voiceRecognition.interimResults = true;
+              voiceRecognition.lang = voiceLocaleIdx % 2 === 0 ? 'id-ID' : 'en-US';
+              voiceRecognition.onresult = (event) => {
+                const res = event.results[event.results.length - 1];
+                if (res && res[0]?.transcript) {
+                  lastTranscript = String(res[0].transcript).trim();
+                  lastTranscriptTs = Date.now();
+                }
+              };
+              voiceRecognition.onend = () => {
+                voiceLocaleIdx += 1;
+                if (voiceMicActive) startRec();
+              };
+              try { voiceRecognition.start(); } catch {}
+            };
+            voiceMicActive = true;
+            startRec();
+          } else {
+            voiceMicActive = true;
+          }
+
+          voiceMeterTimer = setInterval(() => {
+            if (!voiceMicActive) return;
+            analyser.getFloatTimeDomainData(buf);
+            let sq = 0;
+            let crossings = 0;
+            let peak = 0;
+            for (let i = 0; i < buf.length; i += 1) {
+              const s = buf[i];
+              sq += s * s;
+              if (Math.abs(s) > peak) peak = Math.abs(s);
+              if (i > 0 && ((buf[i - 1] >= 0 && s < 0) || (buf[i - 1] < 0 && s >= 0))) crossings += 1;
+            }
+            const rms = Math.sqrt(sq / buf.length);
+            const zcr = crossings / buf.length;
+            const snrDb = rms > 0.002 ? Math.min(38, 20 * Math.log10(rms / 0.004)) : 4;
+            const activeText = Date.now() - lastTranscriptTs < 4500 ? lastTranscript : '';
+            if (activeText || rms > 0.025) {
+              dispatchVoiceToQcWorker(activeText, { rms, zcr, peak, snrDb });
+            }
+          }, 650);
+
+          if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Aktif (EN/ID + QC)';
+          showStatusMessage('Deteksi suara aktif (EN/ID + QC Worker filter dialek Jawa/Sunda/daerah).', 'success');
+        } catch (err) {
+          voiceMicActive = false;
+          if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Mati';
+          showStatusMessage(`Gagal mengakses mikrofon: ${err?.message || 'izin ditolak'}.`, 'error');
+        }
+      }
+
+      async function exportHumanoidCsvDataset() {
+        pushLocalHumanoidCapture('manual_export_snapshot');
+        try {
+          let csvContent = '';
+          const res = await fetch('/api/rl?action=humanoid_csv&format=csv');
+          if (res.ok) {
+            csvContent = await res.text();
+          }
+          const lines = csvContent.trim() ? csvContent.trim().split(/\r?\n/) : [HUMANOID_CSV_COLS.join(',')];
+          for (const row of localHumanoidCaptures) {
+            const cells = HUMANOID_CSV_COLS.map((c) => {
+              if (typeof row[c] === 'number') return Number.isFinite(row[c]) ? String(row[c]) : '';
+              const raw = row[c] === undefined || row[c] === null ? '' : String(row[c]);
+              const isPlainNum = /^-?\d+(?:\.\d+)?$/.test(raw);
+              const clean = !isPlainNum && /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+              return /[",\r\n]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
+            });
+            lines.push(cells.join(','));
+          }
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          triggerDownloadBlob(`motionlens-humanoid-${stamp}.csv`, `${lines.join('\r\n')}\r\n`, 'text/csv;charset=utf-8');
+          showStatusMessage(`Dataset CSV Humanoid (${lines.length - 1} baris multimodal) berhasil diunduh.`, 'success');
+        } catch (err) {
+          showStatusMessage(`Gagal mengunduh CSV Humanoid: ${err?.message || 'error'}`, 'error');
+        }
+      }
+
       cameraBtn.addEventListener('click', () => activateCamera({ preserveSession: false }));
       flipCameraBtn.addEventListener('click', flipCameraFacingMode);
       mirrorViewBtn.addEventListener('click', () => {
         isViewMirrored = !isViewMirrored;
         applyMirrorViewState();
       });
+      if (voiceMicBtn) voiceMicBtn.addEventListener('click', toggleVoiceMic);
       segModeSelectEl.addEventListener('change', () => drawOverlay());
       videoFileInput.addEventListener('change', handleVideoFileSelected);
       photoFileInput.addEventListener('change', handlePhotoFileSelected);
@@ -2881,6 +3129,7 @@
       analyzeAiBtn.addEventListener('click', requestAiAnalysis);
       exportJsonBtn.addEventListener('click', exportReportJson);
       exportCsvBtn.addEventListener('click', exportReportCsv);
+      if (exportHumanoidCsvBtn) exportHumanoidCsvBtn.addEventListener('click', exportHumanoidCsvDataset);
       exportPdfBtn.addEventListener('click', exportReportPdf);
 
       window.addEventListener('resize', () => {

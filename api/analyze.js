@@ -19,6 +19,9 @@ import {
 } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
+import { screenVoiceWithQcWorker } from '../lib/voice/qcVoiceFilter.js';
+import { getLatestVoicePipelineSummary, ingestVoiceLabelText } from '../lib/voice/voicePipeline.js';
+import { getHumanoidCsvStats, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import {
   SECURITY_HEADERS,
   buildRateLimitHeaders,
@@ -240,6 +243,30 @@ async function runGroqAnalysis(metricsBody) {
     motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
     preprocQualityScore: Number(metricsBody.yoloPreprocMeta?.preprocQualityScore ?? 80),
   });
+  const voiceMetricsInput = metricsBody.suara || metricsBody.voiceMetrics || null;
+  const voiceQcSummary =
+    voiceMetricsInput && (voiceMetricsInput.transcript || voiceMetricsInput.acoustic)
+      ? screenVoiceWithQcWorker({
+          transcript: voiceMetricsInput.transcript || '',
+          acoustic: voiceMetricsInput.acoustic || {},
+          hintLocale: voiceMetricsInput.hintLocale || 'id',
+          strictEnIdOnly: Boolean(voiceMetricsInput.strictEnIdOnly),
+        })
+      : null;
+  if (voiceQcSummary?.transcript) {
+    ingestVoiceLabelText([voiceQcSummary]);
+    recordHumanoidCapture({
+      sourceApp: 'motionlens',
+      captureOrigin: 'realtime_capture',
+      faceMetrics: metricsBody.wajah || metricsBody.faceMetrics || {},
+      handMetrics: metricsBody.tangan_detail || metricsBody.handMetrics || {},
+      gesturePattern: metricsBody.pola_gerakan || metricsBody.gesturePattern || 'Statis',
+      motionIntensityPct: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+      classes: Array.isArray(metricsBody.kelas) ? metricsBody.kelas : [],
+      voiceMetrics: voiceQcSummary,
+    });
+  }
+  const voicePipeline = getLatestVoicePipelineSummary();
   const enrichedBody = {
     ...metricsBody,
     rustBridgeVerifiedScore: rustPreAiBridge.verifiedScore,
@@ -250,6 +277,18 @@ async function runGroqAnalysis(metricsBody) {
       meanDlConfidenceGain: deepPatternVerification.meanDlConfidenceGain,
       clientTrackedPatterns: metricsBody.deepPatternStats?.topTrackedPatterns || null,
     },
+    ...(voiceQcSummary
+      ? {
+          voiceQcSummary: {
+            detectedLanguage: voiceQcSummary.detectedLanguage,
+            detectedDialect: voiceQcSummary.detectedDialect,
+            qcStatus: voiceQcSummary.qcStatus,
+            normalizedIntent: voiceQcSummary.normalizedIntent,
+            distressScore: voiceQcSummary.distressScore,
+          },
+          voiceRlFusionWeights: voicePipeline.stages?.rl?.learnedPolicy?.fusionWeights || null,
+        }
+      : {}),
   };
   const cacheKey = computeAiCacheKey(metricsBody);
   const goPreCheck = triRuntimeHybrid.golangResilience || runGoBridge({
@@ -330,6 +369,9 @@ async function runGroqAnalysis(metricsBody) {
       },
       golangResilienceBridge: goSnapshot,
       deepPatternDetection: deepPatternVerification,
+      voiceQc: voiceQcSummary,
+      voicePipeline,
+      humanoidCsvStats: getHumanoidCsvStats(),
       inference: loopedEval,
     };
   };

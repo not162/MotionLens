@@ -570,3 +570,72 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     await ctx.close();
   }
 });
+
+test('6. Integrasi Suara QC Worker (EN/ID + Filter Jawa/Sunda/Dialek), Fusi Multimodal HazardBot, & CSV Humanoid', async () => {
+  const vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hazardbot-voice-csv-'));
+  const ctx = await createHazardBotContext({ vaultDir, llmTimeoutMs: 400 });
+  await new Promise((resolve) => ctx.server.listen(0, '127.0.0.1', resolve));
+  const addr = ctx.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Worker asset & 6-stage pipeline endpoint
+    const workerRes = await fetch(`${baseUrl}/qc-voice-worker.js`);
+    assert.equal(workerRes.status, 200);
+    const workerJs = await workerRes.text();
+    assert.ok(workerJs.includes('FILTERED_DIALECT_QUARANTINED'));
+
+    const pipeRes = await fetch(`${baseUrl}/api/voice/pipeline?epochs=24&episodes=24`);
+    assert.equal(pipeRes.status, 200);
+    const pipeJson = await pipeRes.json();
+    assert.equal(pipeJson.stages.rl.passed, true);
+    assert.ok(pipeJson.stages.validation.accuracyPct >= 75);
+
+    // 2. Ingest telemetri zona aman dulu agar state awal SAFE
+    await ctx.dispatchCommand('telemetry/evaluate', {
+      locale: 'id',
+      telemetry: {
+        timestampMs: Date.now(),
+        sensorOnline: true,
+        collision: { distanceMeters: 3.4 },
+        environment: { gasPpm: 2, temperatureC: 26 },
+      },
+    });
+
+    // 3. Evaluasi perintah suara Jawa darurat + capture wajah/tangan -> fusi menjadi E_STOP + terenkripsi PQC
+    const jvEvalRes = await fetch(`${baseUrl}/api/voice/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        locale: 'id',
+        transcript: 'mandheg ojo maju ana bahaya ning ngarep',
+        acoustic: { rms: 0.34, zcr: 0.24, snrDb: 20 },
+        faceMetrics: { expression: 'Terkejut / Mulut Terbuka', ear: 0.36, mar: 0.28, noseX: 0.45, noseY: 0.44 },
+        handMetrics: { handCount: 2, speedNormSec: 0.41, extendedFingers: 5, fingerMask: '11111', posture: 'dua tangan terbuka' },
+        gesturePattern: 'rapid_wave_emergency',
+      }),
+    });
+    assert.equal(jvEvalRes.status, 200);
+    const jvJson = await jvEvalRes.json();
+    assert.equal(jvJson.voiceQc.detectedLanguage, 'jv');
+    assert.equal(jvJson.voiceQc.normalizedIntent, 'EMERGENCY_STOP');
+    assert.equal(jvJson.safetyStatus.state, 'E_STOP');
+    assert.ok(jvJson.safetyStatus.triggers.some((t) => t.code === 'VOICE_EMERGENCY_STOP'));
+
+    // 4. Unduh CSV pelatihan humanoid & audit PQC storage
+    const csvRes = await fetch(`${baseUrl}/api/humanoid/csv`);
+    assert.equal(csvRes.status, 200);
+    assert.match(csvRes.headers.get('content-type') || '', /text\/csv/);
+    const csvText = await csvRes.text();
+    assert.ok(csvText.includes('target_arm_speed_scale') && csvText.includes('mandheg ojo maju'));
+
+    const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
+    assert.ok(hbHtml.includes('hbVoiceMicBtn') && hbHtml.includes('downloadHumanoidCsvBtn') && hbHtml.includes('/qc-voice-worker.js'));
+
+    const auditStorage = await (await fetch(`${baseUrl}/api/audit?storeName=data_storage`)).json();
+    assert.equal(auditStorage.integrityVerified, true);
+    assert.ok(auditStorage.count >= 1);
+  } finally {
+    await ctx.close();
+  }
+});

@@ -162,6 +162,27 @@
           <button id="evalActionBtn" class="btn-primary" type="button">Evaluasi Etika &amp; LLM</button>
         </div>
         <pre id="actionOutput"></pre>
+
+        <hr style="border:0; border-top:1px solid var(--border); margin:14px 0;">
+        <h2 style="font-size:1rem;">Deteksi Suara Real-Time (EN/ID + QC Dialek Jawa/Sunda) &amp; Fusi HazardBot</h2>
+        <div class="grid-2">
+          <div>
+            <label for="hbVoiceLangSelect">Mode Filter QC Worker</label>
+            <select id="hbVoiceLangSelect">
+              <option value="adaptive">Normalisasi Lintas Dialek (EN/ID/Jawa/Sunda)</option>
+              <option value="strict">Strict EN/ID Saja (Karantina Dialek Non-Darurat)</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button id="hbVoiceMicBtn" type="button" style="width:100%;">Suara Live: Mati</button>
+          </div>
+        </div>
+        <label for="hbVoiceInput" style="margin-top:8px;">Uji Ucapan Operator (EN / ID / Jawa / Sunda / Dialek)</label>
+        <input id="hbVoiceInput" type="text" value="mandheg ojo maju ana bahaya ning ngarep">
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="hbEvalVoiceBtn" class="btn-primary" type="button">Evaluasi Suara QC + Fusi Multimodal</button>
+        </div>
+        <pre id="hbVoiceOutput"></pre>
       </section>
     </div>
 
@@ -209,6 +230,7 @@
           <button type="button" data-store="data_storage" class="audit-btn">Verifikasi data_storage</button>
           <button type="button" data-store="data_access_log" class="audit-btn">Verifikasi data_access_log</button>
           <button type="button" data-store="review_log" class="audit-btn">Verifikasi review_log</button>
+          <button id="downloadHumanoidCsvBtn" type="button" class="btn-primary">Unduh CSV Humanoid (Wajah + Tangan + Suara)</button>
         </div>
       </div>
       <pre id="auditOutput"></pre>
@@ -578,6 +600,167 @@
 
       applyBioMirrorState();
       localeEl.addEventListener('change', refreshStatus);
+      let hbQcWorker = null;
+      let hbVoiceMicActive = false;
+      let hbSpeechRec = null;
+      let hbVoiceCtx = null;
+      let hbVoiceStream = null;
+      let hbVoiceTimer = null;
+      let hbLocaleToggle = 0;
+
+      function getHbQcWorker() {
+        if (!hbQcWorker && typeof Worker !== 'undefined') {
+          try {
+            hbQcWorker = new Worker('/qc-voice-worker.js');
+          } catch {
+            hbQcWorker = null;
+          }
+        }
+        return hbQcWorker;
+      }
+
+      async function evaluateHazardVoice(transcriptText, acoustic = { rms: 0.29, zcr: 0.21, snrDb: 20 }) {
+        const voiceOutEl = document.getElementById('hbVoiceOutput');
+        const strict = document.getElementById('hbVoiceLangSelect')?.value === 'strict';
+        const worker = getHbQcWorker();
+
+        if (worker) {
+          worker.postMessage({
+            type: 'PROCESS_VOICE',
+            payload: { transcript: transcriptText, acoustic, hintLocale: localeEl.value, strictEnIdOnly: strict },
+          });
+        }
+
+        try {
+          const data = await postJson('/api/voice/evaluate', {
+            locale: localeEl.value,
+            transcript: transcriptText,
+            acoustic,
+            strictEnIdOnly: strict,
+            gesturePattern: bioState?.lastLivenessScore ? 'liveness_active_hand_face' : 'voice_operator_input',
+            faceMetrics: {
+              expression: bioState?.lastLivenessScore > 0.5 ? 'Fokus / Liveness Aktif' : 'Netral',
+              ear: 0.29,
+              mar: acoustic.rms > 0.25 ? 0.22 : 0.08,
+              noseX: 0.5,
+              noseY: 0.45,
+            },
+            handMetrics: {
+              handCount: 1,
+              speedNormSec: acoustic.rms > 0.25 ? 0.34 : 0.08,
+              extendedFingers: acoustic.rms > 0.25 ? 5 : 2,
+              posture: acoustic.rms > 0.25 ? 'Terbuka (Darurat)' : 'Terkontrol',
+            },
+          });
+          if (voiceOutEl) {
+            voiceOutEl.textContent = JSON.stringify({
+              qcWorker: {
+                language: data?.voiceQc?.detectedLanguage,
+                dialect: data?.voiceQc?.detectedDialect,
+                qcStatus: data?.voiceQc?.qcStatus,
+                qcAction: data?.voiceQc?.qcAction,
+                intent: data?.voiceQc?.normalizedIntent,
+                distressScore: data?.voiceQc?.distressScore,
+              },
+              safetyDecision: data?.safetyStatus?.state,
+              multimodalFusion: data?.multimodalFusion,
+              humanoidCsvRows: data?.humanoidCsvStats?.rowCount,
+              rlVoiceFusionWeights: data?.voicePipeline?.stages?.rl?.learnedPolicy?.fusionWeights,
+            }, null, 2);
+          }
+          refreshStatus();
+        } catch (e) {
+          if (voiceOutEl) voiceOutEl.textContent = JSON.stringify({ error: e.message }, null, 2);
+        }
+      }
+
+      document.getElementById('hbEvalVoiceBtn')?.addEventListener('click', () => {
+        const text = document.getElementById('hbVoiceInput')?.value || '';
+        evaluateHazardVoice(text, { rms: 0.31, zcr: 0.22, snrDb: 20 });
+      });
+
+      document.getElementById('hbVoiceMicBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('hbVoiceMicBtn');
+        if (hbVoiceMicActive) {
+          hbVoiceMicActive = false;
+          if (hbVoiceTimer) { clearInterval(hbVoiceTimer); hbVoiceTimer = null; }
+          if (hbSpeechRec) { try { hbSpeechRec.stop(); } catch {} hbSpeechRec = null; }
+          if (hbVoiceStream) { hbVoiceStream.getTracks().forEach((t) => t.stop()); hbVoiceStream = null; }
+          if (hbVoiceCtx) { try { await hbVoiceCtx.close(); } catch {} hbVoiceCtx = null; }
+          if (btn) btn.textContent = 'Suara Live: Mati';
+          return;
+        }
+        try {
+          hbVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          hbVoiceCtx = new AudioCtx();
+          const src = hbVoiceCtx.createMediaStreamSource(hbVoiceStream);
+          const analyser = hbVoiceCtx.createAnalyser();
+          analyser.fftSize = 1024;
+          src.connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+          let latestText = '';
+          let latestTs = 0;
+
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRec) {
+            const loopRec = () => {
+              if (!hbVoiceMicActive) return;
+              hbSpeechRec = new SpeechRec();
+              hbSpeechRec.continuous = true;
+              hbSpeechRec.interimResults = true;
+              hbSpeechRec.lang = hbLocaleToggle % 2 === 0 ? 'id-ID' : 'en-US';
+              hbSpeechRec.onresult = (evt) => {
+                const r = evt.results[evt.results.length - 1];
+                if (r && r[0]?.transcript) {
+                  latestText = String(r[0].transcript).trim();
+                  latestTs = Date.now();
+                  const inp = document.getElementById('hbVoiceInput');
+                  if (inp) inp.value = latestText;
+                }
+              };
+              hbSpeechRec.onend = () => {
+                hbLocaleToggle += 1;
+                if (hbVoiceMicActive) loopRec();
+              };
+              try { hbSpeechRec.start(); } catch {}
+            };
+            hbVoiceMicActive = true;
+            loopRec();
+          } else {
+            hbVoiceMicActive = true;
+          }
+
+          hbVoiceTimer = setInterval(() => {
+            if (!hbVoiceMicActive) return;
+            analyser.getFloatTimeDomainData(buf);
+            let sq = 0;
+            let zc = 0;
+            for (let i = 0; i < buf.length; i += 1) {
+              sq += buf[i] * buf[i];
+              if (i > 0 && ((buf[i - 1] >= 0 && buf[i] < 0) || (buf[i - 1] < 0 && buf[i] >= 0))) zc += 1;
+            }
+            const rms = Math.sqrt(sq / buf.length);
+            const zcr = zc / buf.length;
+            const snrDb = rms > 0.002 ? Math.min(38, 20 * Math.log10(rms / 0.004)) : 4;
+            const activeText = Date.now() - latestTs < 4500 ? latestText : '';
+            if (activeText || rms > 0.03) {
+              evaluateHazardVoice(activeText, { rms, zcr, snrDb });
+            }
+          }, 800);
+          if (btn) btn.textContent = 'Suara Live: Aktif (EN/ID + QC)';
+        } catch (err) {
+          hbVoiceMicActive = false;
+          if (btn) btn.textContent = 'Suara Live: Mati';
+          const voiceOutEl = document.getElementById('hbVoiceOutput');
+          if (voiceOutEl) voiceOutEl.textContent = JSON.stringify({ error: err?.message || 'Mic error' }, null, 2);
+        }
+      });
+
+      document.getElementById('downloadHumanoidCsvBtn')?.addEventListener('click', () => {
+        window.location.href = '/api/humanoid/csv';
+      });
+
       refreshStatus();
     })();
   </script>

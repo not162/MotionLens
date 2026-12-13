@@ -35,7 +35,16 @@ import {
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
+  screenVoiceWithQcWorker,
+  ingestVoiceLabelText,
+  runVoiceSixStagePipeline,
+  getLatestVoicePipelineSummary,
 } from './rl/benchmark.js';
+import {
+  recordHumanoidCapture,
+  getHumanoidCsvStats,
+  exportHumanoidTrainingCsv,
+} from './robotics/humanoidCsvLogger.js';
 import { probeDeviceSupport } from './ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
@@ -187,6 +196,26 @@ export async function createHazardBotContext(options = {}) {
       await stateStore.set('safety', 'latest_telemetry', telemetry);
       const safetyStatus = evaluateMultisensorSafety(telemetry, culturalManager, { locale });
 
+      recordHumanoidCapture({
+        sourceApp: 'hazard-bot',
+        captureOrigin: 'realtime_capture',
+        faceMetrics: telemetry.faceMetrics || {},
+        handMetrics: telemetry.handMetrics || {},
+        gesturePattern: telemetry.gesturePattern || 'hazard_multisensor',
+        motionIntensityPct: telemetry.visionFlow?.meanFlowMagnitude
+          ? Math.min(100, Number(telemetry.visionFlow.meanFlowMagnitude) * 20)
+          : 12,
+        classes: Array.isArray(telemetry.classes) ? telemetry.classes : ['person'],
+        voiceMetrics: safetyStatus.voiceQc || telemetry.voice || null,
+        hazardState: safetyStatus.state,
+      });
+
+      if (safetyStatus.voiceQc?.transcript) {
+        ingestVoiceLabelText([safetyStatus.voiceQc], {
+          strictEnIdOnly: Boolean(telemetry.voice?.strictEnIdOnly),
+        });
+      }
+
       if (safetyStatus.state !== 'SAFE') {
         await storage.appendEncryptedRecord(
           'data_storage',
@@ -195,7 +224,68 @@ export async function createHazardBotContext(options = {}) {
         );
       }
 
-      return { safetyStatus, telemetry };
+      return {
+        safetyStatus,
+        telemetry,
+        voicePipeline: getLatestVoicePipelineSummary(),
+        humanoidCsvStats: getHumanoidCsvStats(),
+      };
+    }
+
+    if (route === 'voice/evaluate') {
+      const latestTelemetry = (await stateStore.get('safety', 'latest_telemetry')) || {};
+      const voiceQc = screenVoiceWithQcWorker({
+        transcript: String(body.transcript || body.text || ''),
+        acoustic: body.acoustic || {},
+        hintLocale: body.hintLocale || locale,
+        strictEnIdOnly: Boolean(body.strictEnIdOnly),
+      });
+      if (voiceQc.transcript) {
+        ingestVoiceLabelText([voiceQc], { strictEnIdOnly: Boolean(body.strictEnIdOnly) });
+      }
+      const mergedTelemetry = {
+        ...latestTelemetry,
+        timestampMs: Date.now(),
+        sensorOnline: latestTelemetry.sensorOnline ?? true,
+        voice: voiceQc,
+        faceMetrics: body.faceMetrics || latestTelemetry.faceMetrics || {},
+        handMetrics: body.handMetrics || latestTelemetry.handMetrics || {},
+        gesturePattern: body.gesturePattern || latestTelemetry.gesturePattern || 'voice_realtime_fusion',
+      };
+      await stateStore.set('safety', 'latest_telemetry', mergedTelemetry);
+      const safetyStatus = evaluateMultisensorSafety(mergedTelemetry, culturalManager, { locale });
+      const humanoidRow = recordHumanoidCapture({
+        sourceApp: 'hazard-bot',
+        captureOrigin: 'realtime_capture',
+        faceMetrics: mergedTelemetry.faceMetrics,
+        handMetrics: mergedTelemetry.handMetrics,
+        gesturePattern: mergedTelemetry.gesturePattern,
+        motionIntensityPct: Number(body.motionIntensityPct ?? 14),
+        classes: Array.isArray(body.classes) ? body.classes : ['person'],
+        voiceMetrics: voiceQc,
+        hazardState: safetyStatus.state,
+      });
+      await storage.appendEncryptedRecord(
+        'data_storage',
+        { kind: 'voice_multimodal_capture', voiceQc, safetyState: safetyStatus.state, humanoidRow },
+        { recordType: 'voice_multimodal_event', actor }
+      );
+      return {
+        voiceQc,
+        safetyStatus,
+        multimodalFusion: safetyStatus.multimodalFusion,
+        voicePipeline: runVoiceSixStagePipeline({ epochs: 28, rlEpisodes: 28, seed: 42 }),
+        humanoidCsvStats: getHumanoidCsvStats(),
+      };
+    }
+
+    if (route === 'humanoid/record') {
+      const row = recordHumanoidCapture({
+        ...body,
+        sourceApp: body.sourceApp || 'hazard-bot',
+        captureOrigin: 'realtime_capture',
+      });
+      return { row, stats: getHumanoidCsvStats() };
     }
 
     if (route === 'action/evaluate') {
@@ -211,6 +301,7 @@ export async function createHazardBotContext(options = {}) {
         locale,
         actor,
         hasValidOverride,
+        voiceQc: safetyStatus?.voiceQc || body.voiceQc || null,
       });
       const featuresVec = [
         safetyStatus?.inSafeZone ? 78 : 25,
@@ -526,6 +617,30 @@ export async function createHazardBotContext(options = {}) {
         return exportRustTrainingDataset({ algo, seed });
       }
 
+      if (action === 'voice_qc') {
+        return screenVoiceWithQcWorker({
+          transcript: String(body?.text || body?.transcript || 'mandheg ojo maju'),
+          acoustic: body?.acoustic || {},
+          strictEnIdOnly: Boolean(body?.strictEnIdOnly),
+        });
+      }
+
+      if (action === 'voice_pipeline' || action === 'voice_rl') {
+        return runVoiceSixStagePipeline({
+          epochs: Number(body?.epochs ?? 28) || 28,
+          rlEpisodes: Number(body?.episodes ?? 28) || 28,
+          seed,
+        });
+      }
+
+      if (action === 'humanoid_csv') {
+        return {
+          ...getHumanoidCsvStats(),
+          csvPreview: exportHumanoidTrainingCsv({ limit: 20 }),
+          downloadUrl: '/api/humanoid/csv',
+        };
+      }
+
       const err = new Error(`Aksi RL tidak dikenal: ${action}`);
       err.statusCode = 400;
       throw err;
@@ -588,6 +703,13 @@ export async function createHazardBotContext(options = {}) {
         object: searchParams.get('object'),
         motion: searchParams.get('motion'),
         hands: searchParams.get('hands'),
+        text: searchParams.get('text'),
+        strict: searchParams.get('strict'),
+        rms: searchParams.get('rms'),
+        zcr: searchParams.get('zcr'),
+        snrDb: searchParams.get('snrDb'),
+        epochs: searchParams.get('epochs'),
+        episodes: searchParams.get('episodes'),
         locale,
       });
       return { status: 200, payload };
@@ -599,6 +721,27 @@ export async function createHazardBotContext(options = {}) {
         locale,
       });
       return { status: 200, payload };
+    }
+
+    if (pathname === '/api/voice/pipeline') {
+      return {
+        status: 200,
+        payload: runVoiceSixStagePipeline({
+          epochs: Number(searchParams.get('epochs') ?? 28) || 28,
+          rlEpisodes: Number(searchParams.get('episodes') ?? 28) || 28,
+          seed: Number(searchParams.get('seed') ?? 42) || 42,
+        }),
+      };
+    }
+
+    if (pathname === '/api/humanoid/csv') {
+      return {
+        status: 200,
+        payload: {
+          ...getHumanoidCsvStats(),
+          csvPreview: exportHumanoidTrainingCsv({ limit: 25 }),
+        },
+      };
     }
 
     if (pathname === '/api/audit') {
@@ -698,6 +841,26 @@ export async function createHazardBotContext(options = {}) {
         });
       }
 
+      if (request.method === 'GET' && (pathname === '/qc-voice-worker.js' || pathname === '/worker/qc-voice-worker.js')) {
+        const workerJs = await fs.readFile(path.join(rootDir, 'public', 'qc-voice-worker.js'), 'utf8');
+        return new Response(workerJs, {
+          status: 200,
+          headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+        });
+      }
+
+      if (request.method === 'GET' && pathname === '/api/humanoid/csv' && url.searchParams.get('format') !== 'json') {
+        const csvText = exportHumanoidTrainingCsv({ limit: 512 });
+        return new Response(csvText, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="hazardbot_humanoid_training.csv"',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
       if (request.method === 'GET' && pathname.startsWith('/api')) {
         const getResult = await handleGetApiRoute(pathname, url.searchParams);
         if (getResult) {
@@ -779,6 +942,24 @@ export async function createHazardBotContext(options = {}) {
         const html = await fs.readFile(path.join(rootDir, 'public', 'index.html'), 'utf8');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(html);
+        return;
+      }
+
+      if (req.method === 'GET' && (pathname === '/qc-voice-worker.js' || pathname === '/worker/qc-voice-worker.js')) {
+        const workerJs = await fs.readFile(path.join(rootDir, 'public', 'qc-voice-worker.js'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end(workerJs);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/humanoid/csv' && url.searchParams.get('format') !== 'json') {
+        const csvText = exportHumanoidTrainingCsv({ limit: 512 });
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="hazardbot_humanoid_training.csv"',
+          'Cache-Control': 'no-store',
+        });
+        res.end(csvText);
         return;
       }
 

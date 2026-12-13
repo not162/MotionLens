@@ -38,7 +38,8 @@ self.addEventListener('fetch', (event) => {
     (url.pathname === '/' ||
       url.pathname === '/index.html' ||
       url.pathname === '/uji-layar.html' ||
-      url.pathname === '/worker/vision-worker.js');
+      url.pathname === '/worker/vision-worker.js' ||
+      url.pathname === '/worker/qc-voice-worker.js');
 
   if (!isCdnAsset && !isLocalShell) return;
 

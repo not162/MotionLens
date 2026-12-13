@@ -29,6 +29,10 @@ Di balik layar, orkestrasi tri-runtime **Python OpenCV/NumPy** (`python/analyzer
 - **Penguatan Deteksi Objek Real-Time dengan Deep Learning & Pattern Recognition (`worker/vision-worker.js`, `python/dl_pattern_detector.py`, `lib/ml/deepPatternDetector.js`)**:
   - **Web Worker Real-Time**: Mengekstrak 32-D *Deep CNN Appearance Embedding* dari layer konvolusi `MobileNet`, mencocokkan track lintas-frame memakai gabungan IoU + *Cosine Similarity*, melakukan *velocity-based occlusion/blur recovery* untuk memulihkan objek yang sempat berkedip hilang, menempelkan tag pola objek (`Dalam Genggaman`, `Mendekat`, `Bergerak Cepat`, `Terpulihkan Pola`, `Stabil`), dan menekan duplikasi kotak dengan *Class-Aware Soft-NMS*.
   - **PyTorch & Node Serverless**: `DeepPatternRefinerNet` (`torch.nn` SE-Channel Attention + LayerNorm + GELU) serta *Co-Occurrence Pattern Graph* memvalidasi ulang skor kepercayaan & konteks interaksi objek–tangan–wajah lewat `/api/rl?action=deep_pattern` dan `/api/bridge?action=deep_pattern`.
+- **Voice Detection (EN/ID), QC Worker Filter Dialek (Jawa/Sunda/Daerah), Pipeline 6-Tahap + RL, & Dataset CSV Humanoid**:
+  - **Voice + QC Worker (`worker/qc-voice-worker.js`, `lib/voice/qcVoiceFilter.js`)**: Mendeteksi suara *real-time* Bahasa Inggris (`en`) dan Bahasa Indonesia (`id`), menyaring audio berkualitas rendah (RMS/SNR dB), serta mengidentifikasi/menyaring dialek **Jawa** (`jv-ngoko`/`jv-krama`), **Sunda** (`su-lemes`/`su-loma`), dan **Indonesia berdialek** (`Betawi`, `Medan`, `Timur`, `Makassar`) — menormalisasi perintah keselamatan sambil dapat mengkarantina obrolan dialek pada mode *strict*.
+  - **Pipeline 6-Tahap + RL (`lib/voice/voicePipeline.js`)**: Menjalankan `Pre-Train` (contrastive acoustic priors) → `Label Text` (korpus + ingest real-time) → `Train` (Softmax 2-head Cosine LR) → `Post-Training` (DPO safety + Temperature Scaling) → `Validation` (audit Rust Bridge) → `RL` (`VoiceMultimodalSafetyEnv` untuk bobot fusi suara + tangan + wajah).
+  - **Fusi HazardBot & Dataset CSV Humanoid (`lib/robotics/humanoidCsvLogger.js`, `python/humanoid_csv_trainer.py`)**: Menghubungkan suara *real-time* dengan kecepatan tangan, ekspresi wajah (`EAR`/`MAR`/`noseX`/`noseY`), dan keselamatan `HazardBot` (`/api/voice/evaluate`), serta mengekspor **CSV RFC 4180** (`target_arm_speed_scale`, `target_gripper_compliance`, `target_head_yaw_norm`) untuk pelatihan robotika humanoid menggunakan PyTorch Behavior Cloning (`python/humanoid_csv_trainer.py`).
 - **YOLO Ultralytics Pre-Processing & Train-Labelling Segmentasi (`python/yolo_preproc.py`, `lib/cv/yoloPreproc.js`, `lib/ml/segLabelTrainer.js`)**:
   - **Pre-Processing Deteksi (`ultralytics 8.4+` / Web Worker)**: Adaptive Gamma + LAB CLAHE + Bilateral Denoise + Ultralytics `LetterBox 640×640 stride=32` (`pad=114`) sebelum deteksi gambar untuk meningkatkan kontras di kondisi pencahayaan redup atau silau, plus menghasilkan poligon ternormalisasi format **Ultralytics YOLO Seg (`.txt`)**.
   - **Improved RL & Train-Labelling Segmentasi (`lib/rl/algorithms.js`, `lib/rl/environments.js`, `lib/ml/segLabelTrainer.js`)**: Penjadwalan *Cosine LR Annealing*, *Normalized GAE*, *TD-Priority Weighting*, serta `VisionSegCalibratorRL` untuk mengoptimalkan gerbang kepercayaan, suhu softmax, dan parameter CLAHE; menyaring sampel `HUMAN_VERIFIED`, `AUTO_VERIFIED`, dan antrean `NEEDS_REVIEW`, lalu melatih kalibrasi 7 kelas segmentasi (split Train 80% / Val 20%) dengan evaluasi `valMeanIoU`, `valMeanDice`, dan verifikasi Rust.
@@ -41,8 +45,9 @@ motionlens/
   uji-layar.html      -> Halaman utilitas terpisah untuk uji layar (dead pixel, stuck pixel, backlight bleeding)
   sw.js               -> Service Worker cache shell & pustaka CDN terkunci (tanpa caching /api/*)
   worker/
-    vision-worker.js  -> Web Worker inferensi TF.js + segmentasi deterministik 80x60 + Cache Storage bobot model
-  package.json        -> {"name":"motionlens","private":true,"type":"module"}
+    vision-worker.js    -> Web Worker inferensi TF.js + segmentasi deterministik 80x60 + Cache Storage bobot model
+    qc-voice-worker.js  -> Web Worker QC sinyal audio & penyaring dialek (EN/ID/Jawa/Sunda/Dialek ID)
+  package.json          -> {"name":"motionlens","private":true,"type":"module"}
   api/
     analyze.js        -> Serverless Function GET & POST (Groq qwen/qwen3.8-27b + Rate Limiter + Rust AI Bridge)
     bridge.js         -> Unified Rust Bridge endpoint (Python -> Rust -> Training/AI/CV & Benchmark Akurasi)
@@ -50,6 +55,8 @@ motionlens/
   lib/
     taxonomy.js       -> Klasifikasi person/fruit/living_other/object_non_living
     bridge/           -> rustBridge.js (native Rust subprocess + identik specification engine)
+    voice/            -> qcVoiceFilter.js & voicePipeline.js (QC dialek + 6-Stage ML + VoiceMultimodalSafetyEnv RL)
+    robotics/         -> humanoidCsvLogger.js (capture wajah/tangan/gerak/suara ke CSV RFC 4180)
     benchmark/        -> accuracy.js (benchmark mIoU 80x60, MAE/RMSE, Precision/Recall/F1, paritas)
     security/         -> rateLimiter.js (sliding-window, burst guard, header X-RateLimit-*, sensor secret)
     ml/               -> loopedTransformer.js & probabilisticSeg.js (probe device, 10 math priors, pre/train/post-train)
@@ -58,6 +65,7 @@ motionlens/
     analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy) + flag --bridge-rust
     yolo_preproc.py   -> Pre-processing Ultralytics YOLO (Gamma, CLAHE, LetterBox 640x640) & ekspor label segmen .txt
     dl_pattern_detector.py -> Jaringan PyTorch SE-Attention + Pattern Recognition Soft-NMS
+    humanoid_csv_trainer.py -> Pelatih PyTorch Behavior Cloning dari dataset CSV multimodal humanoid
     gpt4_looped_engine.py -> Mesin Python Looped Transformer Mini + GPT-4 Mini
   rust/
     Cargo.toml        -> Crate motionlens_bridge / binary scorer (serde_json)
@@ -86,7 +94,10 @@ motionlens/
 - `GET /api/rl?action=probabilistic_seg&person=20&hand=10&motion=16` — Estimasi posterior Softmax & entropi Shannon segmentasi probabilistik.
 - `GET /api/rl?action=yolo_preproc&luma=84&std=31` — Simulasi/eksekusi pre-processing YOLO Ultralytics (Gamma, CLAHE, LetterBox 640×640).
 - `GET /api/rl?action=seg_labelling&epochs=16&seed=42` — Jalankan pipeline lengkap YOLO Pre-Processing → RL VisionSeg Calibration → Train-Labelling Segmentasi (`valMeanIoU`, `valMeanDice`, format `.txt`) & verifikasi Rust.
-- `POST /api/rl` (`{"action":"camera_capture",...}`) — Ingest dataset fitur kamera real-time + `yoloPreprocMeta` & `yoloSegAnnotations` ke pipeline pre-train → train-labelling segmentasi → post-train.
+- `GET /api/rl?action=voice_qc&text=mandheg+ojo+maju` — Evaluasi QC Worker suara (EN/ID + filter dialek Jawa/Sunda/daerah).
+- `GET /api/rl?action=voice_pipeline&epochs=32&episodes=36` — Jalankan pipeline 6-tahap suara (`pretrain`, `labelText`, `train`, `postTraining`, `validation`, `rl`).
+- `GET /api/rl?action=humanoid_csv&format=csv` — Unduh dataset CSV multimodal (wajah + tangan + gerak + suara) untuk pelatihan robotika humanoid.
+- `POST /api/rl` (`{"action":"camera_capture",...}`) — Ingest dataset fitur kamera + suara real-time ke pipeline pre-train → train-labelling segmentasi → post-train & pencatat CSV humanoid.
 
 ## Deploy Terpisah Preview vs Production (Vercel)
 

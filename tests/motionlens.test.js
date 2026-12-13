@@ -911,3 +911,146 @@ test('12. Verifikasi Deep Learning (PyTorch SE-Attention & MobileNet Embedding) 
       workerCode.includes('deepPatternStats')
   );
 });
+
+test('13. Verifikasi Voice Detection (EN/ID + QC Worker Dialek Jawa/Sunda/Daerah), 6-Stage ML+RL, & Export CSV Humanoid + PyTorch Trainer', async () => {
+  const vm = await import('node:vm');
+  const { execFileSync } = await import('node:child_process');
+  const { screenVoiceWithQcWorker } = await import('../lib/voice/qcVoiceFilter.js');
+  const { runVoiceSixStagePipeline, resetVoicePipelineStoreForTest } = await import('../lib/voice/voicePipeline.js');
+  const { resetHumanoidCaptureForTest } = await import('../lib/robotics/humanoidCsvLogger.js');
+
+  resetVoicePipelineStoreForTest();
+  resetHumanoidCaptureForTest({ seedAnchors: true });
+
+  // 1. QC Worker Screening: EN, ID baku, Jawa, Sunda, Dialek Indonesia, dan penolakan SNR rendah
+  const enStop = screenVoiceWithQcWorker({ transcript: 'emergency stop robot now', acoustic: { rms: 0.32, zcr: 0.22, snrDb: 21 } });
+  assert.equal(enStop.detectedLanguage, 'en');
+  assert.equal(enStop.normalizedIntent, 'EMERGENCY_STOP');
+  assert.equal(enStop.allowedForPipeline, true);
+
+  const idStop = screenVoiceWithQcWorker({ transcript: 'hentikan mesin bahaya sekarang', acoustic: { rms: 0.31, zcr: 0.21, snrDb: 20 } });
+  assert.equal(idStop.detectedLanguage, 'id');
+  assert.equal(idStop.normalizedIntent, 'EMERGENCY_STOP');
+  assert.equal(idStop.allowedForPipeline, true);
+
+  const jvChatStrict = screenVoiceWithQcWorker({
+    transcript: 'piye kabare sampeyan wis mangan opo durung',
+    acoustic: { rms: 0.14, zcr: 0.09, snrDb: 20 },
+    strictEnIdOnly: true,
+  });
+  assert.equal(jvChatStrict.detectedLanguage, 'jv');
+  assert.equal(jvChatStrict.qcAction, 'FILTERED_DIALECT_QUARANTINED');
+  assert.equal(jvChatStrict.allowedForPipeline, false);
+
+  const jvEmergency = screenVoiceWithQcWorker({
+    transcript: 'mandheg ojo maju ana bahaya ning ngarep',
+    acoustic: { rms: 0.33, zcr: 0.22, snrDb: 19 },
+    strictEnIdOnly: true,
+  });
+  assert.equal(jvEmergency.detectedLanguage, 'jv');
+  assert.equal(jvEmergency.normalizedIntent, 'EMERGENCY_STOP');
+  assert.equal(jvEmergency.allowedForPipeline, true);
+
+  const suChatStrict = screenVoiceWithQcWorker({
+    transcript: 'kumaha damang urang teh rek ngobrol heula euy',
+    acoustic: { rms: 0.13, zcr: 0.09, snrDb: 20 },
+    strictEnIdOnly: true,
+  });
+  assert.equal(suChatStrict.detectedLanguage, 'su');
+  assert.equal(suChatStrict.qcAction, 'FILTERED_DIALECT_QUARANTINED');
+
+  const betawiStrict = screenVoiceWithQcWorker({
+    transcript: 'gimana sih lu kok kabelnya di situ dong',
+    acoustic: { rms: 0.14, zcr: 0.09, snrDb: 20 },
+    strictEnIdOnly: true,
+  });
+  assert.equal(betawiStrict.detectedDialect, 'indonesia-betawi');
+  assert.equal(betawiStrict.qcAction, 'FILTERED_DIALECT_QUARANTINED');
+
+  const badAudio = screenVoiceWithQcWorker({ transcript: 'aman lanjut', acoustic: { rms: 0.002, zcr: 0.02, snrDb: 3 } });
+  assert.equal(badAudio.qcAction, 'REJECT_AUDIO_QUALITY');
+  assert.equal(badAudio.allowedForPipeline, false);
+
+  // 2. Pipeline 6-Tahap Suara: Pre-train -> Label Text -> Train -> Post-training -> Validation -> RL
+  const pipe = runVoiceSixStagePipeline({ epochs: 32, rlEpisodes: 36, seed: 42 });
+  assert.ok(pipe.stages.pretrain.contrastiveSeparation > 0);
+  assert.ok(pipe.stages.labelText.totalSamples >= 25);
+  assert.ok(pipe.stages.train.intentFinalLoss <= pipe.stages.train.intentInitialLoss);
+  assert.ok(pipe.stages.postTraining.eceAfter <= pipe.stages.postTraining.eceBefore + 1e-6);
+  assert.ok(pipe.stages.validation.accuracyPct >= 75);
+  assert.ok(pipe.stages.validation.rustVerifiedScore > 50);
+  assert.equal(pipe.stages.rl.passed, true);
+  const fw = pipe.stages.rl.learnedPolicy.fusionWeights;
+  assert.ok(Math.abs(fw.voice + fw.hand + fw.face - 1.0) < 0.01);
+
+  // 3. Uji Endpoint /api/rl pada cold store (voice_qc dipanggil sebelum voice_pipeline, lalu camera_capture + suara -> humanoid_csv)
+  resetVoicePipelineStoreForTest();
+  const qcRes = await rlHandler.fetch(new Request('https://localhost/api/rl?action=voice_qc&text=eureun+ulah+maju'));
+  assert.equal(qcRes.status, 200);
+  const qcJson = await qcRes.json();
+  assert.equal(qcJson.detectedLanguage, 'su');
+  assert.equal(qcJson.normalizedIntent, 'EMERGENCY_STOP');
+
+  const pipeAfterQcRes = await rlHandler.fetch(new Request('https://localhost/api/rl?action=voice_pipeline&epochs=28&episodes=28'));
+  assert.equal(pipeAfterQcRes.status, 200);
+  const pipeAfterQcJson = await pipeAfterQcRes.json();
+  assert.ok(pipeAfterQcJson.stages.validation.accuracyPct >= 75);
+  assert.equal(pipeAfterQcJson.stages.rl.passed, true);
+
+  const camVoiceRes = await rlHandler.fetch(
+    new Request('https://localhost/api/rl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'camera_capture',
+        captureDataset: [{ f: [68, 84, 60, 100], polarity: 'good', trigger: 'multimodal_voice_test' }],
+        ratiosPct: { person: 22, hand: 10, motion: 18 },
+        motionIntensity: 18,
+        handCount: 1,
+        classes: ['person', 'apple'],
+        faceMetrics: { detected: true, expression: 'Terkejut / Mulut Terbuka', ear: 0.34, mar: 0.25, noseX: 0.44, noseY: 0.46, noseCentered: true },
+        handMetrics: { handCount: 1, speedNormSec: 0.31, extendedFingers: 5, fingerMask: '11111', posture: 'terbuka (5 jari)' },
+        gesturePattern: 'Melambai / Osilasi Tangan',
+        voiceMetrics: { transcript: 'mandheg ojo maju', acoustic: { rms: 0.32, zcr: 0.22, snrDb: 20 } },
+      }),
+    })
+  );
+  assert.equal(camVoiceRes.status, 200);
+  const camVoiceJson = await camVoiceRes.json();
+  assert.equal(camVoiceJson.voiceQc.detectedLanguage, 'jv');
+  assert.ok(camVoiceJson.humanoidCsvStats.rowCount >= 5);
+
+  const csvRes = await rlHandler.fetch(new Request('https://localhost/api/rl?action=humanoid_csv&format=csv'));
+  assert.equal(csvRes.status, 200);
+  assert.match(csvRes.headers.get('content-type') || '', /text\/csv/);
+  const csvText = await csvRes.text();
+  assert.ok(csvText.includes('target_arm_speed_scale') && csvText.includes('mandheg ojo maju'));
+
+  // 4. Latih trainer Python Behavior Cloning pada CSV hasil ekspor
+  const tmpCsv = path.join(ROOT_DIR, 'tests', '.tmp_humanoid_test.csv');
+  await fs.writeFile(tmpCsv, csvText, 'utf8');
+  try {
+    const pyOut = execFileSync('python', [path.join(ROOT_DIR, 'python', 'humanoid_csv_trainer.py'), tmpCsv], { encoding: 'utf8', timeout: 25000 });
+    const pyJson = JSON.parse(pyOut.trim());
+    assert.ok(pyJson.rowsLoaded >= 5);
+    assert.equal(pyJson.converged, true);
+    assert.ok(pyJson.lossFinal <= pyJson.lossInitial);
+  } finally {
+    await fs.rm(tmpCsv, { force: true });
+  }
+
+  // 5. Audit sintaks QC Voice Worker & UI Light-Theme + Tombol CSV Humanoid di index.html
+  const qcWorkerSrc = await fs.readFile(path.join(ROOT_DIR, 'worker', 'qc-voice-worker.js'), 'utf8');
+  assert.doesNotThrow(() => new vm.Script(qcWorkerSrc, { filename: 'worker/qc-voice-worker.js' }));
+
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes('voiceMicBtn') && html.includes('exportHumanoidCsvBtn') && html.includes('/worker/qc-voice-worker.js'));
+  assert.equal(html.includes('Posisi Produk:'), false);
+  const scriptMatch = html.match(/<script>\s*\(\(\)\s*=>\s*\{[\s\S]*?\)\(\);\s*<\/script>/i);
+  assert.ok(scriptMatch);
+  const innerScript = scriptMatch[0].replace(/^<script>|<\/script>$/gi, '');
+  assert.doesNotThrow(() => new vm.Script(innerScript, { filename: 'index.html' }));
+
+  resetVoicePipelineStoreForTest();
+  resetHumanoidCaptureForTest({ seedAnchors: false });
+});

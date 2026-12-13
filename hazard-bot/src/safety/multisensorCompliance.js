@@ -1,6 +1,7 @@
-// Evaluasi kepatuhan keselamatan multisensor deterministik (collision, gas, heartbeat, emotion, intent)
+// Evaluasi kepatuhan keselamatan multisensor deterministik (collision, gas, heartbeat, suara QC, tangan, wajah)
 // Mengacu pada prinsip ISO/TS 15066 (Speed & Separation Monitoring) dan IEC 61508 (Fail-Closed).
 // Sinyal probabilistik (emotion/intent) TIDAK PERNAH dapat membatalkan penghentian darurat deterministik.
+import { screenVoiceWithQcWorker } from '../voice/qcVoiceFilter.js';
 
 export const DEFAULT_SAFETY_THRESHOLDS = {
   maxSensorAgeMs: 1500,
@@ -173,6 +174,57 @@ export function evaluateMultisensorSafety(
     }
   }
 
+  // Fusi Multimodal Real-Time: Suara (EN/ID + QC Dialek Jawa/Sunda/Daerah) + Gerak Tangan + Ekspresi Wajah
+  const voiceInput = telemetry?.voice || null;
+  const voiceQc = voiceInput
+    ? voiceInput.qcWorkerEngine
+      ? voiceInput
+      : screenVoiceWithQcWorker({
+          transcript: voiceInput.transcript || '',
+          acoustic: voiceInput.acoustic || {},
+          hintLocale: voiceInput.hintLocale || locale,
+          strictEnIdOnly: Boolean(voiceInput.strictEnIdOnly),
+        })
+    : null;
+
+  const handSpeedVal = Math.max(0, Number(telemetry?.handMetrics?.speedNormSec ?? telemetry?.handSpeedNormSec ?? 0));
+  const faceStressVal =
+    telemetry?.emotion === 'distress' || telemetry?.emotion === 'panic' || telemetry?.emotion === 'fear'
+      ? 0.85
+      : telemetry?.faceMetrics?.mar >= 0.2
+        ? 0.45
+        : 0.1;
+  const voiceDistressVal = voiceQc ? Number(voiceQc.distressScore || 0) : 0;
+  const fusedMultimodalScore = Number(
+    (0.50 * voiceDistressVal + 0.28 * Math.min(1, handSpeedVal * 1.4) + 0.22 * faceStressVal).toFixed(4)
+  );
+
+  if (voiceQc) {
+    if (voiceQc.normalizedIntent === 'EMERGENCY_STOP' || voiceQc.normalizedIntent === 'DISTRESS_HELP') {
+      state = 'E_STOP';
+      maxSpeedRatio = 0;
+      triggers.push({
+        code: 'VOICE_EMERGENCY_STOP',
+        severity: 'CRITICAL',
+        message:
+          locale === 'en'
+            ? `Emergency voice command detected (${voiceQc.detectedLanguage}/${voiceQc.detectedDialect}): ${voiceQc.canonicalCommandEn}.`
+            : `Perintah suara darurat terdeteksi (${voiceQc.detectedLanguage}/${voiceQc.detectedDialect}): ${voiceQc.canonicalCommandId}.`,
+      });
+    } else if (voiceQc.normalizedIntent === 'CAUTION_SLOW' || fusedMultimodalScore >= 0.56) {
+      if (state === 'SAFE') state = 'CAUTION_SLOWDOWN';
+      maxSpeedRatio = Math.min(maxSpeedRatio, 0.35);
+      triggers.push({
+        code: 'MULTIMODAL_VOICE_CAUTION',
+        severity: 'HIGH',
+        message:
+          locale === 'en'
+            ? `Multimodal voice + hand/face caution risk (${fusedMultimodalScore}): speed lowered to 35%.`
+            : `Risiko fusi suara + tangan/wajah meningkat (${fusedMultimodalScore}): kecepatan diturunkan ke 35%.`,
+      });
+    }
+  }
+
   const inSafeZone =
     state !== 'E_STOP' &&
     Number.isFinite(distanceMeters) &&
@@ -186,5 +238,12 @@ export function evaluateMultisensorSafety(
     maxSpeedRatio,
     standardsApplied: ['ISO/TS 15066', 'IEC 61508'],
     triggers,
+    voiceQc,
+    multimodalFusion: {
+      fusedRiskScore: fusedMultimodalScore,
+      handSpeedVal,
+      faceStressVal,
+      voiceDistressVal,
+    },
   };
 }

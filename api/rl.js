@@ -17,7 +17,13 @@ import {
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
+  screenVoiceWithQcWorker,
+  ingestVoiceLabelText,
+  runVoiceSixStagePipeline,
+  getLatestVoicePipelineSummary,
+  getHumanoidCsvStats,
 } from '../lib/rl/benchmark.js';
+import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
 import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
@@ -71,6 +77,9 @@ function handleAction(action, params) {
         yoloPreproc: 'GET /api/rl?action=yolo_preproc&luma=84&std=31',
         segLabellingTrain: 'GET /api/rl?action=seg_labelling&epochs=16&seed=42',
         deepPattern: 'GET /api/rl?action=deep_pattern&motion=16&hands=1',
+        voiceQc: 'GET /api/rl?action=voice_qc&text=mandheg+ojo+maju&strict=false',
+        voicePipeline: 'GET /api/rl?action=voice_pipeline&epochs=28&episodes=28',
+        humanoidCsv: 'GET /api/rl?action=humanoid_csv&format=csv',
         responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
         behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
         trainSingle: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
@@ -170,10 +179,68 @@ function handleAction(action, params) {
       yoloPreprocMeta: params.yoloPreprocMeta || null,
       yoloSegAnnotations: Array.isArray(params.yoloSegAnnotations) ? params.yoloSegAnnotations : [],
       deepPatternStats: params.deepPatternStats || null,
+      voiceMetrics: params.voiceMetrics || null,
+      classes: Array.isArray(params.classes) ? params.classes : [],
+      sourceApp: params.sourceApp || 'motionlens',
+      hazardState: params.hazardState || null,
       manualLabels: params.manualLabels || null,
       deviceProfile: params.deviceProfile || null,
       seed,
     });
+  }
+
+  if (action === 'voice_qc') {
+    const qc = screenVoiceWithQcWorker({
+      transcript: String(params.text || params.transcript || 'mandheg ojo maju'),
+      acoustic: {
+        rms: params.rms != null ? Number(params.rms) : 0.28,
+        zcr: params.zcr != null ? Number(params.zcr) : 0.2,
+        snrDb: params.snrDb != null ? Number(params.snrDb) : 20,
+      },
+      hintLocale: String(params.locale || ''),
+      strictEnIdOnly: params.strict === 'true' || params.strict === true || Boolean(params.strictEnIdOnly),
+    });
+    if (params.record !== 'false') {
+      ingestVoiceLabelText([qc]);
+      recordHumanoidCapture({
+        sourceApp: params.sourceApp || 'motionlens',
+        captureOrigin: 'realtime_capture',
+        faceMetrics: params.faceMetrics || {},
+        handMetrics: params.handMetrics || {},
+        gesturePattern: params.gesturePattern || 'voice_qc_event',
+        motionIntensityPct: Number(params.motion ?? 12),
+        classes: Array.isArray(params.classes) ? params.classes : [],
+        voiceMetrics: qc,
+      });
+    }
+    return qc;
+  }
+
+  if (action === 'voice_pipeline' || action === 'voice_rl') {
+    return runVoiceSixStagePipeline({
+      samples: Array.isArray(params.samples) ? params.samples : [],
+      strictEnIdOnly: params.strict === 'true' || params.strict === true || Boolean(params.strictEnIdOnly),
+      epochs: Math.max(8, Math.min(48, Number(params.epochs ?? 32) || 32)),
+      rlEpisodes: Math.max(8, Math.min(60, Number(params.episodes ?? 36) || 36)),
+      seed,
+    });
+  }
+
+  if (action === 'voice_label_text') {
+    const ingested = ingestVoiceLabelText(params.items || params.samples || [{ transcript: params.text || '' }], {
+      strictEnIdOnly: Boolean(params.strictEnIdOnly),
+    });
+    const pipeline = getLatestVoicePipelineSummary();
+    return { ingested, pipeline };
+  }
+
+  if (action === 'humanoid_csv') {
+    const stats = getHumanoidCsvStats();
+    return {
+      ...stats,
+      csvPreview: exportHumanoidTrainingCsv({ limit: 20 }),
+      downloadUrl: '/api/rl?action=humanoid_csv&format=csv',
+    };
   }
 
   if (action === 'deep_pattern' || action === 'deep_object_pattern') {
@@ -337,7 +404,27 @@ export default {
         width: url.searchParams.get('width'),
         height: url.searchParams.get('height'),
         epochs: url.searchParams.get('epochs'),
+        episodes: url.searchParams.get('episodes'),
+        text: url.searchParams.get('text'),
+        strict: url.searchParams.get('strict'),
+        locale: url.searchParams.get('locale'),
+        rms: url.searchParams.get('rms'),
+        zcr: url.searchParams.get('zcr'),
+        snrDb: url.searchParams.get('snrDb'),
+        record: url.searchParams.get('record'),
+        format: url.searchParams.get('format'),
       };
+      if (action === 'humanoid_csv' && params.format === 'csv') {
+        const csvText = exportHumanoidTrainingCsv({ limit: 512 });
+        return new Response(csvText, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="humanoid_multimodal_training.csv"',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
       const result = handleAction(action, params);
       if (!result) {
         return jsonResponse({ error: `Aksi GET RL tidak dikenal: ${action}` }, 400);

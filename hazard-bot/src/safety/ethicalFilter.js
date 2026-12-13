@@ -175,6 +175,7 @@ export class RealTimeEthicalFilter {
       locale = 'id',
       actor = 'operator',
       hasValidOverride = false,
+      voiceQc = null,
     } = input;
 
     const gateResult = this.evaluateDeterministicGate({
@@ -229,6 +230,18 @@ export class RealTimeEthicalFilter {
       safetyState: safetyStatus?.state || 'UNKNOWN',
       activeTriggers: (safetyStatus?.triggers || []).map((t) => t.code),
       hasValidOverride,
+      ...(voiceQc
+        ? {
+            voiceQcContext: {
+              detectedLanguage: voiceQc.detectedLanguage,
+              detectedDialect: voiceQc.detectedDialect,
+              qcStatus: voiceQc.qcStatus,
+              normalizedIntent: voiceQc.normalizedIntent,
+              canonicalCommandEn: voiceQc.canonicalCommandEn,
+              distressScore: voiceQc.distressScore,
+            },
+          }
+        : {}),
     };
 
     const messages = [

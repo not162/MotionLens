@@ -5,6 +5,7 @@ import { runRustBridge } from '../lib/bridge/rustBridge.js';
 import { runGoBridge } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
+import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
 import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
 import {
   ingestRealTimeCameraCapture,
@@ -31,7 +32,7 @@ function handleBridgeAction(action, params = {}) {
       bridgeProtocol: 'motionlens-rust-bridge-v2',
       golangResilienceProtocol: 'motionlens-golang-resilience-v1',
       executionEngine: sampleBench.scoringAndCrossBridgeParity.rustExecutionEngine,
-      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience', 'yolo_preproc', 'seg_labelling'],
+      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience', 'yolo_preproc', 'seg_labelling', 'deep_pattern'],
       endpoints: {
         overview: 'GET /api/bridge?action=overview',
         accuracyBenchmark: 'GET /api/bridge?action=accuracy_benchmark',
@@ -39,6 +40,7 @@ function handleBridgeAction(action, params = {}) {
         goResilience: 'GET /api/bridge?action=go_resilience&windowTokensUsed=4200&upstreamStatus=0',
         yoloPreproc: 'GET /api/bridge?action=yolo_preproc',
         segLabelling: 'GET /api/bridge?action=seg_labelling&epochs=16',
+        deepPattern: 'GET /api/bridge?action=deep_pattern&motion=16&hands=1',
         pythonToTrainingSample: 'GET /api/bridge?action=python_to_training&activity=64&smoothness=86&frames=120',
         cvToScoringSample: 'GET /api/bridge?action=cv_to_scoring&motion=14&classes=3&hands=80',
         postBridge: 'POST /api/bridge {"action":"python_to_training"|"cv_to_scoring"|"training_to_ai"|"accuracy_benchmark"|"tri_runtime_hybrid",...}',
@@ -170,6 +172,15 @@ function handleBridgeAction(action, params = {}) {
       manualLabels: params.manualLabels || null,
       epochs: Number(params.epochs ?? 16) || 16,
       seed: Number(params.seed ?? 42),
+    });
+  }
+
+  if (action === 'deep_pattern' || action === 'deep_object_pattern') {
+    return runDeepPatternDetectionPipeline({
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      handPresent: params.hands != null ? Number(params.hands) > 0 : Boolean(params.handPresent ?? true),
+      facePresent: Boolean(params.facePresent ?? true),
+      motionIntensity: params.motion != null ? Number(params.motion) : 16,
     });
   }
 

@@ -30,6 +30,7 @@ import {
   getBehindTheScenesSummary,
   ingestRealTimeCameraCapture,
   runYoloSegRlTrainingPipeline,
+  runDeepPatternDetectionPipeline,
   extractValidatedWeights,
   detectPolicyRegression,
   exportRustTrainingDataset,
@@ -450,6 +451,15 @@ export async function createHazardBotContext(options = {}) {
         });
       }
 
+      if (action === 'deep_pattern' || action === 'deep_object_pattern') {
+        return runDeepPatternDetectionPipeline({
+          detections: Array.isArray(body?.detections) ? body.detections : [],
+          handPresent: Boolean(body?.handPresent ?? true),
+          facePresent: Boolean(body?.facePresent ?? true),
+          motionIntensity: Number(body?.motion ?? 16),
+        });
+      }
+
       if (action === 'pipeline') {
         return runBackgroundTransformerPipeline({
           samples: Array.isArray(body?.samples) ? body.samples : null,
@@ -631,6 +641,15 @@ export async function createHazardBotContext(options = {}) {
           payload: runYoloSegRlTrainingPipeline({
             epochs: Number(searchParams.get('epochs') ?? 16) || 16,
             seed: Number(searchParams.get('seed') ?? 42) || 42,
+          }),
+        };
+      }
+      if (action === 'deep_pattern' || action === 'deep_object_pattern') {
+        return {
+          status: 200,
+          payload: runDeepPatternDetectionPipeline({
+            motionIntensity: Number(searchParams.get('motion') ?? 16),
+            handPresent: searchParams.has('hands') ? Number(searchParams.get('hands')) > 0 : true,
           }),
         };
       }

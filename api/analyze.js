@@ -18,6 +18,7 @@ import {
   runGoBridge,
 } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
+import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
 import {
   SECURITY_HEADERS,
   buildRateLimitHeaders,
@@ -233,11 +234,22 @@ async function runGroqAnalysis(metricsBody) {
     classes: Array.isArray(metricsBody.kelas) ? metricsBody.kelas : [],
     rawPayloadChars: JSON.stringify(metricsBody).length,
   });
+  const deepPatternVerification = runDeepPatternDetectionPipeline({
+    handPresent: Boolean(metricsBody.tangan_detail?.handCount || metricsBody.fitur?.aktivitas_tangan > 0),
+    facePresent: Boolean(metricsBody.wajah?.detected),
+    motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+    preprocQualityScore: Number(metricsBody.yoloPreprocMeta?.preprocQualityScore ?? 80),
+  });
   const enrichedBody = {
     ...metricsBody,
     rustBridgeVerifiedScore: rustPreAiBridge.verifiedScore,
     rustBridgeDigest: rustPreAiBridge.bridgeDigest,
     gpt4LoopedNextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
+    deepPatternSummary: {
+      cooccurrencePatterns: deepPatternVerification.cooccurrencePatterns,
+      meanDlConfidenceGain: deepPatternVerification.meanDlConfidenceGain,
+      clientTrackedPatterns: metricsBody.deepPatternStats?.topTrackedPatterns || null,
+    },
   };
   const cacheKey = computeAiCacheKey(metricsBody);
   const goPreCheck = triRuntimeHybrid.golangResilience || runGoBridge({
@@ -317,6 +329,7 @@ async function runGroqAnalysis(metricsBody) {
         runtimes: triRuntimeHybrid.runtimes,
       },
       golangResilienceBridge: goSnapshot,
+      deepPatternDetection: deepPatternVerification,
       inference: loopedEval,
     };
   };

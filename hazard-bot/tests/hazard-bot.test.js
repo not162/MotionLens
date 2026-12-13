@@ -540,6 +540,10 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     assert.equal(bridgeSegGet.hiddenFromUserViews, true);
     assert.ok(bridgeSegGet.segTrainReport.trainingMetrics.valMeanDice > 0.5);
     assert.equal(bridgeSegGet.segTrainReport.rustVerification.rustVerified, true);
+
+    const bridgeDeepGet = await (await fetch(`${baseUrl}/api/bridge?action=deep_pattern&motion=18&hands=1`)).json();
+    assert.ok(bridgeDeepGet.keptDetections >= 1);
+    assert.ok(bridgeDeepGet.cooccurrencePatterns.includes('PERSON_HAND_INTERACTION'));
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

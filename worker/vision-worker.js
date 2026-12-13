@@ -153,6 +153,268 @@ let secondaryScanCursor = 0;
 let isDetectingObj = false;
 let isDetectingCrop = false;
 
+// Deep Learning Appearance Embedding + Pattern Tracker Lintas Frame
+const deepPatternTracks = new Map();
+let nextTrackId = 1;
+let latestDeepPatternStats = {
+  trackedCount: 0,
+  recoveredCount: 0,
+  dlEmbeddingsActive: false,
+  softNmsSuppressed: 0,
+  avgTrackStability: 0,
+  cooccurrencePatterns: [],
+};
+
+function computeBoxIoU(a, b) {
+  const ax1 = a[0] || 0, ay1 = a[1] || 0, aw = Math.max(1e-4, a[2] || 0), ah = Math.max(1e-4, a[3] || 0);
+  const bx1 = b[0] || 0, by1 = b[1] || 0, bw = Math.max(1e-4, b[2] || 0), bh = Math.max(1e-4, b[3] || 0);
+  const ix1 = Math.max(ax1, bx1), iy1 = Math.max(ay1, by1);
+  const ix2 = Math.min(ax1 + aw, bx1 + bw), iy2 = Math.min(ay1 + ah, by1 + bh);
+  const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+  return inter / Math.max(1e-6, aw * ah + bw * bh - inter);
+}
+
+function cosineSim(a, b) {
+  if (!a || !b || a.length !== b.length) return 0;
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  const d = Math.sqrt(na) * Math.sqrt(nb);
+  return d > 1e-8 ? dot / d : 0;
+}
+
+// Ekstraksi 32-dimensi Deep Embedding dari layer konvolusi MobileNet + normalisasi L2 (bebas kebocoran tensor)
+function extractDeepCropDescriptor(sourceCanvas, bbox, allowMobileNetInfer = false) {
+  if (!handCropCtx || !sourceCanvas) return null;
+  const [bx, by, bw, bh] = bbox || [0, 0, 0, 0];
+  if (bw < 12 || bh < 12) return null;
+  const sx = Math.max(0, Math.min(sourceCanvas.width - 8, bx));
+  const sy = Math.max(0, Math.min(sourceCanvas.height - 8, by));
+  const sw = Math.max(8, Math.min(sourceCanvas.width - sx, bw));
+  const sh = Math.max(8, Math.min(sourceCanvas.height - sy, bh));
+
+  handCropCtx.clearRect(0, 0, 224, 224);
+  handCropCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, 224, 224);
+
+  if (allowMobileNetInfer && mobileNetModel && typeof mobileNetModel.infer === 'function' && self.tf) {
+    let embTensor = null;
+    try {
+      embTensor = mobileNetModel.infer(handCropCanvas, true);
+      const raw = embTensor.dataSync();
+      const dim = 32;
+      const pooled = new Float32Array(dim);
+      const bucket = Math.max(1, Math.floor(raw.length / dim));
+      for (let i = 0; i < dim; i += 1) {
+        let sum = 0;
+        for (let k = 0; k < bucket && i * bucket + k < raw.length; k += 1) {
+          sum += raw[i * bucket + k];
+        }
+        pooled[i] = sum / bucket;
+      }
+      let normSq = 0;
+      for (let i = 0; i < dim; i += 1) normSq += pooled[i] * pooled[i];
+      const norm = Math.sqrt(normSq) || 1;
+      for (let i = 0; i < dim; i += 1) pooled[i] /= norm;
+      return pooled;
+    } catch {
+      return null;
+    } finally {
+      if (embTensor && typeof embTensor.dispose === 'function') {
+        embTensor.dispose();
+      }
+    }
+  }
+  return null;
+}
+
+function refineDetectionsWithDeepPatternTracker(rawPreds, sourceCanvas, srcW, srcH, handLandmarks, allowEmbed) {
+  const list = Array.isArray(rawPreds) ? rawPreds : [];
+  const handCenters = (handLandmarks || []).map((pts) => {
+    let sx = 0, sy = 0;
+    for (const p of pts) {
+      sx += p.x * srcW;
+      sy += p.y * srcH;
+    }
+    const n = Math.max(1, pts.length);
+    return { x: sx / n, y: sy / n };
+  });
+
+  // Deduplikasi awal (class-aware Soft-NMS)
+  const sorted = [...list].sort((a, b) => (b.score || 0) - (a.score || 0));
+  const nmsList = [];
+  let suppressed = 0;
+  for (const cand of sorted) {
+    const dup = nmsList.some(
+      (prev) =>
+        String(prev.class || '').toLowerCase() === String(cand.class || '').toLowerCase() &&
+        computeBoxIoU(prev.bbox || [0, 0, 1, 1], cand.bbox || [0, 0, 1, 1]) > 0.54
+    );
+    if (dup) suppressed += 1;
+    else nmsList.push(cand);
+  }
+
+  // Prediksi posisi tracker lintas frame sebelum pencocokan
+  for (const tr of deepPatternTracks.values()) {
+    tr.predBox = [
+      Math.max(0, Math.min(srcW - 8, tr.bbox[0] + tr.vx)),
+      Math.max(0, Math.min(srcH - 8, tr.bbox[1] + tr.vy)),
+      tr.bbox[2],
+      tr.bbox[3],
+    ];
+    tr.matchedThisCycle = false;
+  }
+
+  const enhanced = [];
+  let dlUsedCount = 0;
+
+  nmsList.slice(0, 25).forEach((det, idx) => {
+    const bbox = det.bbox || [0, 0, 0, 0];
+    const clsName = String(det.class || 'object');
+    const clsLower = clsName.toLowerCase();
+    const shouldInferEmb = allowEmbed && idx < 2;
+    const emb = extractDeepCropDescriptor(sourceCanvas, bbox, shouldInferEmb);
+    if (emb) dlUsedCount += 1;
+
+    let bestTrack = null;
+    let bestMatchScore = 0.24;
+    for (const tr of deepPatternTracks.values()) {
+      if (tr.matchedThisCycle) continue;
+      const iou = computeBoxIoU(tr.predBox || tr.bbox, bbox);
+      const clsMatch = tr.classLower === clsLower ? 1 : 0;
+      const appSim = emb && tr.emb ? Math.max(0, cosineSim(emb, tr.emb)) : (clsMatch ? 0.5 : 0.0);
+      const combined = 0.56 * iou + 0.29 * appSim + 0.15 * clsMatch;
+      if (combined > bestMatchScore && (iou > 0.15 || appSim > 0.72)) {
+        bestMatchScore = combined;
+        bestTrack = tr;
+      }
+    }
+
+    const cx = bbox[0] + bbox[2] * 0.5;
+    const cy = bbox[1] + bbox[3] * 0.5;
+    const nearHand = handCenters.some(
+      (hc) => Math.hypot(hc.x - cx, hc.y - cy) < Math.max(srcW, srcH) * 0.24
+    );
+
+    let trackObj;
+    if (bestTrack) {
+      bestTrack.matchedThisCycle = true;
+      const prevCx = bestTrack.bbox[0] + bestTrack.bbox[2] * 0.5;
+      const prevCy = bestTrack.bbox[1] + bestTrack.bbox[3] * 0.5;
+      const prevArea = Math.max(1, bestTrack.bbox[2] * bestTrack.bbox[3]);
+      const curArea = Math.max(1, bbox[2] * bbox[3]);
+
+      bestTrack.vx = 0.6 * bestTrack.vx + 0.4 * (cx - prevCx);
+      bestTrack.vy = 0.6 * bestTrack.vy + 0.4 * (cy - prevCy);
+      bestTrack.areaDelta = (curArea - prevArea) / prevArea;
+      bestTrack.bbox = [...bbox];
+      bestTrack.hits += 1;
+      bestTrack.misses = 0;
+      if (emb) {
+        if (!bestTrack.emb) bestTrack.emb = emb;
+        else {
+          for (let i = 0; i < emb.length; i += 1) bestTrack.emb[i] = 0.7 * bestTrack.emb[i] + 0.3 * emb[i];
+        }
+      }
+      trackObj = bestTrack;
+    } else {
+      const id = nextTrackId++;
+      trackObj = {
+        id,
+        class: clsName,
+        classLower: clsLower,
+        bbox: [...bbox],
+        vx: 0,
+        vy: 0,
+        areaDelta: 0,
+        hits: 1,
+        misses: 0,
+        emb,
+        matchedThisCycle: true,
+      };
+      if (deepPatternTracks.size >= 24) {
+        const oldestKey = deepPatternTracks.keys().next().value;
+        deepPatternTracks.delete(oldestKey);
+      }
+      deepPatternTracks.set(id, trackObj);
+    }
+
+    const speedPx = Math.hypot(trackObj.vx, trackObj.vy);
+    let patternTag = 'Stabil';
+    if (nearHand && clsLower !== 'person') patternTag = 'Dalam Genggaman';
+    else if (trackObj.areaDelta > 0.12) patternTag = 'Mendekat';
+    else if (speedPx > 8.5) patternTag = 'Bergerak Cepat';
+
+    const temporalBoost = Math.min(0.10, (trackObj.hits - 1) * 0.025) + (nearHand ? 0.045 : 0);
+    const boostedScore = Math.min(0.99, Math.max(0.22, (det.score || 0.5) + temporalBoost));
+
+    enhanced.push({
+      ...det,
+      score: boostedScore,
+      rawScore: det.score || 0.5,
+      trackId: trackObj.id,
+      hits: trackObj.hits,
+      nearHand,
+      recoveredByPattern: false,
+      patternTag,
+    });
+  });
+
+  // Pemulihan kilasan/oklusi lintas frame melalui prediktor kecepatan & Deep Re-ID track
+  let recoveredCount = 0;
+  for (const [tid, tr] of deepPatternTracks.entries()) {
+    if (tr.matchedThisCycle) continue;
+    tr.misses += 1;
+    if (tr.hits >= 2 && tr.misses <= 3) {
+      const recBox = tr.predBox || tr.bbox;
+      const decayedScore = Math.max(0.26, 0.58 * Math.pow(0.86, tr.misses));
+      tr.bbox = [...recBox];
+      recoveredCount += 1;
+      enhanced.push({
+        bbox: recBox,
+        class: tr.class,
+        score: Number(decayedScore.toFixed(3)),
+        trackId: tr.id,
+        hits: tr.hits,
+        nearHand: false,
+        recoveredByPattern: true,
+        patternTag: 'Terpulihkan Pola',
+      });
+    } else if (tr.misses > 4) {
+      deepPatternTracks.delete(tid);
+    }
+  }
+
+  const cooccur = [];
+  const hasPerson = enhanced.some((d) => String(d.class || '').toLowerCase() === 'person');
+  if (hasPerson && handCenters.length > 0) cooccur.push('PERSON_HAND_INTERACTION');
+  if (enhanced.some((d) => d.nearHand)) cooccur.push('HAND_OBJECT_MANIPULATION');
+  if (enhanced.length >= 3) cooccur.push('MULTI_OBJECT_DENSE_SCENE');
+
+  const avgStability =
+    enhanced.reduce((acc, d) => acc + Math.min(1, (d.hits || 1) / 5), 0) / Math.max(1, enhanced.length);
+
+  latestDeepPatternStats = {
+    trackedCount: deepPatternTracks.size,
+    recoveredCount,
+    dlEmbeddingsActive: dlUsedCount > 0 || Array.from(deepPatternTracks.values()).some((t) => Boolean(t.emb)),
+    softNmsSuppressed: suppressed,
+    avgTrackStability: Number(avgStability.toFixed(3)),
+    cooccurrencePatterns: cooccur,
+    topTrackedPatterns: enhanced.slice(0, 6).map((d) => ({
+      trackId: d.trackId,
+      class: d.class,
+      patternTag: d.patternTag,
+      score: Number((d.score || 0).toFixed(3)),
+      recoveredByPattern: Boolean(d.recoveredByPattern),
+    })),
+  };
+
+  return enhanced;
+}
+
 async function initWorkerModels() {
   const t0 = performance.now();
   try {
@@ -481,6 +743,16 @@ self.onmessage = async (event) => {
     latestDetections = [];
     latestSecondary = [];
     secondaryZoneMap.clear();
+    deepPatternTracks.clear();
+    nextTrackId = 1;
+    latestDeepPatternStats = {
+      trackedCount: 0,
+      recoveredCount: 0,
+      dlEmbeddingsActive: false,
+      softNmsSuppressed: 0,
+      avgTrackStability: 0,
+      cooccurrencePatterns: [],
+    };
     secondaryScanCursor = 0;
     segGrid.fill(0);
     return;
@@ -533,8 +805,15 @@ self.onmessage = async (event) => {
       if (msg.runObjectDetect && objectModel && !isDetectingObj) {
         isDetectingObj = true;
         try {
-          const preds = await objectModel.detect(detectSourceCanvas, 25, 0.25);
-          latestDetections = Array.isArray(preds) ? preds : [];
+          const preds = await objectModel.detect(detectSourceCanvas, 25, 0.23);
+          latestDetections = refineDetectionsWithDeepPatternTracker(
+            preds,
+            detectSourceCanvas,
+            w,
+            h,
+            msg.handLandmarks || [],
+            Boolean(msg.runSecondaryCrop)
+          );
         } catch {} finally {
           isDetectingObj = false;
         }
@@ -574,6 +853,7 @@ self.onmessage = async (event) => {
           semanticRatios: segOut.semanticRatios,
           yoloPreprocMeta: segOut.yoloPreprocMeta,
           yoloSegAnnotations,
+          deepPatternStats: latestDeepPatternStats,
           segRgbaBuffer: segOut.segRgbaBuffer,
           detections: latestDetections,
           secondaryDetections: latestSecondary,

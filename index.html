@@ -903,6 +903,7 @@
       let latestSemanticRatios = { person: 0, hand: 0, fruit: 0, living: 0, object: 0, motion: 0 };
       let latestYoloPreprocMeta = null;
       let latestYoloSegAnnotations = [];
+      let latestDeepPatternStats = null;
 
       let rafId = null;
       let sampleTimerId = null;
@@ -1082,6 +1083,7 @@
               gesturePattern: latestGesturePattern,
               yoloPreprocMeta: latestYoloPreprocMeta,
               yoloSegAnnotations: latestYoloSegAnnotations.slice(0, 8),
+              deepPatternStats: latestDeepPatternStats,
               deviceProfile: probeClientDeviceCapabilities()
             })
           });
@@ -1210,6 +1212,7 @@
               if (msg.semanticRatios) latestSemanticRatios = msg.semanticRatios;
               if (msg.yoloPreprocMeta) latestYoloPreprocMeta = msg.yoloPreprocMeta;
               if (Array.isArray(msg.yoloSegAnnotations)) latestYoloSegAnnotations = msg.yoloSegAnnotations;
+              if (msg.deepPatternStats) latestDeepPatternStats = msg.deepPatternStats;
               if (Array.isArray(msg.detections)) latestObjectDetections = msg.detections;
               if (Array.isArray(msg.secondaryDetections)) latestSecondaryDetections = msg.secondaryDetections;
               if (isSessionActive) {
@@ -1810,10 +1813,15 @@
           const x = isViewMirrored ? (width - rawX - boxW) : rawX;
           const confidencePct = Math.round((prediction.score || 0) * 100);
           const tax = classifyObjectTaxonomy(prediction.rawClass || prediction.class);
-          const labelText = `${prediction.class} [${tax.categoryLabel} · ${tax.livingLabel}] ${confidencePct}%`;
+          const trackPart = prediction.trackId ? ` #${prediction.trackId}` : '';
+          const patternPart = prediction.patternTag ? ` · ${prediction.patternTag}` : '';
+          const labelText = `${prediction.class}${trackPart} [${tax.categoryLabel} · ${tax.livingLabel}${patternPart}] ${confidencePct}%`;
 
+          overlayCtx.save();
+          if (prediction.recoveredByPattern) overlayCtx.setLineDash([6, 4]);
           overlayCtx.strokeStyle = tax.color;
           overlayCtx.strokeRect(x, y, boxW, boxH);
+          overlayCtx.restore();
 
           const textMetrics = overlayCtx.measureText(labelText);
           const padX = 6;
@@ -2750,6 +2758,8 @@
           pola_gerakan: (lastReportData.gesturePatterns && lastReportData.gesturePatterns[lastReportData.gesturePatterns.length - 1]) || latestGesturePattern,
           timeline_gerak: lastReportData.timelinePerSecond,
           segRatios: { ...latestSemanticRatios },
+          deepPatternStats: latestDeepPatternStats,
+          yoloPreprocMeta: latestYoloPreprocMeta,
           deviceProfile: probeClientDeviceCapabilities()
         };
 

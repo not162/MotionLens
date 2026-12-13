@@ -20,6 +20,7 @@ import {
 } from '../lib/rl/benchmark.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
+import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
 import { probeDeviceSupport } from '../lib/ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
@@ -69,6 +70,7 @@ function handleAction(action, params) {
         loopedTransformer: 'GET /api/rl?action=transformer&f=72,85,60,78',
         yoloPreproc: 'GET /api/rl?action=yolo_preproc&luma=84&std=31',
         segLabellingTrain: 'GET /api/rl?action=seg_labelling&epochs=16&seed=42',
+        deepPattern: 'GET /api/rl?action=deep_pattern&motion=16&hands=1',
         responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
         behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
         trainSingle: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
@@ -167,9 +169,22 @@ function handleAction(action, params) {
       patternTokens: Array.isArray(params.patternTokens) ? params.patternTokens : null,
       yoloPreprocMeta: params.yoloPreprocMeta || null,
       yoloSegAnnotations: Array.isArray(params.yoloSegAnnotations) ? params.yoloSegAnnotations : [],
+      deepPatternStats: params.deepPatternStats || null,
       manualLabels: params.manualLabels || null,
       deviceProfile: params.deviceProfile || null,
       seed,
+    });
+  }
+
+  if (action === 'deep_pattern' || action === 'deep_object_pattern') {
+    return runDeepPatternDetectionPipeline({
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      width: params.width != null ? Number(params.width) : 640,
+      height: params.height != null ? Number(params.height) : 480,
+      handPresent: params.hands != null ? Number(params.hands) > 0 : Boolean(params.handPresent ?? true),
+      facePresent: Boolean(params.facePresent ?? true),
+      motionIntensity: params.motion != null ? Number(params.motion) : 16,
+      preprocQualityScore: params.preprocQualityScore != null ? Number(params.preprocQualityScore) : 82,
     });
   }
 

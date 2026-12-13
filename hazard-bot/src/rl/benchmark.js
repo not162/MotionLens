@@ -27,6 +27,7 @@ import {
   getSegmentationLabelStoreSummary,
 } from '../ml/segLabelTrainer.js';
 import { runYoloPreprocPipeline } from '../cv/yoloPreproc.js';
+import { runDeepPatternDetectionPipeline } from '../ml/deepPatternDetector.js';
 import { encodeMultimodalTelemetryToTokens } from '../ml/gpt4LoopedHybrid.js';
 import { runTriRuntimeHybridPipeline } from '../bridge/triRuntimeBridge.js';
 
@@ -57,7 +58,10 @@ const BEHIND_THE_SCENES_STATE = {
   latestTriRuntimeHybrid: null,
   latestSegLabelReport: null,
   latestRlSegCalibrator: null,
+  latestDeepPatternReport: null,
 };
+
+export { runDeepPatternDetectionPipeline };
 
 export function extractValidatedWeights(pipelineReport) {
   return (
@@ -576,6 +580,7 @@ export function ingestRealTimeCameraCapture({
   patternTokens = null,
   yoloPreprocMeta = null,
   yoloSegAnnotations = [],
+  deepPatternStats = null,
   manualLabels = null,
   deviceProfile = null,
   seed = 42,
@@ -663,10 +668,31 @@ export function ingestRealTimeCameraCapture({
   });
   BEHIND_THE_SCENES_STATE.latestTriRuntimeHybrid = triRuntimeHybrid;
 
+  const deepPatternReport = runDeepPatternDetectionPipeline({
+    detections: yoloSegAnnotations.length > 0
+      ? yoloSegAnnotations.map((a) => ({
+          class: a.className || a.classGroup,
+          score: a.score || 0.72,
+          bbox: [120, 80, 140, 180],
+          hits: 2,
+          nearHand: handCount > 0,
+        }))
+      : [],
+    handPresent: handCount > 0,
+    facePresent: Boolean(faceMetrics?.detected),
+    motionIntensity,
+    preprocQualityScore: yoloPreprocMeta?.preprocQualityScore ?? 78,
+  });
+  BEHIND_THE_SCENES_STATE.latestDeepPatternReport = {
+    ...deepPatternReport,
+    clientWorkerStats: deepPatternStats || null,
+  };
+
   return {
     capturedAdded: incoming.length,
     totalCameraCaptureEvents: BEHIND_THE_SCENES_STATE.cameraCaptureEvents,
     probabilisticSegmentation: probSeg,
+    deepPatternDetection: BEHIND_THE_SCENES_STATE.latestDeepPatternReport,
     segLabelling: {
       ingest: segLabelIngest,
       rlCalibrator: BEHIND_THE_SCENES_STATE.latestRlSegCalibrator?.recommendedParams || null,
@@ -724,6 +750,7 @@ export function getBehindTheScenesSummary({ seed = 42, deviceProfile = null } = 
     posttraining: pipeline.stages.posttraining,
     mathBounds: pipeline.stages.validation.mathBounds,
     segLabelStore: getSegmentationLabelStoreSummary(),
+    deepPatternDetection: BEHIND_THE_SCENES_STATE.latestDeepPatternReport || runDeepPatternDetectionPipeline({}),
     triRuntimeHybrid:
       BEHIND_THE_SCENES_STATE.latestTriRuntimeHybrid ||
       runTriRuntimeHybridPipeline({

@@ -409,6 +409,7 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'multimodalPatternBar',
     'yoloPreprocMeta',
     'yoloSegAnnotations',
+    'deepPatternStats',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
@@ -860,4 +861,51 @@ test('11. Verifikasi YOLO Ultralytics Pre-Processing, Peningkatan RL & Train-Lab
   const workerCode = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
   assert.ok(workerCode.includes('yoloPreprocMeta') && workerCode.includes('yoloSegAnnotations'));
   resetSegLabelStoreForTest();
+});
+
+test('12. Verifikasi Deep Learning (PyTorch SE-Attention & MobileNet Embedding) + Pattern Recognition Tracker & Soft-NMS', async () => {
+  const { runDeepPatternDetectionPipeline } = await import('../lib/ml/deepPatternDetector.js');
+
+  const pyDeep = runDeepPatternDetectionPipeline(
+    {
+      width: 640,
+      height: 480,
+      handPresent: true,
+      facePresent: true,
+      motionIntensity: 18,
+      preprocQualityScore: 84,
+      detections: [
+        { class: 'person', score: 0.72, bbox: [100, 50, 220, 380], hits: 4 },
+        { class: 'person', score: 0.54, bbox: [106, 55, 212, 372], hits: 1 }, // duplikat IoU tinggi -> harus ditekan Soft-NMS
+        { class: 'apple', score: 0.49, bbox: [280, 210, 85, 85], hits: 3, nearHand: true },
+        { class: 'cup', score: 0.42, bbox: [420, 260, 70, 95], hits: 2, recoveredByPattern: true },
+      ],
+    },
+    { executePythonSubprocess: true, timeoutMs: 25000 }
+  );
+
+  assert.equal(pyDeep.pytorchSubprocessExecuted, true);
+  assert.equal(pyDeep.pytorchInstalled, true);
+  assert.equal(pyDeep.softNmsSuppressed, 1);
+  assert.equal(pyDeep.keptDetections, 3);
+  assert.ok(pyDeep.meanDlConfidenceGain > 0);
+  assert.ok(pyDeep.cooccurrencePatterns.includes('PERSON_HAND_INTERACTION'));
+  assert.ok(pyDeep.cooccurrencePatterns.includes('HAND_OBJECT_MANIPULATION'));
+
+  const rlDeepGet = await rlHandler.fetch(new Request('https://localhost/api/rl?action=deep_pattern&motion=18&hands=1'));
+  assert.equal(rlDeepGet.status, 200);
+  const rlDeepJson = await rlDeepGet.json();
+  assert.ok(rlDeepJson.keptDetections >= 1 && rlDeepJson.cooccurrencePatterns.length >= 1);
+
+  const bridgeDeepGet = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=deep_pattern&motion=18&hands=1'));
+  assert.equal(bridgeDeepGet.status, 200);
+  const bridgeDeepJson = await bridgeDeepGet.json();
+  assert.ok(bridgeDeepJson.detections.every((d) => typeof d.dlRefinedScore === 'number'));
+
+  const workerCode = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
+  assert.ok(
+    workerCode.includes('refineDetectionsWithDeepPatternTracker') &&
+      workerCode.includes('extractDeepCropDescriptor') &&
+      workerCode.includes('deepPatternStats')
+  );
 });

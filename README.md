@@ -26,6 +26,9 @@ Di balik layar, orkestrasi tri-runtime **Python OpenCV/NumPy** (`python/analyzer
 - **Keamanan Endpoint Groq (`api/analyze.js`, `lib/security/rateLimiter.js`)**: Tidak ada API key di klien (`GROQ_API_KEY` hanya di server env Vercel), validasi ketat `Content-Type: application/json` (`415`) & ukuran `32 KB` (`413`), sensor secret pada pesan galat, security headers (`X-Content-Type-Options: nosniff`), dan pembatasan laju sliding-window + burst guard (`12 req/menit`, `5 req/10 detik`, `HTTP 429` + header `X-RateLimit-*` & `Retry-After`, serta dukungan Upstash Redis REST opsional).
 - **Ekspor Laporan & Benchmark Akurasi (`index.html`, `lib/benchmark/accuracy.js`)**: Ekspor laporan **JSON**, **CSV** (dengan satuan kecepatan eksplisit), serta **Cetak / PDF**, ditambah benchmark akurasi terukur (Pixel Accuracy, Mean IoU `80×60`, Taksonomi Precision/Recall/F1, dan paritas Score MAE/RMSE Python–Rust–CV).
 - **Pemisahan Utilitas Uji Layar (`uji-layar.html`)**: Halaman mandiri 5 warna (Merah, Hijau, Biru, Putih, Hitam) untuk pemeriksaan *dead/stuck pixel* dan *backlight bleeding*.
+- **Penguatan Deteksi Objek Real-Time dengan Deep Learning & Pattern Recognition (`worker/vision-worker.js`, `python/dl_pattern_detector.py`, `lib/ml/deepPatternDetector.js`)**:
+  - **Web Worker Real-Time**: Mengekstrak 32-D *Deep CNN Appearance Embedding* dari layer konvolusi `MobileNet`, mencocokkan track lintas-frame memakai gabungan IoU + *Cosine Similarity*, melakukan *velocity-based occlusion/blur recovery* untuk memulihkan objek yang sempat berkedip hilang, menempelkan tag pola objek (`Dalam Genggaman`, `Mendekat`, `Bergerak Cepat`, `Terpulihkan Pola`, `Stabil`), dan menekan duplikasi kotak dengan *Class-Aware Soft-NMS*.
+  - **PyTorch & Node Serverless**: `DeepPatternRefinerNet` (`torch.nn` SE-Channel Attention + LayerNorm + GELU) serta *Co-Occurrence Pattern Graph* memvalidasi ulang skor kepercayaan & konteks interaksi objek–tangan–wajah lewat `/api/rl?action=deep_pattern` dan `/api/bridge?action=deep_pattern`.
 - **YOLO Ultralytics Pre-Processing & Train-Labelling Segmentasi (`python/yolo_preproc.py`, `lib/cv/yoloPreproc.js`, `lib/ml/segLabelTrainer.js`)**:
   - **Pre-Processing Deteksi (`ultralytics 8.4+` / Web Worker)**: Adaptive Gamma + LAB CLAHE + Bilateral Denoise + Ultralytics `LetterBox 640×640 stride=32` (`pad=114`) sebelum deteksi gambar untuk meningkatkan kontras di kondisi pencahayaan redup atau silau, plus menghasilkan poligon ternormalisasi format **Ultralytics YOLO Seg (`.txt`)**.
   - **Improved RL & Train-Labelling Segmentasi (`lib/rl/algorithms.js`, `lib/rl/environments.js`, `lib/ml/segLabelTrainer.js`)**: Penjadwalan *Cosine LR Annealing*, *Normalized GAE*, *TD-Priority Weighting*, serta `VisionSegCalibratorRL` untuk mengoptimalkan gerbang kepercayaan, suhu softmax, dan parameter CLAHE; menyaring sampel `HUMAN_VERIFIED`, `AUTO_VERIFIED`, dan antrean `NEEDS_REVIEW`, lalu melatih kalibrasi 7 kelas segmentasi (split Train 80% / Val 20%) dengan evaluasi `valMeanIoU`, `valMeanDice`, dan verifikasi Rust.
@@ -54,6 +57,7 @@ motionlens/
   python/
     analyzer.py       -> Analisis optical flow Farneback (OpenCV + NumPy) + flag --bridge-rust
     yolo_preproc.py   -> Pre-processing Ultralytics YOLO (Gamma, CLAHE, LetterBox 640x640) & ekspor label segmen .txt
+    dl_pattern_detector.py -> Jaringan PyTorch SE-Attention + Pattern Recognition Soft-NMS
     gpt4_looped_engine.py -> Mesin Python Looped Transformer Mini + GPT-4 Mini
   rust/
     Cargo.toml        -> Crate motionlens_bridge / binary scorer (serde_json)

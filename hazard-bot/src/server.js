@@ -29,6 +29,7 @@ import {
   runLoopedTransformerInference,
   getBehindTheScenesSummary,
   ingestRealTimeCameraCapture,
+  runYoloSegRlTrainingPipeline,
   extractValidatedWeights,
   detectPolicyRegression,
   exportRustTrainingDataset,
@@ -437,6 +438,18 @@ export async function createHazardBotContext(options = {}) {
         });
       }
 
+      if (action === 'seg_labelling' || action === 'train_seg_labelling') {
+        return runYoloSegRlTrainingPipeline({
+          samples: Array.isArray(body?.samples) ? body.samples : [],
+          preprocMeta: body?.preprocMeta || null,
+          detections: Array.isArray(body?.detections) ? body.detections : [],
+          ratiosPct: body?.ratiosPct || { person: 20, hand: 10, object: 8, motion: 15 },
+          manualLabels: body?.manualLabels || null,
+          epochs: Number(body?.epochs ?? 16) || 16,
+          seed,
+        });
+      }
+
       if (action === 'pipeline') {
         return runBackgroundTransformerPipeline({
           samples: Array.isArray(body?.samples) ? body.samples : null,
@@ -609,6 +622,15 @@ export async function createHazardBotContext(options = {}) {
             windowTokensUsed: searchParams.has('windowTokensUsed') ? Number(searchParams.get('windowTokensUsed')) : undefined,
             upstreamStatus: searchParams.has('upstreamStatus') ? Number(searchParams.get('upstreamStatus')) : 0,
             forceGc: searchParams.get('forceGc') === 'true',
+          }),
+        };
+      }
+      if (action === 'seg_labelling' || action === 'train_seg_labelling') {
+        return {
+          status: 200,
+          payload: runYoloSegRlTrainingPipeline({
+            epochs: Number(searchParams.get('epochs') ?? 16) || 16,
+            seed: Number(searchParams.get('seed') ?? 42) || 42,
           }),
         };
       }

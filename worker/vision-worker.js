@@ -126,6 +126,8 @@ let modelsLoaded = false;
 
 let frameCanvas = null;
 let frameCtx = null;
+let preprocCanvas = null;
+let preprocCtx = null;
 let segCanvas = null;
 let segCtx = null;
 let handCropCanvas = null;
@@ -134,6 +136,8 @@ let handCropCtx = null;
 if (typeof OffscreenCanvas !== 'undefined') {
   frameCanvas = new OffscreenCanvas(320, 240);
   frameCtx = frameCanvas.getContext('2d');
+  preprocCanvas = new OffscreenCanvas(320, 240);
+  preprocCtx = preprocCanvas.getContext('2d');
   segCanvas = new OffscreenCanvas(SEG_WIDTH, SEG_HEIGHT);
   segCtx = segCanvas.getContext('2d', { willReadFrequently: true });
   handCropCanvas = new OffscreenCanvas(224, 224);
@@ -201,6 +205,29 @@ function computeFrameSegAndRatios(sourceType, srcW, srcH, handLandmarks, segActi
   segCtx.drawImage(frameCanvas, 0, 0, SEG_WIDTH, SEG_HEIGHT);
   const currPixels = segCtx.getImageData(0, 0, SEG_WIDTH, SEG_HEIGHT).data;
   const totalCells = SEG_WIDTH * SEG_HEIGHT;
+
+  // Estimasi kecerahan & kontras cepat (stride-4) untuk memandu pra-pemrosesan deteksi gaya YOLO
+  let lumaSum = 0;
+  let lumaSqSum = 0;
+  let lumaSamples = 0;
+  for (let i = 0; i < totalCells; i += 4) {
+    const p = i * 4;
+    const lum = 0.299 * currPixels[p] + 0.587 * currPixels[p + 1] + 0.114 * currPixels[p + 2];
+    lumaSum += lum;
+    lumaSqSum += lum * lum;
+    lumaSamples += 1;
+  }
+  const lumaMean = lumaSum / Math.max(1, lumaSamples);
+  const lumaStd = Math.sqrt(Math.max(0, lumaSqSum / Math.max(1, lumaSamples) - lumaMean * lumaMean));
+  const scaleLb = Math.min(640 / Math.max(1, srcW), 640 / Math.max(1, srcH));
+  const yoloPreprocMeta = {
+    lumaMean: Number(lumaMean.toFixed(1)),
+    lumaStd: Number(lumaStd.toFixed(1)),
+    letterboxScale: Number(scaleLb.toFixed(4)),
+    needsEnhance: lumaMean < 92 || lumaMean > 188 || lumaStd < 38,
+    gammaApplied: lumaMean < 92 ? 0.72 : (lumaMean > 188 ? 1.25 : 1.0),
+  };
+
   if (segActive) segGrid.fill(0);
 
   let totalAbsDiff = 0;
@@ -237,6 +264,7 @@ function computeFrameSegAndRatios(sourceType, srcW, srcH, handLandmarks, segActi
         object: 0,
         motion: Math.round(motionIntensity),
       },
+      yoloPreprocMeta,
       segRgbaBuffer: null,
     };
   }
@@ -343,6 +371,7 @@ function computeFrameSegAndRatios(sourceType, srcW, srcH, handLandmarks, segActi
       object: Math.round((counts[5] / totalCells) * 100),
       motion: Math.round((counts[6] / totalCells) * 100),
     },
+    yoloPreprocMeta,
     segRgbaBuffer: rgba.buffer,
   };
 }
@@ -485,10 +514,26 @@ self.onmessage = async (event) => {
         Boolean(msg.isViewMirrored)
       );
 
+      let detectSourceCanvas = frameCanvas;
+      if (segOut.yoloPreprocMeta?.needsEnhance && preprocCtx) {
+        if (preprocCanvas.width !== w || preprocCanvas.height !== h) {
+          preprocCanvas.width = w;
+          preprocCanvas.height = h;
+        }
+        const brightPct = segOut.yoloPreprocMeta.lumaMean < 92 ? 124 : (segOut.yoloPreprocMeta.lumaMean > 188 ? 88 : 102);
+        const contrastPct = segOut.yoloPreprocMeta.lumaStd < 38 ? 126 : 112;
+        if ('filter' in preprocCtx) {
+          preprocCtx.filter = `brightness(${brightPct}%) contrast(${contrastPct}%)`;
+        }
+        preprocCtx.drawImage(frameCanvas, 0, 0, w, h);
+        if ('filter' in preprocCtx) preprocCtx.filter = 'none';
+        detectSourceCanvas = preprocCanvas;
+      }
+
       if (msg.runObjectDetect && objectModel && !isDetectingObj) {
         isDetectingObj = true;
         try {
-          const preds = await objectModel.detect(frameCanvas, 25, 0.25);
+          const preds = await objectModel.detect(detectSourceCanvas, 25, 0.25);
           latestDetections = Array.isArray(preds) ? preds : [];
         } catch {} finally {
           isDetectingObj = false;
@@ -504,6 +549,21 @@ self.onmessage = async (event) => {
         }
       }
 
+      const yoloSegAnnotations = latestDetections.slice(0, 12).map((det) => {
+        const [bx, by, bw, bh] = det.bbox || [0, 0, 0, 0];
+        const x1 = Number(Math.max(0, Math.min(1, bx / Math.max(1, w))).toFixed(4));
+        const y1 = Number(Math.max(0, Math.min(1, by / Math.max(1, h))).toFixed(4));
+        const x2 = Number(Math.max(0, Math.min(1, (bx + bw) / Math.max(1, w))).toFixed(4));
+        const y2 = Number(Math.max(0, Math.min(1, (by + bh) / Math.max(1, h))).toFixed(4));
+        const tax = classifyObjectTaxonomy(det.rawClass || det.class);
+        return {
+          classGroup: tax.group,
+          className: det.class,
+          score: Number((det.score || 0).toFixed(3)),
+          polygonNorm: [x1, y1, x2, y1, x2, y2, x1, y2],
+        };
+      });
+
       const transferables = segOut.segRgbaBuffer ? [segOut.segRgbaBuffer] : [];
       self.postMessage(
         {
@@ -512,6 +572,8 @@ self.onmessage = async (event) => {
           sourceType: msg.sourceType,
           motionIntensity: segOut.motionIntensity,
           semanticRatios: segOut.semanticRatios,
+          yoloPreprocMeta: segOut.yoloPreprocMeta,
+          yoloSegAnnotations,
           segRgbaBuffer: segOut.segRgbaBuffer,
           detections: latestDetections,
           secondaryDetections: latestSecondary,

@@ -901,6 +901,8 @@
       let activeObjectUrl = null;
       let prevSegPixels = null;
       let latestSemanticRatios = { person: 0, hand: 0, fruit: 0, living: 0, object: 0, motion: 0 };
+      let latestYoloPreprocMeta = null;
+      let latestYoloSegAnnotations = [];
 
       let rafId = null;
       let sampleTimerId = null;
@@ -1078,6 +1080,8 @@
                 posture: latestHandSummary.posture,
               },
               gesturePattern: latestGesturePattern,
+              yoloPreprocMeta: latestYoloPreprocMeta,
+              yoloSegAnnotations: latestYoloSegAnnotations.slice(0, 8),
               deviceProfile: probeClientDeviceCapabilities()
             })
           });
@@ -1204,6 +1208,8 @@
               }
               currentMotionIntensity = Number(msg.motionIntensity || 0);
               if (msg.semanticRatios) latestSemanticRatios = msg.semanticRatios;
+              if (msg.yoloPreprocMeta) latestYoloPreprocMeta = msg.yoloPreprocMeta;
+              if (Array.isArray(msg.yoloSegAnnotations)) latestYoloSegAnnotations = msg.yoloSegAnnotations;
               if (Array.isArray(msg.detections)) latestObjectDetections = msg.detections;
               if (Array.isArray(msg.secondaryDetections)) latestSecondaryDetections = msg.secondaryDetections;
               if (isSessionActive) {

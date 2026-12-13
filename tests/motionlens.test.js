@@ -407,6 +407,8 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'analyzeHandFingersAndPosture',
     'updateTemporalPatternRecognizer',
     'multimodalPatternBar',
+    'yoloPreprocMeta',
+    'yoloSegAnnotations',
   ]) {
     assert.ok(html.includes(featureToken), `Fitur UI wajib ada di index.html: ${featureToken}`);
   }
@@ -757,4 +759,105 @@ test('10. Verifikasi Arsitektur Tri-Runtime: Python/Rust Looped+GPT-4 & Golang R
   assert.equal(bridgeGoJson.tokenDegradation.tier, 'DEGRADED_FALLBACK');
   assert.equal(bridgeGoJson.fallback.active, true);
   resetGoResilienceStateForTest();
+});
+
+test('11. Verifikasi YOLO Ultralytics Pre-Processing, Peningkatan RL & Train-Labelling Segmentasi', async () => {
+  const { runYoloPreprocPipeline } = await import('../lib/cv/yoloPreproc.js');
+  const { trainPPO, trainSAC, trainVisionSegCalibratorRL } = await import('../lib/rl/algorithms.js');
+  const {
+    ingestSegmentationLabelSamples,
+    trainSegmentationLabelingPipeline,
+    resetSegLabelStoreForTest,
+  } = await import('../lib/ml/segLabelTrainer.js');
+
+  resetSegLabelStoreForTest();
+
+  // 1. Uji eksekusi langsung Python YOLO Ultralytics pre-processing & contour/polygon auto-labeller
+  const pyYolo = runYoloPreprocPipeline(
+    { targetSize: 640, claheClipLimit: 2.2 },
+    { executePythonSubprocess: true, timeoutMs: 30000 }
+  );
+  assert.equal(pyYolo.pythonSubprocessExecuted, true);
+  assert.equal(pyYolo.preproc.ultralyticsInstalled, true);
+  assert.equal(pyYolo.preproc.letterbox.ultralyticsLetterBoxUsed, true);
+  assert.deepEqual(pyYolo.preproc.letterbox.targetSize, [640, 640]);
+  assert.ok(pyYolo.preproc.preprocQualityScore > 40);
+  assert.ok(pyYolo.segmentationLabels.annotationCount >= 1);
+  assert.ok(pyYolo.segmentationLabels.yoloSegTxt.length > 10);
+
+  // 2. Uji peningkatan RL (Cosine LR + GAE norm + TD priority + VisionSegCalibrator RL)
+  const ppoUp = trainPPO({ seed: 42, episodes: 80 });
+  assert.ok(ppoUp.trainingMetrics.rlImprovements.includes('cosine_lr_annealing'));
+  const sacUp = trainSAC({ seed: 42, episodes: 80 });
+  assert.ok(sacUp.trainingMetrics.rlImprovements.includes('td_priority_weighting'));
+
+  const visionRl = trainVisionSegCalibratorRL({
+    seed: 42,
+    episodes: 72,
+    yoloPreprocMeta: { lumaMean: 78, lumaStd: 29, preprocQualityScore: 81 },
+  });
+  assert.equal(visionRl.algorithm, 'vision_seg_calibrator_rl');
+  assert.ok(visionRl.recommendedParams.optimalConfidenceGate >= 0.18 && visionRl.recommendedParams.optimalConfidenceGate <= 0.55);
+  assert.ok(visionRl.trainingMetrics.meanSimulatedIoU > 0.5);
+
+  // 3. Uji Train-Labelling Segmentasi (HUMAN_VERIFIED, AUTO_VERIFIED, NEEDS_REVIEW + split Train/Val + Rust verification)
+  const ingestRes = ingestSegmentationLabelSamples({
+    samples: [
+      {
+        id: 's1',
+        ratiosPct: { person: 32, hand: 10, fruit: 0, living: 0, object: 6, motion: 18 },
+        preprocMeta: { lumaMean: 112, lumaStd: 44 },
+        detections: [{ class: 'person', classId: 1, score: 0.91, bbox: [80, 40, 200, 340] }],
+        manualLabel: 'person',
+      },
+      {
+        id: 's2',
+        ratiosPct: { person: 5, hand: 8, fruit: 26, living: 0, object: 4, motion: 10 },
+        preprocMeta: { lumaMean: 120, lumaStd: 46 },
+        detections: [{ class: 'apple', classId: 3, score: 0.85, bbox: [240, 180, 90, 90] }],
+      },
+      {
+        id: 's3',
+        ratiosPct: { person: 12, hand: 12, fruit: 12, living: 12, object: 12, motion: 12 },
+        preprocMeta: { lumaMean: 38, lumaStd: 18 },
+      },
+    ],
+    confidenceThreshold: visionRl.recommendedParams.optimalConfidenceGate,
+  });
+  assert.equal(ingestRes.ingestedCount, 3);
+  assert.ok(ingestRes.countsByStatus.humanVerified >= 1);
+
+  const segTrain = trainSegmentationLabelingPipeline({
+    epochs: 16,
+    seed: 42,
+    rlRecommendedParams: visionRl.recommendedParams,
+  });
+  assert.equal(segTrain.hiddenFromUserViews, true);
+  assert.ok(segTrain.dataset.trainCount >= 4 && segTrain.dataset.valCount >= 2);
+  assert.ok(segTrain.trainingMetrics.valPixelAccuracyPct >= 50);
+  assert.ok(segTrain.trainingMetrics.valMeanDice > 0.5);
+  assert.equal(segTrain.yoloExportFormat.format, 'ultralytics-yolo-seg-txt');
+  assert.equal(segTrain.rustVerification.rustVerified, true);
+
+  // 4. Uji API GET /api/rl?action=yolo_preproc, action=seg_labelling, & /api/bridge?action=seg_labelling
+  const rlYoloGet = await rlHandler.fetch(new Request('https://localhost/api/rl?action=yolo_preproc&luma=76&std=28'));
+  assert.equal(rlYoloGet.status, 200);
+  const rlYoloJson = await rlYoloGet.json();
+  assert.ok(rlYoloJson.preprocQualityScore > 40);
+
+  const rlSegTrainGet = await rlHandler.fetch(new Request('https://localhost/api/rl?action=seg_labelling&epochs=14&seed=42'));
+  assert.equal(rlSegTrainGet.status, 200);
+  const rlSegTrainJson = await rlSegTrainGet.json();
+  assert.equal(rlSegTrainJson.hiddenFromUserViews, true);
+  assert.ok(rlSegTrainJson.segTrainReport.trainingMetrics.valMeanDice > 0.5);
+
+  const bridgeSegGet = await bridgeHandler.fetch(new Request('https://localhost/api/bridge?action=seg_labelling&epochs=14'));
+  assert.equal(bridgeSegGet.status, 200);
+  const bridgeSegJson = await bridgeSegGet.json();
+  assert.equal(bridgeSegJson.segTrainReport.rustVerification.rustVerified, true);
+
+  // Pastikan Worker Web berisi pra-pemrosesan gaya YOLO & anotasi poligon
+  const workerCode = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
+  assert.ok(workerCode.includes('yoloPreprocMeta') && workerCode.includes('yoloSegAnnotations'));
+  resetSegLabelStoreForTest();
 });

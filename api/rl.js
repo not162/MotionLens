@@ -11,12 +11,15 @@ import {
   runBackgroundTransformerPipeline,
   recordResponseFeedback,
   ingestRealTimeCameraCapture,
+  runYoloSegRlTrainingPipeline,
   runLoopedTransformerInference,
   getBehindTheScenesSummary,
   detectPolicyRegression,
   exportRustTrainingDataset,
   evaluatePolicyOnSuite,
 } from '../lib/rl/benchmark.js';
+import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
+import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
 import { probeDeviceSupport } from '../lib/ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from '../lib/ml/probabilisticSeg.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
@@ -64,6 +67,8 @@ function handleAction(action, params) {
         probabilisticSeg: 'GET /api/rl?action=probabilistic_seg&person=18&hand=10&object=6&motion=22',
         deviceSupport: 'GET /api/rl?action=device_support',
         loopedTransformer: 'GET /api/rl?action=transformer&f=72,85,60,78',
+        yoloPreproc: 'GET /api/rl?action=yolo_preproc&luma=84&std=31',
+        segLabellingTrain: 'GET /api/rl?action=seg_labelling&epochs=16&seed=42',
         responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
         behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
         trainSingle: 'GET /api/rl?action=train&algo=bootstrapped_sac&seed=42',
@@ -160,8 +165,44 @@ function handleAction(action, params) {
       handMetrics: params.handMetrics || null,
       gesturePattern: params.gesturePattern || 'Statis',
       patternTokens: Array.isArray(params.patternTokens) ? params.patternTokens : null,
+      yoloPreprocMeta: params.yoloPreprocMeta || null,
+      yoloSegAnnotations: Array.isArray(params.yoloSegAnnotations) ? params.yoloSegAnnotations : [],
+      manualLabels: params.manualLabels || null,
       deviceProfile: params.deviceProfile || null,
       seed,
+    });
+  }
+
+  if (action === 'yolo_preproc') {
+    return runYoloPreprocPipeline({
+      lumaMean: params.luma != null ? Number(params.luma) : (params.lumaMean ?? 96),
+      lumaStd: params.std != null ? Number(params.std) : (params.lumaStd ?? 34),
+      width: params.width != null ? Number(params.width) : 640,
+      height: params.height != null ? Number(params.height) : 480,
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      imageB64: params.imageB64 || undefined,
+    });
+  }
+
+  if (action === 'seg_labelling' || action === 'train_seg_labelling') {
+    return runYoloSegRlTrainingPipeline({
+      samples: Array.isArray(params.samples) ? params.samples : [],
+      preprocMeta: params.preprocMeta || (params.luma != null ? { lumaMean: Number(params.luma), lumaStd: Number(params.std ?? 36) } : null),
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      ratiosPct: params.ratiosPct || { person: 22, hand: 10, fruit: 6, object: 8, motion: 16 },
+      manualLabels: params.manualLabels || null,
+      epochs: Math.max(5, Math.min(40, Number(params.epochs ?? 18) || 18)),
+      seed,
+    });
+  }
+
+  if (action === 'seg_label_ingest') {
+    return ingestSegmentationLabelSamples({
+      samples: Array.isArray(params.samples) ? params.samples : [],
+      preprocMeta: params.preprocMeta || null,
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      ratiosPct: params.ratiosPct || { person: 18, hand: 8, motion: 14 },
+      manualLabels: params.manualLabels || null,
     });
   }
 
@@ -276,6 +317,11 @@ export default {
         object: url.searchParams.get('object'),
         motion: url.searchParams.get('motion'),
         hands: url.searchParams.get('hands'),
+        luma: url.searchParams.get('luma'),
+        std: url.searchParams.get('std'),
+        width: url.searchParams.get('width'),
+        height: url.searchParams.get('height'),
+        epochs: url.searchParams.get('epochs'),
       };
       const result = handleAction(action, params);
       if (!result) {

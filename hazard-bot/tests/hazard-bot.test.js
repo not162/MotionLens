@@ -535,6 +535,11 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     const bridgeGoGet = await (await fetch(`${baseUrl}/api/bridge?action=go_resilience&windowTokensUsed=3600`)).json();
     assert.equal(bridgeGoGet.tokenDegradation.tier, 'CONSERVE');
     assert.equal(bridgeGoGet.interDataBridge.bridgeVerified, true);
+
+    const bridgeSegGet = await (await fetch(`${baseUrl}/api/bridge?action=seg_labelling&epochs=14`)).json();
+    assert.equal(bridgeSegGet.hiddenFromUserViews, true);
+    assert.ok(bridgeSegGet.segTrainReport.trainingMetrics.valMeanDice > 0.5);
+    assert.equal(bridgeSegGet.segTrainReport.rustVerification.rustVerified, true);
     assert.equal(hbHtml.includes('5. RLOps'), false);
     assert.equal(hbHtml.includes('hbRlOutput'), false);
     assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(hbHtml), false);

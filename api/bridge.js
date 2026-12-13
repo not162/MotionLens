@@ -4,10 +4,12 @@
 import { runRustBridge } from '../lib/bridge/rustBridge.js';
 import { runGoBridge } from '../lib/bridge/goBridge.js';
 import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
+import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
 import {
   ingestRealTimeCameraCapture,
   runBackgroundTransformerPipeline,
+  runYoloSegRlTrainingPipeline,
 } from '../lib/rl/benchmark.js';
 import { SECURITY_HEADERS } from '../lib/security/rateLimiter.js';
 
@@ -29,12 +31,14 @@ function handleBridgeAction(action, params = {}) {
       bridgeProtocol: 'motionlens-rust-bridge-v2',
       golangResilienceProtocol: 'motionlens-golang-resilience-v1',
       executionEngine: sampleBench.scoringAndCrossBridgeParity.rustExecutionEngine,
-      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience'],
+      modes: ['python_to_training', 'cv_to_scoring', 'training_to_ai', 'accuracy_benchmark', 'tri_runtime_hybrid', 'go_resilience', 'yolo_preproc', 'seg_labelling'],
       endpoints: {
         overview: 'GET /api/bridge?action=overview',
         accuracyBenchmark: 'GET /api/bridge?action=accuracy_benchmark',
         triRuntimeHybrid: 'GET /api/bridge?action=tri_runtime_hybrid&motion=18',
         goResilience: 'GET /api/bridge?action=go_resilience&windowTokensUsed=4200&upstreamStatus=0',
+        yoloPreproc: 'GET /api/bridge?action=yolo_preproc',
+        segLabelling: 'GET /api/bridge?action=seg_labelling&epochs=16',
         pythonToTrainingSample: 'GET /api/bridge?action=python_to_training&activity=64&smoothness=86&frames=120',
         cvToScoringSample: 'GET /api/bridge?action=cv_to_scoring&motion=14&classes=3&hands=80',
         postBridge: 'POST /api/bridge {"action":"python_to_training"|"cv_to_scoring"|"training_to_ai"|"accuracy_benchmark"|"tri_runtime_hybrid",...}',
@@ -149,6 +153,26 @@ function handleBridgeAction(action, params = {}) {
     });
   }
 
+  if (action === 'yolo_preproc') {
+    return runYoloPreprocPipeline({
+      lumaMean: params.luma != null ? Number(params.luma) : 104,
+      lumaStd: params.std != null ? Number(params.std) : 36,
+      detections: Array.isArray(params.detections) ? params.detections : [],
+    });
+  }
+
+  if (action === 'seg_labelling' || action === 'train_seg_labelling') {
+    return runYoloSegRlTrainingPipeline({
+      samples: Array.isArray(params.samples) ? params.samples : [],
+      preprocMeta: params.preprocMeta || null,
+      detections: Array.isArray(params.detections) ? params.detections : [],
+      ratiosPct: params.ratiosPct || { person: 20, hand: 10, object: 8, motion: 15 },
+      manualLabels: params.manualLabels || null,
+      epochs: Number(params.epochs ?? 16) || 16,
+      seed: Number(params.seed ?? 42),
+    });
+  }
+
   return null;
 }
 
@@ -169,6 +193,9 @@ export default {
         hands: url.searchParams.get('hands'),
         hs: url.searchParams.get('hs'),
         seed: url.searchParams.get('seed'),
+        luma: url.searchParams.get('luma'),
+        std: url.searchParams.get('std'),
+        epochs: url.searchParams.get('epochs'),
         windowTokensUsed: url.searchParams.get('windowTokensUsed'),
         upstreamStatus: url.searchParams.get('upstreamStatus'),
         recent429Count: url.searchParams.get('recent429Count'),

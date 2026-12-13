@@ -1,0 +1,378 @@
+// Salinan sinkron Modul Proses Data Train-Labelling Segmentasi untuk HazardBot
+import { computeYoloPreprocSpec } from '../cv/yoloPreproc.js';
+import { computeProbabilisticSegmentationSummary, PROBABILISTIC_CLASSES as SEG_CLASS_NAMES } from './probabilisticSeg.js';
+import { runRustBridge } from '../bridge/rustBridge.js';
+
+const MAX_SEG_SAMPLES = 64;
+const SEG_LABEL_STORE = {
+  samples: [],
+  totalIngested: 0,
+  humanVerifiedCount: 0,
+  autoVerifiedCount: 0,
+  needsReviewCount: 0,
+  latestTrainingReport: null,
+};
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function roundDp(v, dp = 4) {
+  const f = 10 ** dp;
+  return Math.round(v * f) / f;
+}
+
+const DEFAULT_SEG_ANCHORS = [
+  { ratiosPct: { person: 26, hand: 10, fruit: 0, living: 0, object: 8, motion: 18 }, lumaMean: 118, lumaStd: 48, motionIntensity: 18, dominantTrue: 'person' },
+  { ratiosPct: { person: 12, hand: 18, fruit: 8, living: 0, object: 4, motion: 15 }, lumaMean: 124, lumaStd: 44, motionIntensity: 15, dominantTrue: 'hand' },
+  { ratiosPct: { person: 4, hand: 4, fruit: 24, living: 0, object: 6, motion: 10 }, lumaMean: 132, lumaStd: 52, motionIntensity: 10, dominantTrue: 'fruit' },
+  { ratiosPct: { person: 8, hand: 2, fruit: 0, living: 22, object: 4, motion: 14 }, lumaMean: 104, lumaStd: 40, motionIntensity: 14, dominantTrue: 'living_other' },
+  { ratiosPct: { person: 4, hand: 6, fruit: 0, living: 0, object: 28, motion: 12 }, lumaMean: 74, lumaStd: 28, motionIntensity: 12, dominantTrue: 'object_non_living' },
+  { ratiosPct: { person: 6, hand: 4, fruit: 0, living: 0, object: 5, motion: 34 }, lumaMean: 115, lumaStd: 45, motionIntensity: 34, dominantTrue: 'motion_active' },
+  { ratiosPct: { person: 2, hand: 1, fruit: 0, living: 0, object: 2, motion: 2 }, lumaMean: 122, lumaStd: 42, motionIntensity: 2, dominantTrue: 'background' },
+  { ratiosPct: { person: 18, hand: 14, fruit: 10, living: 0, object: 10, motion: 16 }, lumaMean: 82, lumaStd: 31, motionIntensity: 16, dominantTrue: 'person' },
+];
+
+function buildTargetDistribution(ratiosPct = {}, dominantOverride = null, entropy = 0.4) {
+  const mapScores = {
+    background: Math.max(0.05, (100 - ((ratiosPct.person || 0) + (ratiosPct.hand || 0) + (ratiosPct.fruit || 0) + (ratiosPct.living || 0) + (ratiosPct.object || 0) + (ratiosPct.motion || 0))) / 100),
+    person: Math.max(0.01, (ratiosPct.person || 0) / 100),
+    hand: Math.max(0.01, (ratiosPct.hand || 0) / 100),
+    fruit: Math.max(0.01, (ratiosPct.fruit || 0) / 100),
+    living_other: Math.max(0.01, (ratiosPct.living || 0) / 100),
+    object_non_living: Math.max(0.01, (ratiosPct.object || 0) / 100),
+    motion_active: Math.max(0.01, (ratiosPct.motion || 0) / 100),
+  };
+  if (dominantOverride && Object.prototype.hasOwnProperty.call(mapScores, dominantOverride)) {
+    mapScores[dominantOverride] = Math.max(mapScores[dominantOverride], 0.55);
+  }
+  const smoothEps = clamp(entropy * 0.08, 0.01, 0.08);
+  const vec = SEG_CLASS_NAMES.map((cls) => mapScores[cls] + smoothEps);
+  const sum = vec.reduce((a, b) => a + b, 0) || 1;
+  return vec.map((v) => v / sum);
+}
+
+export function resetSegLabelStoreForTest() {
+  SEG_LABEL_STORE.samples.length = 0;
+  SEG_LABEL_STORE.totalIngested = 0;
+  SEG_LABEL_STORE.humanVerifiedCount = 0;
+  SEG_LABEL_STORE.autoVerifiedCount = 0;
+  SEG_LABEL_STORE.needsReviewCount = 0;
+  SEG_LABEL_STORE.latestTrainingReport = null;
+}
+
+export function ingestSegmentationLabelSamples({
+  samples = [],
+  preprocMeta = null,
+  detections = [],
+  ratiosPct = {},
+  manualLabels = null,
+  confidenceThreshold = 0.28,
+} = {}) {
+  const inputList = Array.isArray(samples) && samples.length > 0
+    ? samples
+    : [{ ratiosPct, detections, preprocMeta, manualLabel: manualLabels?.[0] || null, trigger: 'realtime_capture' }];
+
+  const ingested = [];
+  for (const item of inputList.slice(0, 12)) {
+    const r = item.ratiosPct || ratiosPct || {};
+    const pm = item.preprocMeta || preprocMeta || {};
+    const dets = Array.isArray(item.detections) ? item.detections : detections;
+
+    const yoloPreproc = computeYoloPreprocSpec({
+      lumaMean: pm.lumaMean ?? item.lumaMean ?? 116,
+      lumaStd: pm.lumaStd ?? item.lumaStd ?? 42,
+      width: pm.width || 640,
+      height: pm.height || 480,
+      detections: dets,
+    });
+
+    const motionVal = Number(item.motionIntensity ?? r.motion ?? 12);
+    const probSeg = computeProbabilisticSegmentationSummary({
+      ratiosPct: r,
+      motionIntensity: motionVal,
+      handCount: Number(r.hand || 0) > 0 ? 1 : 0,
+    });
+
+    const manualCls = item.manualLabel || (manualLabels && manualLabels[item.id]) || null;
+    const isHumanVerified = Boolean(manualCls && SEG_CLASS_NAMES.includes(manualCls));
+    const isAutoVerified =
+      !isHumanVerified &&
+      probSeg.confidenceMargin >= confidenceThreshold &&
+      probSeg.normalizedEntropy <= 0.78 &&
+      yoloPreproc.preprocQualityScore >= 52;
+
+    const labelStatus = isHumanVerified
+      ? 'HUMAN_VERIFIED'
+      : (isAutoVerified ? 'AUTO_VERIFIED' : 'NEEDS_REVIEW');
+
+    const dominantCls = isHumanVerified ? manualCls : (item.dominantTrue || probSeg.dominantClass);
+    const targetDist = buildTargetDistribution(r, dominantCls, probSeg.normalizedEntropy);
+
+    const record = {
+      sampleId: `seg-${SEG_LABEL_STORE.totalIngested + 1}`,
+      createdAt: new Date().toISOString(),
+      trigger: item.trigger || 'realtime_capture',
+      labelStatus,
+      dominantClass: dominantCls,
+      ratiosPct: r,
+      yoloPreprocQuality: yoloPreproc.preprocQualityScore,
+      contrastGain: yoloPreproc.illumination.contrastGain,
+      yoloAnnotationsCount: yoloPreproc.calibratedDetections.length,
+      yoloSegTxt: yoloPreproc.yoloSegTxt,
+      normalizedEntropy: probSeg.normalizedEntropy,
+      confidenceMargin: probSeg.confidenceMargin,
+      posteriorVec: SEG_CLASS_NAMES.map((cls) => probSeg.classPosteriors[cls] ?? 0),
+      targetDist,
+    };
+
+    if (SEG_LABEL_STORE.samples.length >= MAX_SEG_SAMPLES) {
+      SEG_LABEL_STORE.samples.shift();
+    }
+    SEG_LABEL_STORE.samples.push(record);
+    SEG_LABEL_STORE.totalIngested += 1;
+    if (labelStatus === 'HUMAN_VERIFIED') SEG_LABEL_STORE.humanVerifiedCount += 1;
+    else if (labelStatus === 'AUTO_VERIFIED') SEG_LABEL_STORE.autoVerifiedCount += 1;
+    else SEG_LABEL_STORE.needsReviewCount += 1;
+    ingested.push(record);
+  }
+
+  return {
+    ingestedCount: ingested.length,
+    storeSize: SEG_LABEL_STORE.samples.length,
+    countsByStatus: {
+      humanVerified: SEG_LABEL_STORE.humanVerifiedCount,
+      autoVerified: SEG_LABEL_STORE.autoVerifiedCount,
+      needsReview: SEG_LABEL_STORE.needsReviewCount,
+    },
+    latestSamples: ingested.map((s) => ({
+      sampleId: s.sampleId,
+      labelStatus: s.labelStatus,
+      dominantClass: s.dominantClass,
+      yoloPreprocQuality: s.yoloPreprocQuality,
+      confidenceMargin: s.confidenceMargin,
+    })),
+  };
+}
+
+export function trainSegmentationLabelingPipeline({
+  epochs = 20,
+  learningRate = 0.08,
+  seed = 42,
+  rlRecommendedParams = null,
+  preprocMeta = null,
+} = {}) {
+  const rlConfGate = clamp(Number(rlRecommendedParams?.optimalConfidenceGate ?? 0.28), 0.15, 0.6);
+  const rlTempTarget = clamp(Number(rlRecommendedParams?.optimalSegTemperature ?? 1.05), 0.65, 1.5);
+  const rlClaheClip = clamp(Number(rlRecommendedParams?.optimalClaheClip ?? 2.0), 1.4, 3.2);
+
+  const corpus = [...SEG_LABEL_STORE.samples];
+  if (corpus.length < 8) {
+    for (const anchor of DEFAULT_SEG_ANCHORS) {
+      const yoloSpec = computeYoloPreprocSpec({
+        lumaMean: anchor.lumaMean,
+        lumaStd: anchor.lumaStd,
+        claheClipLimit: rlClaheClip,
+      });
+      const probSeg = computeProbabilisticSegmentationSummary({
+        ratiosPct: anchor.ratiosPct,
+        motionIntensity: anchor.motionIntensity,
+        handCount: anchor.ratiosPct.hand > 0 ? 1 : 0,
+      });
+      corpus.push({
+        sampleId: `anchor-${corpus.length + 1}`,
+        labelStatus: probSeg.confidenceMargin >= rlConfGate ? 'AUTO_VERIFIED' : 'NEEDS_REVIEW',
+        dominantClass: anchor.dominantTrue,
+        ratiosPct: anchor.ratiosPct,
+        yoloPreprocQuality: yoloSpec.preprocQualityScore,
+        contrastGain: yoloSpec.illumination.contrastGain,
+        yoloSegTxt: '',
+        normalizedEntropy: probSeg.normalizedEntropy,
+        confidenceMargin: probSeg.confidenceMargin,
+        posteriorVec: SEG_CLASS_NAMES.map((cls) => probSeg.classPosteriors[cls] ?? 0),
+        targetDist: buildTargetDistribution(anchor.ratiosPct, anchor.dominantTrue, probSeg.normalizedEntropy),
+      });
+    }
+  }
+
+  const trainable = corpus.filter((s) => s.labelStatus !== 'NEEDS_REVIEW');
+  const activeCorpus = trainable.length >= 5 ? trainable : corpus;
+
+  const trainSet = [];
+  const valSet = [];
+  activeCorpus.forEach((sample, idx) => {
+    if ((idx + (seed % 5)) % 5 === 0 && valSet.length < Math.max(2, Math.floor(activeCorpus.length * 0.25))) {
+      valSet.push(sample);
+    } else {
+      trainSet.push(sample);
+    }
+  });
+  if (valSet.length === 0 && trainSet.length > 2) valSet.push(trainSet.pop());
+
+  const numCls = SEG_CLASS_NAMES.length;
+  const classGain = new Array(numCls).fill(1.0);
+  const classBias = new Array(numCls).fill(0.0);
+  let learnedTemp = rlTempTarget;
+
+  const predictProbs = (sample) => {
+    const preprocBoost = clamp((sample.yoloPreprocQuality || 75) / 100, 0.7, 1.15);
+    const logits = sample.posteriorVec.map((p, k) => {
+      const baseLogit = Math.log(Math.max(1e-4, p)) * preprocBoost;
+      return (baseLogit * classGain[k] + classBias[k]) / Math.max(0.5, learnedTemp);
+    });
+    const maxL = Math.max(...logits);
+    const exps = logits.map((v) => Math.exp(clamp(v - maxL, -15, 15)));
+    const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
+    return exps.map((e) => e / sumExp);
+  };
+
+  const evalSet = (subset) => {
+    let ceLoss = 0;
+    let diceSum = 0;
+    let correct = 0;
+    const tp = new Array(numCls).fill(0);
+    const fp = new Array(numCls).fill(0);
+    const fn = new Array(numCls).fill(0);
+    for (const sample of subset) {
+      const probs = predictProbs(sample);
+      const target = sample.targetDist;
+      const predIdx = probs.indexOf(Math.max(...probs));
+      const trueIdx = SEG_CLASS_NAMES.includes(sample.dominantClass)
+        ? SEG_CLASS_NAMES.indexOf(sample.dominantClass)
+        : target.indexOf(Math.max(...target));
+      if (predIdx === trueIdx) {
+        correct += 1;
+        tp[trueIdx] += 1;
+      } else {
+        fp[predIdx] += 1;
+        fn[trueIdx] += 1;
+      }
+      let dotP = 0, sP = 0, sT = 0;
+      for (let k = 0; k < numCls; k += 1) {
+        ceLoss -= target[k] * Math.log(Math.max(1e-6, probs[k]));
+        dotP += probs[k] * target[k];
+        sP += probs[k] * probs[k];
+        sT += target[k] * target[k];
+      }
+      diceSum += (2 * dotP + 1e-4) / (sP + sT + 1e-4);
+    }
+    const activeClasses = [];
+    const perClassIoU = {};
+    for (let k = 0; k < numCls; k += 1) {
+      const d = tp[k] + fp[k] + fn[k];
+      if (d > 0) {
+        const iou = tp[k] / d;
+        perClassIoU[SEG_CLASS_NAMES[k]] = roundDp(iou, 4);
+        activeClasses.push(iou);
+      }
+    }
+    const n = Math.max(1, subset.length);
+    return {
+      ceLoss: roundDp(ceLoss / n, 4),
+      meanDice: roundDp(diceSum / n, 4),
+      pixelAccuracyPct: roundDp((correct / n) * 100, 2),
+      meanIoU: roundDp(activeClasses.length ? activeClasses.reduce((a, b) => a + b, 0) / activeClasses.length : 0, 4),
+      perClassIoU,
+    };
+  };
+
+  const totalEpochs = Math.max(5, Math.min(40, epochs));
+  const epochHistory = [];
+  for (let ep = 1; ep <= totalEpochs; ep += 1) {
+    const epLr = learningRate * (0.35 + 0.65 * 0.5 * (1 + Math.cos((Math.PI * (ep - 1)) / totalEpochs)));
+    for (const sample of trainSet) {
+      const probs = predictProbs(sample);
+      const target = sample.targetDist;
+      const wSample = sample.labelStatus === 'HUMAN_VERIFIED' ? 1.3 : 1.0;
+      for (let k = 0; k < numCls; k += 1) {
+        const grad = (probs[k] - target[k]) * wSample;
+        classBias[k] = clamp(classBias[k] - epLr * grad, -2.5, 2.5);
+        classGain[k] = clamp(classGain[k] - epLr * 0.25 * grad * Math.log(Math.max(1e-4, sample.posteriorVec[k])), 0.65, 1.65);
+      }
+      learnedTemp = clamp(learnedTemp - epLr * 0.04 * ((sample.normalizedEntropy || 0.4) - 0.35), 0.72, 1.35);
+    }
+    if (ep === 1 || ep === Math.ceil(totalEpochs / 2) || ep === totalEpochs) {
+      const tr = evalSet(trainSet);
+      epochHistory.push({ epoch: ep, trainLoss: tr.ceLoss, trainDice: tr.meanDice, trainAccPct: tr.pixelAccuracyPct });
+    }
+  }
+
+  const finalTrain = evalSet(trainSet);
+  const finalVal = evalSet(valSet);
+  const yoloSpecGlobal = computeYoloPreprocSpec({
+    lumaMean: preprocMeta?.lumaMean ?? 116,
+    lumaStd: preprocMeta?.lumaStd ?? 42,
+    claheClipLimit: rlClaheClip,
+  });
+  const rustBridge = runRustBridge({
+    mode: 'training_to_ai',
+    features: [
+      finalVal.pixelAccuracyPct,
+      roundDp(finalVal.meanDice * 100, 2),
+      roundDp(yoloSpecGlobal.preprocQualityScore, 2),
+      roundDp((1 - rlConfGate) * 100, 2),
+    ],
+  });
+
+  const report = {
+    pipeline: 'SegmentationTrainLabelling + UltralyticsYOLOPreproc + RLCalibration',
+    hiddenFromUserViews: true,
+    dataset: {
+      totalSamples: corpus.length,
+      trainCount: trainSet.length,
+      valCount: valSet.length,
+      humanVerified: SEG_LABEL_STORE.humanVerifiedCount,
+      autoVerified: corpus.filter((s) => s.labelStatus === 'AUTO_VERIFIED').length,
+      needsReviewQueue: corpus.filter((s) => s.labelStatus === 'NEEDS_REVIEW').length,
+    },
+    yoloPreprocessing: {
+      engine: yoloSpecGlobal.engine,
+      claheClipLimit: rlClaheClip,
+      preprocQualityScore: yoloSpecGlobal.preprocQualityScore,
+      letterbox: yoloSpecGlobal.letterbox,
+    },
+    rlAppliedParameters: {
+      confidenceGate: roundDp(rlConfGate, 4),
+      segTemperature: roundDp(learnedTemp, 4),
+      claheClipLimit: roundDp(rlClaheClip, 3),
+    },
+    trainingMetrics: {
+      epochs: totalEpochs,
+      trainLoss: finalTrain.ceLoss,
+      valLoss: finalVal.ceLoss,
+      trainPixelAccuracyPct: finalTrain.pixelAccuracyPct,
+      valPixelAccuracyPct: finalVal.pixelAccuracyPct,
+      valMeanIoU: finalVal.meanIoU,
+      valMeanDice: finalVal.meanDice,
+      perClassIoU: finalVal.perClassIoU,
+      learnedClassGains: classGain.map((v) => roundDp(v, 4)),
+      epochHistory,
+    },
+    yoloExportFormat: {
+      format: 'ultralytics-yolo-seg-txt',
+      classes: SEG_CLASS_NAMES,
+      sampleYoloTxt:
+        corpus.find((s) => s.yoloSegTxt && s.yoloSegTxt.length > 0)?.yoloSegTxt ||
+        '1 0.18 0.12 0.62 0.12 0.62 0.88 0.18 0.88\n5 0.68 0.42 0.89 0.42 0.89 0.74 0.68 0.74',
+    },
+    rustVerification: {
+      rustVerified: rustBridge.rustVerified,
+      executionEngine: rustBridge.executionEngine,
+      bridgeDigest: rustBridge.bridgeDigest,
+      verifiedScore: rustBridge.verifiedScore,
+    },
+  };
+  SEG_LABEL_STORE.latestTrainingReport = report;
+  return report;
+}
+
+export function getSegmentationLabelStoreSummary() {
+  return {
+    storeSize: SEG_LABEL_STORE.samples.length,
+    totalIngested: SEG_LABEL_STORE.totalIngested,
+    humanVerifiedCount: SEG_LABEL_STORE.humanVerifiedCount,
+    autoVerifiedCount: SEG_LABEL_STORE.autoVerifiedCount,
+    needsReviewCount: SEG_LABEL_STORE.needsReviewCount,
+    latestTrainingReport: SEG_LABEL_STORE.latestTrainingReport,
+  };
+}

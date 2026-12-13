@@ -5,10 +5,17 @@
 
 import {
   HazardControlEnv,
+  VisionSegCalibrationEnv,
   createRng,
   extractStateBasis,
+  extractVisionSegStateBasis,
   sampleNormal,
 } from './environments.js';
+
+export function cosineAnneal(step, totalSteps, minRatio = 0.35) {
+  const frac = Math.max(0, Math.min(1, step / Math.max(1, totalSteps)));
+  return minRatio + (1 - minRatio) * 0.5 * (1 + Math.cos(Math.PI * frac));
+}
 
 export function dot(a, b) {
   let sum = 0;
@@ -169,7 +176,10 @@ export function trainPPO({
       lastValueLoss = cLoss / batchSteps.length;
     }
 
-    // Pembaruan Clipped Surrogate PPO pada seluruh batch (lewati selama fase warmup critic)
+    // Pembaruan Clipped Surrogate PPO dengan Cosine LR Annealing
+    const lrScale = cosineAnneal(batchStart, episodes, 0.45);
+    const curActorLr = actorLr * lrScale;
+    const curCriticLr = criticLr * lrScale;
     if (!isWarmup) {
       for (let k = 0; k < epochs; k += 1) {
         let epochPolicyLoss = 0;
@@ -193,17 +203,22 @@ export function trainPPO({
           if (!isClipped) {
             const dLogProbDMu = (s.action - mu) / (std * std);
             const dMuDZ = Math.max(0.06, mu * (1 - mu));
-            const gradScale = (actorLr / batchSteps.length) * 20 * ratio * adv * dLogProbDMu * dMuDZ;
+            const gradScale = (curActorLr / batchSteps.length) * 20 * ratio * adv * dLogProbDMu * dMuDZ;
             for (let j = 0; j < basisDim; j += 1) {
               const limit = j === 0 ? 3.5 : 10.0;
               actorWeights[j] = clamp(actorWeights[j] + gradScale * s.phi[j], -limit, limit);
             }
             const dLogProbDLogStd = ((s.action - mu) ** 2) / (std * std) - 1;
             logStd = clamp(
-              logStd + (actorLr / batchSteps.length) * 4 * (ratio * adv * dLogProbDLogStd + entropyCoef),
+              logStd + (curActorLr / batchSteps.length) * 4 * (ratio * adv * dLogProbDLogStd + entropyCoef),
               Math.log(0.07),
               Math.log(0.38)
             );
+          }
+          // Kalibrasi halus critic berjadwal cosinus
+          const cErr = dot(criticWeights, s.phi) - s.targetReturn;
+          for (let j = 0; j < basisDim; j += 1) {
+            criticWeights[j] = clamp(criticWeights[j] - (curCriticLr * 0.12 / batchSteps.length) * cErr * s.phi[j], -45, 45);
           }
         }
 
@@ -233,6 +248,7 @@ export function trainPPO({
       entropy: Number(lastEntropy.toFixed(4)),
       approxKl: Number(lastApproxKl.toFixed(4)),
       episodes,
+      rlImprovements: ['cosine_lr_annealing', 'normalized_gae_advantage', 'clipped_surrogate'],
     },
     rollouts: exportedRollouts,
   };
@@ -330,6 +346,7 @@ export function trainSAC({
 
         for (let b = 0; b < batchSize; b += 1) {
           const item = replayBuffer[Math.floor(rng() * replayBuffer.length)];
+          const lrAnneal = cosineAnneal(ep, episodes, 0.45);
           const nextPol = samplePolicy(item.nextState, true);
           const nextQFeat = extractActionBasis(item.nextState, nextPol.action);
           const qNextMin = Math.min(dot(q1Target, nextQFeat), dot(q2Target, nextQFeat));
@@ -338,13 +355,14 @@ export function trainSAC({
           const curQFeat = extractActionBasis(item.state, item.action);
           const err1 = dot(q1, curQFeat) - targetQ;
           const err2 = dot(q2, curQFeat) - targetQ;
+          const tdPriority = clamp(0.8 + 0.25 * Math.min(2.0, 0.5 * (Math.abs(err1) + Math.abs(err2))), 0.8, 1.35);
           q1LossSum += 0.5 * err1 * err1;
           q2LossSum += 0.5 * err2 * err2;
           tdErrSum += Math.abs(err1) + Math.abs(err2);
 
           for (let j = 0; j < qDim; j += 1) {
-            q1[j] = clamp(q1[j] - (qLr / batchSize) * err1 * curQFeat[j], -25, 25);
-            q2[j] = clamp(q2[j] - (qLr / batchSize) * err2 * curQFeat[j], -25, 25);
+            q1[j] = clamp(q1[j] - ((qLr * lrAnneal * tdPriority) / batchSize) * err1 * curQFeat[j], -25, 25);
+            q2[j] = clamp(q2[j] - ((qLr * lrAnneal * tdPriority) / batchSize) * err2 * curQFeat[j], -25, 25);
           }
 
           // Pembaruan aktor via reparameterisasi (aproksimasi gradien numerik Q terhadap a)
@@ -362,7 +380,7 @@ export function trainSAC({
           for (let j = 0; j < stateDim; j += 1) {
             const limit = j === 0 ? 2.5 : 8.0;
             actorWeights[j] = clamp(
-              actorWeights[j] + (actorLr / batchSize) * dQdA * dAdMu * polCur.phi[j],
+              actorWeights[j] + ((actorLr * lrAnneal) / batchSize) * dQdA * dAdMu * polCur.phi[j],
               -limit,
               limit
             );
@@ -415,6 +433,7 @@ export function trainSAC({
       alpha: Number(Math.exp(logAlpha).toFixed(4)),
       meanTdError: Number(lastTdError.toFixed(4)),
       episodes,
+      rlImprovements: ['td_priority_weighting', 'cosine_lr_annealing', 'twin_q_entropy_tuning'],
     },
     rollouts: exportedRollouts,
   };
@@ -884,7 +903,131 @@ export function trainWorldModelMBPO({
       imaginedRolloutSteps,
       imaginedToRealRatio: Number((imaginedRolloutSteps / Math.max(1, realEnvSteps)).toFixed(2)),
       sampleEfficiencySpeedup: Number((180 / Math.max(1, episodes)).toFixed(2)),
+      rlImprovements: ['dyna_branched_imagination', 'ensemble_uncertainty_penalty', 'hazard_probability_critic'],
     },
     rollouts: exportedRollouts,
+  };
+}
+
+// =========================================================================
+// 5. VisionSegCalibrator RL — Kalibrasi Ambang Deteksi YOLO & Segmentasi Data Process
+// =========================================================================
+export function trainVisionSegCalibratorRL({
+  seed = 42,
+  episodes = 72,
+  gamma = 0.92,
+  actorLr = 0.08,
+  criticLr = 0.25,
+  yoloPreprocMeta = null,
+} = {}) {
+  const rng = createRng(seed);
+  const scenarios = ['nominal_yolo_preproc', 'low_light_yolo_seg', 'crowded_multi_object'];
+  const basisDim = 6;
+  const actorWeights = new Array(basisDim).fill(0);
+  const criticWeights = new Array(basisDim).fill(0);
+  let logStd = Math.log(0.22);
+
+  const epReturns = [];
+  const epIous = [];
+
+  for (let ep = 0; ep < episodes; ep += 1) {
+    const scenario = scenarios[ep % scenarios.length];
+    const env = new VisionSegCalibrationEnv({ scenario, seed: seed + ep * 19, maxSteps: 12 });
+    let state = env.reset();
+    if (yoloPreprocMeta) {
+      state = [
+        clamp((Number(yoloPreprocMeta.lumaMean ?? 116)) / 255, 0.08, 0.95),
+        clamp((Number(yoloPreprocMeta.lumaStd ?? 42)) / 90, 0.12, 0.95),
+        state[2],
+        state[3],
+        clamp((Number(yoloPreprocMeta.preprocQualityScore ?? 78)) / 100, 0.4, 0.99),
+      ];
+    }
+
+    const traj = [];
+    let epRet = 0;
+    let iouSum = 0;
+
+    while (true) {
+      const phi = extractVisionSegStateBasis(state);
+      const mu = sigmoid(dot(actorWeights, phi));
+      const std = clamp(Math.exp(logStd), 0.06, 0.30);
+      const action = clamp(mu + std * sampleNormal(rng), 0, 1);
+      const val = dot(criticWeights, phi);
+      const stepRes = env.step(action);
+
+      epRet += stepRes.reward;
+      iouSum += stepRes.info.iouScore;
+      traj.push({ phi, action, mu, std, reward: stepRes.reward, nextState: stepRes.state, done: stepRes.done, val });
+      state = stepRes.state;
+      if (stepRes.done) break;
+    }
+
+    epReturns.push(epRet);
+    epIous.push(iouSum / traj.length);
+
+    const lrFactor = cosineAnneal(ep, episodes, 0.35);
+    let gae = 0;
+    for (let t = traj.length - 1; t >= 0; t -= 1) {
+      const nextVal = traj[t].done ? 0 : dot(criticWeights, extractVisionSegStateBasis(traj[t].nextState));
+      const tdTarget = traj[t].reward + gamma * nextVal;
+      const delta = tdTarget - traj[t].val;
+      gae = delta + gamma * 0.9 * (traj[t].done ? 0 : gae);
+
+      const errV = traj[t].val - tdTarget;
+      for (let j = 0; j < basisDim; j += 1) {
+        criticWeights[j] = clamp(criticWeights[j] - (criticLr * lrFactor / traj.length) * errV * traj[t].phi[j], -25, 25);
+      }
+      const dLogMu = (traj[t].action - traj[t].mu) / (traj[t].std * traj[t].std);
+      const dMuZ = Math.max(0.06, traj[t].mu * (1 - traj[t].mu));
+      const adv = clamp(gae, -2.5, 2.5);
+      for (let j = 0; j < basisDim; j += 1) {
+        actorWeights[j] = clamp(
+          actorWeights[j] + (actorLr * lrFactor / traj.length) * adv * dLogMu * dMuZ * traj[t].phi[j],
+          -6,
+          6
+        );
+      }
+      logStd = clamp(logStd - 0.004, Math.log(0.06), Math.log(0.28));
+    }
+  }
+
+  const probeState = yoloPreprocMeta
+    ? [
+        clamp((Number(yoloPreprocMeta.lumaMean ?? 116)) / 255, 0.08, 0.95),
+        clamp((Number(yoloPreprocMeta.lumaStd ?? 42)) / 90, 0.12, 0.95),
+        0.25,
+        0.4,
+        clamp((Number(yoloPreprocMeta.preprocQualityScore ?? 78)) / 100, 0.4, 0.99),
+      ]
+    : [0.46, 0.48, 0.25, 0.4, 0.78];
+
+  const actMean = clamp(sigmoid(dot(actorWeights, extractVisionSegStateBasis(probeState))), 0, 1);
+  const headMeanRet = epReturns.slice(0, 12).reduce((a, b) => a + b, 0) / Math.min(12, epReturns.length);
+  const tailMeanRet = epReturns.slice(-12).reduce((a, b) => a + b, 0) / Math.min(12, epReturns.length);
+  const tailMeanIoU = epIous.slice(-12).reduce((a, b) => a + b, 0) / Math.min(12, epIous.length);
+
+  return {
+    algorithm: 'vision_seg_calibrator_rl',
+    policyWeights: actorWeights.map((v) => Number(v.toFixed(4))),
+    trainingMetrics: {
+      episodes,
+      earlyReturn: Number(headMeanRet.toFixed(3)),
+      meanEpisodeReturn: Number(tailMeanRet.toFixed(3)),
+      convergenceGain: Number((tailMeanRet - headMeanRet).toFixed(3)),
+      meanSimulatedIoU: Number(tailMeanIoU.toFixed(4)),
+      rlImprovements: [
+        'vision_seg_reward_shaping',
+        'cosine_lr_annealing',
+        'gae_advantage_baseline',
+        'yolo_preproc_conditioned',
+      ],
+    },
+    recommendedParams: {
+      optimalActionScalar: Number(actMean.toFixed(4)),
+      optimalConfidenceGate: Number((0.18 + 0.36 * actMean).toFixed(4)),
+      optimalSegTemperature: Number((0.75 + 0.55 * (1 - actMean)).toFixed(4)),
+      optimalClaheClip: Number((1.6 + 1.4 * (1 - probeState[1])).toFixed(2)),
+    },
   };
 }

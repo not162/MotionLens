@@ -718,8 +718,8 @@
       font-size: 0.86rem;
     }
 
-    .studio-card { display: none; }
-    .studio-card.visible { display: block; }
+    .studio-card { display: block; }
+    .studio-card.collapsed { display: none; }
     .studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
     .studio-btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
     .studio-btn-grid > button { width: 100%; min-height: 44px; font-size: 0.88rem; padding: 9px 10px; }
@@ -739,6 +739,87 @@
       font-size: 0.82rem; white-space: pre-wrap; overflow-x: auto; display: none;
     }
     .studio-pre.visible { display: block; }
+    .stage-quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* Tata letak otomatis Desktop & Smart Display (>= 1024px): kontrol navbar inline + grid 2 kolom agar Video & Studio Sulih Suara terlihat langsung */
+    @media (min-width: 1024px) {
+      .navbar-inner,
+      .container {
+        max-width: min(96vw, 1380px);
+      }
+      .hamburger-btn,
+      .nav-backdrop,
+      .nav-drawer-head,
+      .nav-section-label,
+      #openMenuQuickBtn {
+        display: none;
+      }
+      .nav-drawer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
+        width: 100%;
+        max-width: min(96vw, 1380px);
+        margin: 8px auto 0;
+        padding: 8px 0 2px;
+        background: transparent;
+        border: 0;
+        border-top: 1px solid var(--border);
+        border-radius: 0;
+        box-shadow: none;
+        max-height: none;
+        overflow: visible;
+      }
+      .nav-section {
+        display: flex;
+        align-items: center;
+      }
+      .nav-group-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .nav-group-grid > button,
+      .nav-group-grid > .file-btn {
+        width: auto;
+        min-height: 38px;
+        padding: 7px 12px;
+        font-size: 0.84rem;
+      }
+      .nav-select-wrap {
+        grid-column: auto;
+        width: auto;
+        min-width: 220px;
+      }
+      .nav-select-wrap select {
+        min-height: 38px;
+        padding: 6px 10px;
+        font-size: 0.84rem;
+      }
+      .container {
+        grid-template-columns: minmax(0, 1.28fr) minmax(370px, 0.96fr);
+        align-items: start;
+        gap: 16px;
+      }
+      .report-card {
+        grid-column: 1 / -1;
+      }
+      .desktop-hint-text { display: inline; }
+      .mobile-hint-text { display: none; }
+    }
+
+    @media (max-width: 1023px) {
+      .desktop-hint-text { display: none; }
+      .mobile-hint-text { display: inline; }
+    }
 
     /* Dukungan otomatis berbagai dimensi layar (Foldable, Tablet, Smart Display, & Smartphone) */
     @media (max-width: 900px) {
@@ -880,8 +961,16 @@
       <div id="statusMessage" class="status-banner" role="status" aria-live="polite"></div>
       <div class="video-stage">
         <div id="videoPlaceholder" class="video-placeholder">
-          <p style="margin:0 0 12px;">Buka <strong>Menu (☰)</strong> di navbar atas untuk memilih <strong>Kamera</strong>, mengunggah <strong>Video</strong>, atau <strong>Uji Foto</strong>.</p>
-          <button id="openMenuQuickBtn" type="button" class="btn-primary">Buka Menu Kontrol (☰)</button>
+          <p style="margin:0 0 12px;">
+            <span class="desktop-hint-text">Pilih <strong>Kamera</strong>, unggah <strong>Video</strong>, atau <strong>Uji Foto</strong> pada bilah kontrol di atas atau tombol di bawah.</span>
+            <span class="mobile-hint-text">Buka <strong>Menu (☰)</strong> di navbar atas atau pilih aksi cepat untuk <strong>Kamera</strong>, <strong>Video</strong>, atau <strong>Uji Foto</strong>.</span>
+          </p>
+          <div class="stage-quick-actions">
+            <button id="stageQuickCamBtn" type="button" class="btn-primary">Buka Kamera</button>
+            <button id="stageQuickVideoBtn" type="button">Pilih Video</button>
+            <button id="stageQuickPhotoBtn" type="button">Uji Foto</button>
+            <button id="openMenuQuickBtn" type="button">Buka Menu (☰)</button>
+          </div>
         </div>
         <div id="videoWrapper" class="video-wrapper">
           <video id="videoEl" playsinline muted></video>
@@ -954,7 +1043,7 @@
     <section id="voiceStudioCard" class="card studio-card" aria-live="polite">
       <div class="header-row" style="margin-bottom:10px;">
         <h2 class="section-title" style="margin:0;">Studio Sulih Suara &amp; Pelatihan Audio 9-Tahap (SLR 36 · SLR 34 · ID · Custom User)</h2>
-        <button id="voiceStudioCloseBtn" type="button" style="min-height:40px; padding:6px 12px;">Tutup Studio</button>
+        <button id="voiceStudioCloseBtn" type="button" style="min-height:40px; padding:6px 12px;">Sembunyikan Studio</button>
       </div>
       <div class="studio-grid">
         <div class="field-group">
@@ -3540,10 +3629,11 @@
       }
 
       function setNavMenuOpen(open) {
-        const isOpen = Boolean(open);
+        const isDesktop = window.innerWidth >= 1024;
+        const isOpen = Boolean(open) && !isDesktop;
         if (navDrawerEl) {
           navDrawerEl.classList.toggle('open', isOpen);
-          navDrawerEl.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+          navDrawerEl.setAttribute('aria-hidden', (isDesktop || isOpen) ? 'false' : 'true');
         }
         if (navBackdropEl) {
           navBackdropEl.classList.toggle('open', isOpen);
@@ -3560,9 +3650,22 @@
         const root = document.documentElement;
         root.style.setProperty('--app-dvh', `${Math.max(320, Math.round(h))}px`);
         const isLandscapeCompact = h <= 520 && w > h;
-        const maxStageRatio = isLandscapeCompact ? 0.64 : w <= 640 ? 0.50 : w <= 900 ? 0.58 : 0.66;
+        const maxStageRatio = isLandscapeCompact ? 0.64 : w <= 640 ? 0.50 : w <= 1023 ? 0.56 : 0.56;
         root.style.setProperty('--stage-max-h', `${Math.max(160, Math.round(h * maxStageRatio))}px`);
+        if (navDrawerEl) {
+          const isDesktop = w >= 1024;
+          if (isDesktop) navDrawerEl.classList.remove('open');
+          if (isDesktop && navBackdropEl) navBackdropEl.classList.remove('open');
+          navDrawerEl.setAttribute('aria-hidden', (isDesktop || navDrawerEl.classList.contains('open')) ? 'false' : 'true');
+        }
       }
+
+      const stageQuickCamBtn = document.getElementById('stageQuickCamBtn');
+      const stageQuickVideoBtn = document.getElementById('stageQuickVideoBtn');
+      const stageQuickPhotoBtn = document.getElementById('stageQuickPhotoBtn');
+      if (stageQuickCamBtn) stageQuickCamBtn.addEventListener('click', () => cameraBtn?.click());
+      if (stageQuickVideoBtn) stageQuickVideoBtn.addEventListener('click', () => videoFileInput?.click());
+      if (stageQuickPhotoBtn) stageQuickPhotoBtn.addEventListener('click', () => photoFileInput?.click());
 
       if (hamburgerBtn) {
         hamburgerBtn.addEventListener('click', () => {
@@ -3729,16 +3832,22 @@
         voiceStudioToggleBtn.addEventListener('click', () => {
           setNavMenuOpen(false);
           if (voiceStudioCardEl) {
-            const shown = voiceStudioCardEl.classList.toggle('visible');
-            if (shown) {
+            const wasCollapsed = voiceStudioCardEl.classList.contains('collapsed');
+            if (wasCollapsed) {
+              voiceStudioCardEl.classList.remove('collapsed');
               searchSlrPublicCatalog();
-              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth' });
+              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else if (window.innerWidth >= 1024) {
+              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              if (slrSearchInputEl) slrSearchInputEl.focus();
+            } else {
+              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
           }
         });
       }
       if (voiceStudioCloseBtn) {
-        voiceStudioCloseBtn.addEventListener('click', () => voiceStudioCardEl?.classList.remove('visible'));
+        voiceStudioCloseBtn.addEventListener('click', () => voiceStudioCardEl?.classList.add('collapsed'));
       }
       if (slrSearchBtn) slrSearchBtn.addEventListener('click', searchSlrPublicCatalog);
       if (slrDatasetSelectEl) slrDatasetSelectEl.addEventListener('change', searchSlrPublicCatalog);
@@ -3798,6 +3907,7 @@
 
       syncViewportDimensions();
       applyMirrorViewState();
+      searchSlrPublicCatalog();
       initializeModels();
     })();
   </script>

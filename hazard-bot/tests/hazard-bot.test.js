@@ -520,7 +520,7 @@ test('5. Integrasi penuh Server + Saluran PQC Anti-Replay + Ethical Filter Fail-
     const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
     assert.ok(hbHtml.includes('<meta name="color-scheme" content="light">') && hbHtml.includes('color-scheme: light;'));
     assert.equal(hbHtml.includes('prefers-color-scheme: dark'), false, 'HazardBot UI wajib light theme only');
-    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('hbHamburgerBtn') && hbHtml.includes('hbNavDrawer') && hbHtml.includes('setHbMenuOpen') && hbHtml.includes('syncHbViewport') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('renderBioSemanticOverlay') && hbHtml.includes('pushBioCameraCapture'));
+    assert.ok(hbHtml.includes('flipBioCameraBtn') && hbHtml.includes('hbHamburgerBtn') && hbHtml.includes('hbNavDrawer') && hbHtml.includes('setHbMenuOpen') && hbHtml.includes('syncHbViewport') && hbHtml.includes('viewport-fit=cover') && hbHtml.includes('@media (min-width: 1024px)') && hbHtml.includes('hb-policy-pre') && hbHtml.includes('renderBioSemanticOverlay') && hbHtml.includes('pushBioCameraCapture'));
     assert.equal(hbHtml.includes('(PQC + RL)'), false);
     assert.equal(hbHtml.includes('hbViewportSelect'), false);
 

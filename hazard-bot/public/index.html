@@ -53,17 +53,23 @@
     .hb-nav-brand {
       min-width: 0;
       flex: 1 1 auto;
+      overflow: hidden;
     }
     .hb-nav-brand h1 {
       margin: 0;
-      font-size: clamp(1rem, 3vw, 1.35rem);
+      font-size: clamp(0.98rem, 3.2vw, 1.35rem);
       line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .hb-nav-trailing {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
+      max-width: 68vw;
+      min-width: 0;
     }
     .hb-hamburger-btn {
       min-height: 44px;
@@ -210,6 +216,92 @@
     video.mirrored { transform: scaleX(-1); }
     #bioSegCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .seg-legend { margin-top: 6px; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .hb-policy-pre {
+      margin-top: 0;
+      max-height: 112px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      padding: 8px 10px;
+    }
+    @media (min-width: 1024px) {
+      .hb-navbar-inner,
+      .hb-nav-drawer,
+      .wrap {
+        max-width: min(96vw, 1380px);
+      }
+      .hb-hamburger-btn,
+      .hb-nav-backdrop,
+      .hb-nav-drawer > .row {
+        display: none;
+      }
+      .hb-nav-drawer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 14px;
+        margin: 8px auto 0;
+        padding: 8px 0 2px;
+        background: transparent;
+        border: 0;
+        border-top: 1px solid var(--border);
+        border-radius: 0;
+        box-shadow: none;
+        max-height: none;
+        overflow: visible;
+      }
+      .hb-nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .hb-nav-link-btn {
+        width: auto;
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: 0.84rem;
+      }
+      .hb-nav-drawer .grid-2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .hb-nav-drawer .grid-2 > div:first-child {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .hb-nav-drawer label[for="localeSelect"] {
+        margin: 0;
+        white-space: nowrap;
+      }
+      .hb-nav-drawer #localeSelect {
+        width: auto;
+        min-height: 36px;
+        padding: 5px 10px;
+        font-size: 0.84rem;
+      }
+      .hb-nav-drawer .btn-grid {
+        flex-wrap: nowrap;
+      }
+      .hb-nav-drawer .btn-grid button {
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: 0.84rem;
+        white-space: nowrap;
+      }
+    }
+    @media (max-width: 900px) {
+      .hb-nav-trailing .pill {
+        max-width: clamp(96px, 34vw, 200px);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.75rem;
+        padding: 4px 8px;
+      }
+    }
     @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
     @media (max-width: 640px) {
       .wrap { padding: 8px max(8px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); gap: 10px; }
@@ -222,13 +314,16 @@
       .hb-nav-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .bio-stage { max-width: min(100%, 400px, calc(48dvh * 1.3333)); margin: 0 auto; }
       button { min-height: 44px; font-size: 0.86rem; width: 100%; }
-      .hb-hamburger-btn { width: auto; }
+      .hb-hamburger-btn { width: auto; flex-shrink: 0; }
       .hb-nav-close-btn { width: auto; }
+    }
+    @media (max-width: 440px) {
+      .hb-nav-trailing .pill { max-width: 112px; font-size: 0.71rem; }
     }
     @media (max-width: 390px) {
       .card { padding: 10px; }
       button { font-size: 0.82rem; padding: 8px 8px; }
-      .hb-nav-trailing .pill { max-width: 118px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.72rem; }
+      .hb-nav-trailing .pill { max-width: 102px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.7rem; }
       .hb-hamburger-label { display: none; }
     }
     @media (max-width: 330px) {
@@ -284,8 +379,8 @@
   <div id="hbNavBackdrop" class="hb-nav-backdrop" aria-hidden="true"></div>
 
   <main class="wrap">
-    <section class="card">
-      <pre id="policySummary" style="margin-top:0;"></pre>
+    <section class="card" style="padding:10px 14px;">
+      <pre id="policySummary" class="hb-policy-pre"></pre>
     </section>
 
     <div class="grid-2">
@@ -1014,10 +1109,11 @@
       const hbNavDrawer = document.getElementById('hbNavDrawer');
       const hbNavBackdrop = document.getElementById('hbNavBackdrop');
       const setHbMenuOpen = (open) => {
-        const isOpen = Boolean(open);
+        const isDesktop = window.innerWidth >= 1024;
+        const isOpen = Boolean(open) && !isDesktop;
         if (hbNavDrawer) {
           hbNavDrawer.classList.toggle('open', isOpen);
-          hbNavDrawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+          hbNavDrawer.setAttribute('aria-hidden', (isDesktop || isOpen) ? 'false' : 'true');
         }
         if (hbNavBackdrop) hbNavBackdrop.classList.toggle('open', isOpen);
         if (hbHamburgerBtn) hbHamburgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
@@ -1025,6 +1121,12 @@
       const syncHbViewport = () => {
         const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
         document.documentElement.style.setProperty('--app-dvh', `${Math.max(320, Math.round(h))}px`);
+        if (hbNavDrawer) {
+          const isDesktop = window.innerWidth >= 1024;
+          if (isDesktop) hbNavDrawer.classList.remove('open');
+          if (isDesktop && hbNavBackdrop) hbNavBackdrop.classList.remove('open');
+          hbNavDrawer.setAttribute('aria-hidden', (isDesktop || hbNavDrawer.classList.contains('open')) ? 'false' : 'true');
+        }
       };
       hbHamburgerBtn?.addEventListener('click', () => setHbMenuOpen(!hbNavDrawer?.classList.contains('open')));
       hbCloseNavBtn?.addEventListener('click', () => setHbMenuOpen(false));

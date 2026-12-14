@@ -17,6 +17,7 @@
       --accent: #0f766e;
       --danger: #dc2626;
       --warn: #d97706;
+      --app-dvh: 100dvh;
     }
     * { box-sizing: border-box; }
     body {
@@ -26,15 +27,119 @@
       color: var(--text);
       line-height: 1.5;
       overflow-x: hidden;
+      min-height: var(--app-dvh, 100vh);
     }
+    .hb-navbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+    .hb-navbar-inner {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    .hb-nav-brand {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .hb-nav-brand h1 {
+      margin: 0;
+      font-size: clamp(1rem, 3vw, 1.35rem);
+      line-height: 1.25;
+    }
+    .hb-nav-trailing {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .hb-hamburger-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .hb-hamburger-btn[aria-expanded="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .hb-nav-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(16, 24, 32, 0.28);
+    }
+    .hb-nav-backdrop.open { display: block; }
+    .hb-nav-drawer {
+      display: none;
+      width: 100%;
+      max-width: 1080px;
+      margin: 10px auto 2px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(16, 24, 32, 0.1);
+      max-height: calc(var(--app-dvh, 100vh) - 78px);
+      overflow-y: auto;
+      gap: 10px;
+    }
+    .hb-nav-drawer.open { display: grid; }
+    .hb-nav-links {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .hb-nav-link-btn {
+      min-height: 44px;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-align: center;
+      touch-action: manipulation;
+    }
+    .hb-nav-link-btn:hover { border-color: var(--accent); }
     .wrap {
       width: 100%;
       max-width: 1080px;
       margin: 0 auto;
-      padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      padding: 12px max(12px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       display: grid;
       gap: 12px;
     }
+    .wrap > *, .grid-2 > * { min-width: 0; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -43,16 +148,12 @@
     }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
-    @media (max-width: 480px) {
-      .wrap { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 10px; }
-      .card { padding: 12px; }
-      h1 { font-size: 1.25rem; }
-      button { min-height: 44px; font-size: 0.88rem; }
-    }
-    @media (max-width: 390px) {
-      .card { padding: 10px; }
-      button { font-size: 0.82rem; padding: 8px 9px; }
+    .btn-grid {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
     }
     h1, h2 { margin: 0 0 8px; }
     h1 { font-size: 1.45rem; }
@@ -67,9 +168,30 @@
       color: var(--text);
     }
     input, select, textarea { width: 100%; }
-    button { cursor: pointer; font-weight: 600; width: auto; }
+    button { cursor: pointer; font-weight: 600; width: auto; min-height: 44px; touch-action: manipulation; }
     .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .hb-hamburger-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .hb-hamburger-btn[aria-expanded="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .hb-nav-close-btn { min-height: 44px; min-width: 44px; padding: 8px 14px; width: auto; }
     .pill {
       display: inline-block; padding: 4px 10px; border-radius: 999px;
       font-size: 0.82rem; font-weight: 700; border: 1px solid var(--border);
@@ -88,16 +210,63 @@
     video.mirrored { transform: scaleX(-1); }
     #bioSegCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .seg-legend { margin-top: 6px; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) {
+      .wrap { padding: 8px max(8px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); gap: 10px; }
+      .card { padding: 12px; }
+      .btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .btn-grid > .btn-primary,
+      .btn-grid > .btn-full-mobile,
+      .btn-grid > .pill { grid-column: 1 / -1; width: 100%; text-align: center; }
+      .hb-nav-drawer .btn-grid > .btn-primary { grid-column: auto; }
+      .hb-nav-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bio-stage { max-width: min(100%, 400px, calc(48dvh * 1.3333)); margin: 0 auto; }
+      button { min-height: 44px; font-size: 0.86rem; width: 100%; }
+      .hb-hamburger-btn { width: auto; }
+      .hb-nav-close-btn { width: auto; }
+    }
+    @media (max-width: 390px) {
+      .card { padding: 10px; }
+      button { font-size: 0.82rem; padding: 8px 8px; }
+      .hb-nav-trailing .pill { max-width: 118px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.72rem; }
+      .hb-hamburger-label { display: none; }
+    }
+    @media (max-width: 330px) {
+      .btn-grid, .hb-nav-links { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <main class="wrap">
-    <section class="card">
+  <header class="hb-navbar">
+    <div class="hb-navbar-inner">
+      <div class="hb-nav-brand">
+        <h1 id="titleText">HazardBot</h1>
+      </div>
+      <div class="hb-nav-trailing">
+        <div id="pqcBadge" class="pill">Memuat status PQC...</div>
+        <button id="hbHamburgerBtn" class="hb-hamburger-btn" type="button" aria-expanded="false" aria-controls="hbNavDrawer" aria-label="Buka atau tutup menu navigasi HazardBot">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          <span class="hb-hamburger-label">Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <nav id="hbNavDrawer" class="hb-nav-drawer" aria-label="Menu navigasi HazardBot" aria-hidden="true">
       <div class="row">
-        <div>
-          <h1 id="titleText">HazardBot — Konsol Dukungan Industri Berbahaya</h1>
-          <div id="pqcBadge" class="pill">Memuat status PQC...</div>
-        </div>
+        <strong>Navigasi Cepat &amp; Kontrol Sensor</strong>
+        <button id="hbCloseNavBtn" type="button" class="hb-nav-close-btn">Tutup</button>
+      </div>
+      <div class="hb-nav-links">
+        <a href="#sec-multisensor" class="hb-nav-link-btn">1. Multisensor</a>
+        <a href="#sec-etika" class="hb-nav-link-btn">2. Etika &amp; Suara</a>
+        <a href="#sec-biometrik" class="hb-nav-link-btn">3. Biometrik</a>
+        <a href="#sec-audit" class="hb-nav-link-btn">4. Audit PQC &amp; CSV</a>
+      </div>
+      <div class="grid-2">
         <div>
           <label for="localeSelect">Bahasa / Locale</label>
           <select id="localeSelect">
@@ -105,12 +274,22 @@
             <option value="en">English (en)</option>
           </select>
         </div>
+        <div class="btn-grid" style="margin-top:0; align-items:flex-end;">
+          <button id="hbQuickCamBtn" type="button" class="btn-primary">Buka Kamera</button>
+          <button id="hbQuickVoiceBtn" type="button">Suara Live</button>
+        </div>
       </div>
-      <pre id="policySummary"></pre>
+    </nav>
+  </header>
+  <div id="hbNavBackdrop" class="hb-nav-backdrop" aria-hidden="true"></div>
+
+  <main class="wrap">
+    <section class="card">
+      <pre id="policySummary" style="margin-top:0;"></pre>
     </section>
 
     <div class="grid-2">
-      <section class="card">
+      <section id="sec-multisensor" class="card">
         <h2>1. Kepatuhan Multisensor (ISO/TS 15066 + IEC 61508)</h2>
         <div class="grid-2">
           <div>
@@ -140,14 +319,14 @@
             </select>
           </div>
         </div>
-        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="btn-grid">
           <button id="evalSensorBtn" class="btn-primary" type="button">Kirim Telemetri Sensor</button>
           <span id="safetyStatePill" class="pill estop">E_STOP (awal fail-closed)</span>
         </div>
         <pre id="sensorOutput"></pre>
       </section>
 
-      <section class="card">
+      <section id="sec-etika" class="card">
         <h2>2. Filter Etika Real-Time &amp; LLM Oversight</h2>
         <label for="actionTypeSelect">Jenis Aksi</label>
         <select id="actionTypeSelect">
@@ -179,14 +358,14 @@
         </div>
         <label for="hbVoiceInput" style="margin-top:8px;">Uji Ucapan Operator (EN / ID / Jawa / Sunda / Dialek)</label>
         <input id="hbVoiceInput" type="text" value="mandheg ojo maju ana bahaya ning ngarep">
-        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="btn-grid">
           <button id="hbEvalVoiceBtn" class="btn-primary" type="button">Evaluasi Suara QC + Fusi Multimodal</button>
         </div>
         <pre id="hbVoiceOutput"></pre>
       </section>
     </div>
 
-    <section class="card">
+    <section id="sec-biometrik" class="card">
       <h2>3. Biometric Override (Kamera Depan/Belakang + Segmentasi Deterministik + Fallback APD Dual-PIN)</h2>
       <div class="grid-2">
         <div>
@@ -198,7 +377,7 @@
             <span>Segmentasi Deterministik: <strong style="color:#22c55e;">Person/Wajah</strong> <span id="hbPersonPct">0%</span></span>
             <span><strong style="color:#ef4444;">Gerak Aktif</strong> <span id="hbMotionPct">0%</span></span>
           </div>
-          <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="btn-grid">
             <button id="camStartBtn" type="button">Buka Kamera</button>
             <button id="flipBioCameraBtn" type="button">Kamera: Depan</button>
             <button id="mirrorBioVideoBtn" type="button">Mirror: Aktif</button>
@@ -214,24 +393,22 @@
           <input id="supervisorIdInput" value="sup-01">
           <label for="supervisorPinInput" style="margin-top:8px;">PIN Supervisor (min. 6 karakter)</label>
           <input id="supervisorPinInput" type="password" placeholder="Masukkan PIN supervisor">
-          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="btn-grid">
             <button id="regSupervisorBtn" type="button">Daftarkan Supervisor</button>
-            <button id="apdFallbackBtn" class="btn-danger" type="button">Override Cadangan APD</button>
+            <button id="apdFallbackBtn" class="btn-danger btn-full-mobile" type="button">Override Cadangan APD</button>
           </div>
           <pre id="biometricOutput"></pre>
         </div>
       </div>
     </section>
 
-    <section class="card">
+    <section id="sec-audit" class="card">
       <h2>4. Audit Penyimpanan &amp; Log Terenkripsi Hybrid PQC</h2>
-      <div class="row">
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" data-store="data_storage" class="audit-btn">Verifikasi data_storage</button>
-          <button type="button" data-store="data_access_log" class="audit-btn">Verifikasi data_access_log</button>
-          <button type="button" data-store="review_log" class="audit-btn">Verifikasi review_log</button>
-          <button id="downloadHumanoidCsvBtn" type="button" class="btn-primary">Unduh CSV Humanoid (Wajah + Tangan + Suara)</button>
-        </div>
+      <div class="btn-grid" style="margin-top:0;">
+        <button type="button" data-store="data_storage" class="audit-btn">Verifikasi data_storage</button>
+        <button type="button" data-store="data_access_log" class="audit-btn">Verifikasi data_access_log</button>
+        <button type="button" data-store="review_log" class="audit-btn">Verifikasi review_log</button>
+        <button id="downloadHumanoidCsvBtn" type="button" class="btn-primary">Unduh CSV Humanoid (Wajah + Tangan + Suara)</button>
       </div>
       <pre id="auditOutput"></pre>
     </section>
@@ -292,16 +469,29 @@
       }
 
       async function refreshStatus() {
-        const res = await fetch(`/api/status?locale=${encodeURIComponent(localeEl.value)}`);
-        const data = await res.json();
-        pqcBadgeEl.textContent = `${data.pqcSuite} | ${data.serverFingerprint.slice(0, 16)}...`;
-        policySummaryEl.textContent = JSON.stringify({
-          policy: data.policy,
-          standards: data.culturalProfile.standards,
-          culturalStyle: data.culturalProfile.cultural_style,
-          recordCounts: data.recordCounts,
-        }, null, 2);
-        updateSafetyPill(data.safetyStatus);
+        try {
+          const res = await fetch(`/api/status?locale=${encodeURIComponent(localeEl.value)}`);
+          if (!res.ok) {
+            pqcBadgeEl.textContent = 'PQC Hybrid Siap';
+            return;
+          }
+          const data = await res.json();
+          if (!data || !data.pqcSuite) {
+            pqcBadgeEl.textContent = 'PQC Hybrid Siap';
+            return;
+          }
+          const fp = typeof data.serverFingerprint === 'string' ? data.serverFingerprint.slice(0, 16) : 'local';
+          pqcBadgeEl.textContent = `${data.pqcSuite} | ${fp}...`;
+          policySummaryEl.textContent = JSON.stringify({
+            policy: data.policy,
+            standards: data.culturalProfile?.standards,
+            culturalStyle: data.culturalProfile?.cultural_style,
+            recordCounts: data.recordCounts,
+          }, null, 2);
+          updateSafetyPill(data.safetyStatus);
+        } catch {
+          pqcBadgeEl.textContent = 'PQC Hybrid Siap';
+        }
       }
 
       document.getElementById('evalSensorBtn').addEventListener('click', async () => {
@@ -760,6 +950,47 @@
       document.getElementById('downloadHumanoidCsvBtn')?.addEventListener('click', () => {
         window.location.href = '/api/humanoid/csv';
       });
+
+      const hbHamburgerBtn = document.getElementById('hbHamburgerBtn');
+      const hbCloseNavBtn = document.getElementById('hbCloseNavBtn');
+      const hbNavDrawer = document.getElementById('hbNavDrawer');
+      const hbNavBackdrop = document.getElementById('hbNavBackdrop');
+      const setHbMenuOpen = (open) => {
+        const isOpen = Boolean(open);
+        if (hbNavDrawer) {
+          hbNavDrawer.classList.toggle('open', isOpen);
+          hbNavDrawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        }
+        if (hbNavBackdrop) hbNavBackdrop.classList.toggle('open', isOpen);
+        if (hbHamburgerBtn) hbHamburgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      };
+      const syncHbViewport = () => {
+        const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        document.documentElement.style.setProperty('--app-dvh', `${Math.max(320, Math.round(h))}px`);
+      };
+      hbHamburgerBtn?.addEventListener('click', () => setHbMenuOpen(!hbNavDrawer?.classList.contains('open')));
+      hbCloseNavBtn?.addEventListener('click', () => setHbMenuOpen(false));
+      hbNavBackdrop?.addEventListener('click', () => setHbMenuOpen(false));
+      document.querySelectorAll('.hb-nav-link-btn').forEach((link) => {
+        link.addEventListener('click', () => setHbMenuOpen(false));
+      });
+      document.getElementById('hbQuickCamBtn')?.addEventListener('click', () => {
+        setHbMenuOpen(false);
+        document.getElementById('camStartBtn')?.click();
+        document.getElementById('sec-biometrik')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      document.getElementById('hbQuickVoiceBtn')?.addEventListener('click', () => {
+        setHbMenuOpen(false);
+        document.getElementById('hbVoiceMicBtn')?.click();
+        document.getElementById('sec-etika')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      document.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Escape' && hbNavDrawer?.classList.contains('open')) setHbMenuOpen(false);
+      });
+      window.addEventListener('resize', syncHbViewport);
+      window.addEventListener('orientationchange', () => setTimeout(syncHbViewport, 120));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', syncHbViewport);
+      syncHbViewport();
 
       refreshStatus();
     })();

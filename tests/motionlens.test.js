@@ -385,6 +385,11 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     '<meta name="color-scheme" content="light">',
     'color-scheme: light;',
     'viewport-fit=cover',
+    'hamburgerBtn',
+    'navDrawer',
+    'setNavMenuOpen',
+    'syncViewportDimensions',
+    '@media (max-height: 520px) and (orientation: landscape)',
     'flipCameraBtn',
     'mirrorViewBtn',
     '@media (max-width: 640px)',
@@ -472,7 +477,7 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
   assert.doesNotThrow(() => new vm.Script(workerCode, { filename: 'worker/vision-worker.js' }));
 
   const swCode = await fs.readFile(path.join(ROOT_DIR, 'sw.js'), 'utf8');
-  assert.ok(swCode.includes('motionlens-static-cdn-v1'));
+  assert.ok(swCode.includes('motionlens-static-cdn-v1') && swCode.includes('motionlens-shell-v2'));
   assert.doesNotThrow(() => new vm.Script(swCode, { filename: 'sw.js' }));
 });
 

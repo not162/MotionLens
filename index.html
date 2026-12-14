@@ -24,6 +24,9 @@
       --warn-soft: rgba(217, 119, 6, 0.14);
       --shadow: 0 6px 24px rgba(17, 28, 21, 0.08);
       --radius: 14px;
+      --app-dvh: 100dvh;
+      --stage-max-h: 66dvh;
+      --nav-h: 64px;
     }
 
     * { box-sizing: border-box; }
@@ -35,53 +38,144 @@
       color: var(--text);
       line-height: 1.5;
       overflow-x: hidden;
+      min-height: var(--app-dvh, 100vh);
       -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Hamburger Navbar yang menyesuaikan dimensi layar smartphone, tablet, foldable, & desktop */
+    .navbar-shell {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 2px 12px rgba(17, 28, 21, 0.06);
+      padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+
+    .navbar-inner {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .nav-brand-text {
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .nav-trailing {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-drawer {
+      display: none;
+      width: 100%;
+      max-width: 1040px;
+      margin: 10px auto 2px;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      max-height: calc(var(--app-dvh, 100vh) - 82px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      gap: 12px;
+    }
+
+    .nav-drawer.open {
+      display: grid;
+    }
+
+    .nav-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(17, 28, 21, 0.28);
+      backdrop-filter: blur(2px);
+    }
+
+    .nav-backdrop.open { display: block; }
+
+    .nav-drawer-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-drawer-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .nav-section {
+      display: grid;
+      gap: 8px;
+    }
+
+    .nav-section-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .nav-group-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .nav-select-wrap {
+      grid-column: span 2;
+      min-width: 0;
     }
 
     .container {
       width: 100%;
-      max-width: 1000px;
+      max-width: 1040px;
       margin: 0 auto;
-      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(44px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      padding: 12px max(12px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
       display: grid;
-      gap: 14px;
+      gap: 12px;
+    }
+
+    .container > * {
+      min-width: 0;
     }
 
     button,
     .file-btn,
     select {
       touch-action: manipulation;
-    }
-
-    /* Dukungan otomatis berbagai dimensi layar (Foldable, Tablet, Smart Display, & Smartphone) */
-    @media (max-width: 900px) {
-      .container { max-width: 100%; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(38px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-      .video-wrapper { width: min(100%, calc(62dvh * var(--video-aspect, 1.7778))); }
-    }
-
-    @media (max-width: 640px) {
-      .container { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap: 10px; }
-      .card { padding: 12px; border-radius: 12px; }
-      h1 { font-size: 1.32rem; }
-      .subtitle { font-size: 0.86rem; }
-      .controls-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .controls-grid > button,
-      .controls-grid > .file-btn { width: 100%; min-height: 44px; padding: 10px 8px; font-size: 0.87rem; text-align: center; }
-      .controls-grid > .field-group,
-      .controls-grid > .full-span-mobile { grid-column: 1 / -1; width: 100%; }
-      .video-stage { min-height: 190px; }
-      .video-wrapper { width: min(100%, calc(54dvh * var(--video-aspect, 1.7778))); }
-      .telemetry-bar { padding: 8px 10px; gap: 6px; }
-      .live-status-text { font-size: 0.92rem; }
-      .telemetry-meta { gap: 8px; font-size: 0.8rem; }
-      .semantic-legend { padding: 7px 9px; gap: 6px 10px; font-size: 0.78rem; }
-      .score-hero { padding: 12px; gap: 10px; }
-    }
-
-    @media (max-width: 390px) {
-      .card { padding: 10px; }
-      button, .file-btn { font-size: 0.82rem; padding: 9px 6px; }
-      .badge { font-size: 0.8rem; padding: 5px 10px; }
     }
 
     .card {
@@ -102,16 +196,18 @@
 
     h1 {
       margin: 0;
-      font-size: 1.65rem;
+      display: block;
+      font-size: clamp(0.98rem, 3.2vw, 1.44rem);
       letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .brand-dot {
-      width: 12px;
-      height: 12px;
+      width: 11px;
+      height: 11px;
+      flex-shrink: 0;
       border-radius: 999px;
       background: var(--accent);
       display: inline-block;
@@ -207,6 +303,63 @@
       color: var(--danger);
     }
 
+    .hamburger-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .hamburger-btn[aria-expanded="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .hamburger-btn[aria-expanded="true"]:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: #ffffff;
+    }
+
+    .hamburger-icon {
+      width: 20px;
+      height: 20px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .nav-close-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+    }
+
+    .nav-group-grid > button,
+    .nav-group-grid > .file-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+
+    .nav-drawer .badge {
+      max-width: none;
+      white-space: normal;
+      word-break: break-word;
+    }
+
     .file-input-hidden {
       position: absolute;
       width: 1px;
@@ -218,10 +371,10 @@
     }
 
     .status-banner {
-      margin-top: 12px;
+      margin-bottom: 10px;
       padding: 10px 12px;
       border-radius: 10px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       background: var(--surface-alt);
       border: 1px solid var(--border);
       color: var(--text);
@@ -248,7 +401,7 @@
 
     .video-wrapper {
       position: relative;
-      width: min(100%, calc(70vh * var(--video-aspect, 1.7778)));
+      width: min(100%, calc(var(--stage-max-h, 66dvh) * var(--video-aspect, 1.7778)));
       margin: 0 auto;
       display: none;
     }
@@ -565,8 +718,64 @@
       font-size: 0.86rem;
     }
 
+    /* Dukungan otomatis berbagai dimensi layar (Foldable, Tablet, Smart Display, & Smartphone) */
+    @media (max-width: 900px) {
+      .container { max-width: 100%; padding: 10px max(10px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+      .video-wrapper { width: min(100%, calc(var(--stage-max-h, 58dvh) * var(--video-aspect, 1.7778))); }
+      .nav-select-wrap { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 8px max(8px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); gap: 10px; }
+      .card { padding: 12px; border-radius: 12px; }
+      h1 { font-size: 1.12rem; }
+      .subtitle { display: none; }
+      .hamburger-btn { padding: 8px 10px; font-size: 0.84rem; }
+      .nav-drawer { padding: 11px; gap: 10px; }
+      .nav-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .nav-group-grid > button,
+      .nav-group-grid > .file-btn { min-height: 44px; padding: 9px 8px; font-size: 0.86rem; text-align: center; }
+      .nav-select-wrap { grid-column: 1 / -1; width: 100%; }
+      .video-stage { min-height: 190px; }
+      .video-wrapper { width: min(100%, calc(var(--stage-max-h, 50dvh) * var(--video-aspect, 1.7778))); }
+      .telemetry-bar { padding: 8px 10px; gap: 6px; }
+      .live-status-text { font-size: 0.9rem; word-break: break-word; }
+      .telemetry-meta { gap: 6px 10px; font-size: 0.79rem; }
+      .taxonomy-bar { padding: 8px 10px; font-size: 0.81rem; line-height: 1.45; word-break: break-word; }
+      .semantic-legend { padding: 7px 9px; gap: 6px 10px; font-size: 0.77rem; }
+      .score-hero { padding: 12px; gap: 10px; }
+      .report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .report-actions > .btn-primary { grid-column: 1 / -1; width: 100%; }
+      .report-actions > button { width: 100%; min-height: 44px; font-size: 0.86rem; padding: 9px 8px; }
+    }
+
+    @media (max-width: 390px) {
+      .card { padding: 10px; }
+      .navbar-shell { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
+      .nav-brand { gap: 7px; }
+      h1 { font-size: 0.98rem; }
+      button, .file-btn { font-size: 0.82rem; padding: 8px 7px; }
+      .nav-trailing .badge { font-size: 0.72rem; padding: 4px 8px; max-width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .hamburger-label { display: none; }
+    }
+
+    @media (max-width: 330px) {
+      .nav-group-grid,
+      .report-actions { grid-template-columns: 1fr; }
+    }
+
+    @media (max-height: 520px) and (orientation: landscape) {
+      .navbar-shell { padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
+      .subtitle { display: none; }
+      .video-stage { min-height: 140px; }
+      .video-wrapper { width: min(100%, calc(var(--stage-max-h, 64dvh) * var(--video-aspect, 1.7778))); }
+      .nav-drawer { max-height: calc(var(--app-dvh, 100vh) - 60px); }
+    }
+
     @media print {
       body { background: #ffffff; color: #111111; }
+      .navbar-shell,
+      .nav-backdrop,
       .card:not(#reportCard),
       .report-actions { display: none !important; }
       #reportCard { display: block !important; box-shadow: none; border: 1px solid #cccccc; }
@@ -574,51 +783,80 @@
   </style>
 </head>
 <body>
-  <main class="container">
-    <section class="card">
-      <div class="header-row">
-        <div>
-          <h1><span class="brand-dot" aria-hidden="true"></span>MotionLens</h1>
+  <header id="topNavbar" class="navbar-shell">
+    <div class="navbar-inner">
+      <div class="nav-brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div class="nav-brand-text">
+          <h1>MotionLens</h1>
           <p class="subtitle">Analisis Kualitas Gerak, Interaksi Tangan &amp; Klasifikasi Objek Real-Time (Client-Side · Web Worker + Cache Model)</p>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+      </div>
+      <div class="nav-trailing">
+        <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+        <button id="hamburgerBtn" class="hamburger-btn" type="button" aria-expanded="false" aria-controls="navDrawer" aria-label="Buka atau tutup menu kontrol">
+          <svg class="hamburger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          <span class="hamburger-label">Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <nav id="navDrawer" class="nav-drawer" aria-label="Menu kontrol utama" aria-hidden="true">
+      <div class="nav-drawer-head">
+        <span class="nav-drawer-title">Menu Kontrol &amp; Sensor</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <div id="cacheStatusBadge" class="badge">Cache Model: Memeriksa...</div>
-          <div id="modelStatus" class="badge" role="status" aria-live="polite">Memuat model...</div>
+          <button id="closeNavBtn" type="button" class="nav-close-btn">Tutup</button>
         </div>
       </div>
-    </section>
 
-    <section class="card">
-      <div class="controls-grid">
-        <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
-        <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
-        <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
-        <button id="voiceMicBtn" type="button">Suara: Mati</button>
-        <label class="file-btn" for="videoFileInput">
-          Pilih Video
-          <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
-        </label>
-        <label class="file-btn" for="photoFileInput">
-          Uji Foto
-          <input id="photoFileInput" class="file-input-hidden" type="file" accept="image/*">
-        </label>
-        <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
-        <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
-        <div class="field-group full-span-mobile" style="min-width:190px;">
-          <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
-            <option value="overlay">Segmentasi Deterministik: Aktif</option>
-            <option value="mask_only">Segmentasi Deterministik: Mask Penuh</option>
-            <option value="off">Segmentasi Deterministik: Mati</option>
-          </select>
+      <div class="nav-section">
+        <span class="nav-section-label">Sumber Media &amp; Sesi</span>
+        <div class="nav-group-grid">
+          <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
+          <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
+          <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
+          <label class="file-btn" for="videoFileInput">
+            Pilih Video
+            <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
+          </label>
+          <label class="file-btn" for="photoFileInput">
+            Uji Foto
+            <input id="photoFileInput" class="file-input-hidden" type="file" accept="image/*">
+          </label>
         </div>
       </div>
+
+      <div class="nav-section">
+        <span class="nav-section-label">Kamera, Suara &amp; Segmentasi</span>
+        <div class="nav-group-grid">
+          <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
+          <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
+          <button id="voiceMicBtn" type="button">Suara: Mati</button>
+          <div class="field-group nav-select-wrap">
+            <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
+              <option value="overlay">Segmentasi Deterministik: Aktif</option>
+              <option value="mask_only">Segmentasi Deterministik: Mask Penuh</option>
+              <option value="off">Segmentasi Deterministik: Mati</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <div id="navBackdrop" class="nav-backdrop" aria-hidden="true"></div>
+
+  <main class="container">
+    <section class="card">
       <div id="statusMessage" class="status-banner" role="status" aria-live="polite"></div>
-    </section>
-
-    <section class="card">
       <div class="video-stage">
         <div id="videoPlaceholder" class="video-placeholder">
-          Pilih tombol <strong>Kamera</strong>, unggah <strong>Video</strong>, atau pilih <strong>Uji Foto</strong> untuk memulai deteksi objek (person, buah, benda di tangan, benda hidup/mati).
+          <p style="margin:0 0 12px;">Buka <strong>Menu (☰)</strong> di navbar atas untuk memilih <strong>Kamera</strong>, mengunggah <strong>Video</strong>, atau <strong>Uji Foto</strong>.</p>
+          <button id="openMenuQuickBtn" type="button" class="btn-primary">Buka Menu Kontrol (☰)</button>
         </div>
         <div id="videoWrapper" class="video-wrapper">
           <video id="videoEl" playsinline muted></video>
@@ -791,6 +1029,11 @@
 
       const cacheStatusBadgeEl = document.getElementById('cacheStatusBadge');
       const modelStatusEl = document.getElementById('modelStatus');
+      const hamburgerBtn = document.getElementById('hamburgerBtn');
+      const closeNavBtn = document.getElementById('closeNavBtn');
+      const openMenuQuickBtn = document.getElementById('openMenuQuickBtn');
+      const navDrawerEl = document.getElementById('navDrawer');
+      const navBackdropEl = document.getElementById('navBackdrop');
       const statusMessageEl = document.getElementById('statusMessage');
       const cameraBtn = document.getElementById('cameraBtn');
       const flipCameraBtn = document.getElementById('flipCameraBtn');
@@ -3107,7 +3350,55 @@
         }
       }
 
-      cameraBtn.addEventListener('click', () => activateCamera({ preserveSession: false }));
+      function setNavMenuOpen(open) {
+        const isOpen = Boolean(open);
+        if (navDrawerEl) {
+          navDrawerEl.classList.toggle('open', isOpen);
+          navDrawerEl.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        }
+        if (navBackdropEl) {
+          navBackdropEl.classList.toggle('open', isOpen);
+        }
+        if (hamburgerBtn) {
+          hamburgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+      }
+
+      function syncViewportDimensions() {
+        const vv = window.visualViewport;
+        const w = vv ? vv.width : window.innerWidth;
+        const h = vv ? vv.height : window.innerHeight;
+        const root = document.documentElement;
+        root.style.setProperty('--app-dvh', `${Math.max(320, Math.round(h))}px`);
+        const isLandscapeCompact = h <= 520 && w > h;
+        const maxStageRatio = isLandscapeCompact ? 0.64 : w <= 640 ? 0.50 : w <= 900 ? 0.58 : 0.66;
+        root.style.setProperty('--stage-max-h', `${Math.max(160, Math.round(h * maxStageRatio))}px`);
+      }
+
+      if (hamburgerBtn) {
+        hamburgerBtn.addEventListener('click', () => {
+          const currentlyOpen = navDrawerEl && navDrawerEl.classList.contains('open');
+          setNavMenuOpen(!currentlyOpen);
+        });
+      }
+      if (closeNavBtn) closeNavBtn.addEventListener('click', () => setNavMenuOpen(false));
+      if (navBackdropEl) navBackdropEl.addEventListener('click', () => setNavMenuOpen(false));
+      if (openMenuQuickBtn) {
+        openMenuQuickBtn.addEventListener('click', () => {
+          setNavMenuOpen(true);
+          if (cameraBtn) cameraBtn.focus();
+        });
+      }
+      document.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Escape' && navDrawerEl && navDrawerEl.classList.contains('open')) {
+          setNavMenuOpen(false);
+        }
+      });
+
+      cameraBtn.addEventListener('click', () => {
+        setNavMenuOpen(false);
+        activateCamera({ preserveSession: false });
+      });
       flipCameraBtn.addEventListener('click', flipCameraFacingMode);
       mirrorViewBtn.addEventListener('click', () => {
         isViewMirrored = !isViewMirrored;
@@ -3115,10 +3406,22 @@
       });
       if (voiceMicBtn) voiceMicBtn.addEventListener('click', toggleVoiceMic);
       segModeSelectEl.addEventListener('change', () => drawOverlay());
-      videoFileInput.addEventListener('change', handleVideoFileSelected);
-      photoFileInput.addEventListener('change', handlePhotoFileSelected);
-      startBtn.addEventListener('click', startSession);
-      stopBtn.addEventListener('click', () => stopSession({ autoStopped: false }));
+      videoFileInput.addEventListener('change', (e) => {
+        setNavMenuOpen(false);
+        handleVideoFileSelected(e);
+      });
+      photoFileInput.addEventListener('change', (e) => {
+        setNavMenuOpen(false);
+        handlePhotoFileSelected(e);
+      });
+      startBtn.addEventListener('click', () => {
+        setNavMenuOpen(false);
+        startSession();
+      });
+      stopBtn.addEventListener('click', () => {
+        setNavMenuOpen(false);
+        stopSession({ autoStopped: false });
+      });
 
       videoEl.addEventListener('play', () => { if (sourceType) startProcessingLoop(); });
       videoEl.addEventListener('ended', () => {
@@ -3133,14 +3436,20 @@
       exportPdfBtn.addEventListener('click', exportReportPdf);
 
       window.addEventListener('resize', () => {
+        syncViewportDimensions();
         if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
       });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncViewportDimensions);
+      }
       window.addEventListener('orientationchange', () => {
         setTimeout(() => {
+          syncViewportDimensions();
           if (lastReportData) drawTimelineChart(lastReportData.motionTimelineRaw, lastReportData.durationSeconds);
         }, 120);
       });
 
+      syncViewportDimensions();
       applyMirrorViewState();
       initializeModels();
     })();

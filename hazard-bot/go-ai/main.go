@@ -343,6 +343,7 @@ func main() {
 		})
 	})
 	mux.HandleFunc("/api/go/oversight", handleOversight)
+	mux.HandleFunc("/api/go/voice-oversight", handleOversight)
 	mux.HandleFunc("/api/go/kv-optimize", handleHBKV)
 	mux.HandleFunc("/api/go/kv-benchmark", handleHBKV)
 	mux.HandleFunc("/", handleHBKV)

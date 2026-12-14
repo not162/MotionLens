@@ -690,3 +690,60 @@ print(json.dumps({'voice': v, 'safety': s, 'kv': kv}))
     await ctx.close();
   }
 });
+
+test('8. HazardBot 9-Tahap Suara (SLR 36 & SLR 34 + Custom Record + Noise SLR + Entropy Beban + ASR/SPL) Lintas Python, Rust & API', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hazardbot-voice9-'));
+  const ctx = await createHazardBotContext({ vaultDir, llmTimeoutMs: 400 });
+  await new Promise((resolve) => ctx.server.listen(0, '127.0.0.1', resolve));
+  const addr = ctx.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Python 9-stage DSP + Entropy Beban
+    const pyScript = `
+import json, sys
+sys.path.insert(0, 'vision')
+from voice_9stage import evaluate_voice_9stage_hazard_python
+out = evaluate_voice_9stage_hazard_python({'dataset': 'SLR36', 'transcript': 'eureun ulah maju aya halangan di hareup'})
+print(json.dumps(out))
+`;
+    const pyOut = JSON.parse(execFileSync('python', ['-c', pyScript], { encoding: 'utf8', timeout: 20000 }).trim());
+    assert.equal(pyOut.runtime, 'python');
+    assert.ok(pyOut.summary.entropyBebanAfter <= pyOut.summary.entropyBebanBefore);
+    assert.equal(pyOut.voiceQc.detectedLanguage, 'su');
+    assert.ok(pyOut.stages['9_asr_spl_voice_user'].splDb >= 30);
+
+    // 2. Endpoint GET /api/voice/slr-search & POST /api/voice/9stage
+    const slrRes = await fetch(`${baseUrl}/api/voice/slr-search?dataset=SLR34`);
+    assert.equal(slrRes.status, 200);
+    const slrJson = await slrRes.json();
+    assert.ok(slrJson.totalMatches >= 2 && slrJson.slr36PreparedCount >= 2);
+
+    const pipeRes = await fetch(`${baseUrl}/api/voice/9stage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dataset: 'SLR36',
+        transcript: 'punten mangga pariksa kaayaan mesin ayeuna pisan',
+        saveCustomRecord: true,
+        acoustic: { rms: 0.22, zcr: 0.17, snrDb: 21 },
+      }),
+    });
+    assert.equal(pipeRes.status, 200);
+    const pipeJson = await pipeRes.json();
+    assert.ok(pipeJson.savedRecord?.id);
+    assert.equal(pipeJson.stagesOrder.length, 9);
+    assert.ok(pipeJson.summary.entropyBebanAfter <= pipeJson.summary.entropyBebanBefore);
+    assert.equal(pipeJson.stages[5].syntheticProvenanceTag, 'SINTETIS');
+    assert.ok(pipeJson.stages[9].asr.asrConfidence >= 0.6);
+
+    // 3. Rust + HTML UI check
+    const rustSafety = await fs.readFile(path.resolve('rust-core/src/safety_voice.rs'), 'utf8');
+    assert.ok(rustSafety.includes('evaluate_voice_9stage_rust'));
+    const hbHtml = await fs.readFile(path.resolve('public/index.html'), 'utf8');
+    assert.ok(hbHtml.includes('hbSlrDatasetSelect') && hbHtml.includes('hbRun9StageBtn') && hbHtml.includes('hbVoiceSplMetrics'));
+  } finally {
+    await ctx.close();
+  }
+});

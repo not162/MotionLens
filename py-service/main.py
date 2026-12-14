@@ -26,6 +26,10 @@ from kv_cache_suite import (  # noqa: E402
     run_full_kv_cache_suite,
     sim_llm_edge_reuse,
 )
+from voice_9stage_entropy import (  # noqa: E402
+    run_voice_9stage_python,
+    search_public_slr_datasets_python,
+)
 
 app = FastAPI(title="MotionLens Python CV & KV-Cache Service")
 
@@ -98,4 +102,23 @@ async def py_humanoid_targets(request: Request):
         "targetGripperCompliance": round(gripper_comp, 4),
         "targetHeadYawNorm": round(head_yaw, 4),
         "kvAllocation": ada_kv_adaptive_budget(),
+    }
+
+
+@app.get("/api/py/voice-studio")
+def py_voice_studio_get(q: str = "", dataset: str = "ALL", text: str = ""):
+    return {
+        "slrSearch": search_public_slr_datasets_python(query=q, dataset=dataset),
+        "nineStagePipeline": run_voice_9stage_python({"query": q, "dataset": dataset, "transcript": text}),
+    }
+
+
+@app.post("/api/py/voice-studio")
+async def py_voice_studio_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = run_voice_9stage_python(body)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/voice-entropy", body)
+    return {
+        **res,
+        "rustBindingSync": rust_sync,
     }

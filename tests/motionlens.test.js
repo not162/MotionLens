@@ -391,6 +391,14 @@ test('5. Verifikasi index.html (CDN terkunci, sintaks JS valid, tanpa alert/conf
     'syncViewportDimensions',
     '@media (max-height: 520px) and (orientation: landscape)',
     'flipCameraBtn',
+    'voiceStudioToggleBtn',
+    'voiceStudioCard',
+    'slrDatasetSelect',
+    'dubRecordBtn',
+    'dubPlayCleanBtn',
+    'dubDownloadWavBtn',
+    'dubTrain9StageBtn',
+    'encodeWav16kPcmBlob',
     'mirrorViewBtn',
     '@media (max-width: 640px)',
     '@media (max-width: 390px)',
@@ -1105,4 +1113,116 @@ test('14. Verifikasi 5 Algoritma KV Cache (Ada-KV, DMS 8x, EchoKV, Sim-LLM LSH, 
   const pyFastApiSrc = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'main.py'), 'utf8');
   assert.ok(pyFastApiSrc.includes('/api/py/kv-benchmark') && pyFastApiSrc.includes('run_full_kv_cache_suite'));
   assert.equal(typeof analyzeHandler.fetch, 'function');
+});
+
+test('15. Verifikasi Sulih Suara (Voice Dubbing), SLR 36 & SLR 34 + Indonesia + Custom Record, & 9-Tahap Entropy Beban Real-Time', async () => {
+  const vm = await import('node:child_process');
+  const vmMod = await import('node:vm');
+  const { execFileSync } = vm;
+  const {
+    OPENSLR_CATALOG,
+    registerCustomVoiceRecord,
+    resetCustomVoiceRecordsForTest,
+    searchPublicAndCustomVoiceDatasets,
+  } = await import('../lib/voice/slrPublicCatalog.js');
+  const {
+    computeRealTimeAcousticEntropyMetrics,
+    runVoiceNineStagePipeline,
+    VOICE_NINE_STAGE_NAMES,
+  } = await import('../lib/voice/voiceNineStageEngine.js');
+
+  resetCustomVoiceRecordsForTest();
+  assert.equal(VOICE_NINE_STAGE_NAMES.length, 9);
+  assert.equal(OPENSLR_CATALOG.SLR36.id, 'SLR36');
+  assert.equal(OPENSLR_CATALOG.SLR34.id, 'SLR34');
+
+  // 1. Verifikasi Public Search SLR 36, SLR 34, & Bahasa Indonesia
+  const slr36 = searchPublicAndCustomVoiceDatasets({ dataset: 'SLR36', query: 'mesin' });
+  assert.ok(slr36.totalMatches >= 1 && slr36.items[0].dataset === 'SLR36');
+  const slr34 = searchPublicAndCustomVoiceDatasets({ dataset: 'SLR34', query: 'fonem' });
+  assert.ok(slr34.totalMatches >= 1 && slr34.items[0].dataset === 'SLR34');
+
+  // 2. Uji DSP + Matematika Entropy Beban pada sinyal PCM 16 kHz bising (sine + broadband noise)
+  const pcm = [];
+  for (let i = 0; i < 1024; i += 1) {
+    const tone = 0.22 * Math.sin((2 * Math.PI * 540 * i) / 16000);
+    const noise = 0.03 * Math.sin(i * 1.93) * Math.cos(i * 0.71);
+    pcm.push(tone + noise);
+  }
+  const dspMetrics = computeRealTimeAcousticEntropyMetrics({ pcmSamples: pcm, noiseAlpha: 1.3 });
+  assert.ok(dspMetrics.entropyBebanAfter <= dspMetrics.entropyBebanBefore, 'Entropy Beban harus berkurang setelah Noise SLR');
+  assert.ok(dspMetrics.snrAfterDb > dspMetrics.snrBeforeDb && dspMetrics.snrGainDb > 0);
+  assert.ok(dspMetrics.splDb >= 40 && dspMetrics.splDb <= 120);
+  assert.ok(dspMetrics.clarityScore >= 50 && dspMetrics.clarityScore <= 100);
+
+  // 3. Uji Web Worker real-time DENOISE_AND_SPL_FRAME (latensi rendah)
+  const workerSrc = await fs.readFile(path.join(ROOT_DIR, 'worker', 'qc-voice-worker.js'), 'utf8');
+  let dspWorkerOut = null;
+  const workerCtx = {
+    postMessage(msg) {
+      if (msg?.type === 'VOICE_DSP_FRAME_RESULT') dspWorkerOut = msg.payload || msg;
+    },
+  };
+  workerCtx.self = workerCtx;
+  vmMod.runInNewContext(workerSrc, workerCtx);
+  workerCtx.onmessage({ data: { type: 'DENOISE_AND_SPL_FRAME', payload: { samples: pcm.slice(0, 512), noiseAlpha: 1.25 } } });
+  assert.ok(dspWorkerOut && dspWorkerOut.cleanedSamples.length === 512);
+  assert.ok(dspWorkerOut.entropyBebanAfter <= dspWorkerOut.entropyBebanBefore);
+  assert.ok(dspWorkerOut.splDb > 30 && dspWorkerOut.latencyMs < 25);
+
+  // 4. Uji API GET /api/rl?action=slr_search & POST /api/rl voice_custom_record -> 9 tahap
+  const slrGet = await rlHandler.fetch(new Request('https://localhost/api/rl?action=slr_search&dataset=SLR36'));
+  assert.equal(slrGet.status, 200);
+  const slrJson = await slrGet.json();
+  assert.ok(slrJson.slr36PreparedCount >= 3 && slrJson.slr34PreparedCount >= 3);
+
+  const customPost = await rlHandler.fetch(
+    new Request('https://localhost/api/rl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'voice_custom_record',
+        dataset: 'SLR34',
+        transcript: 'sinkronisasi suara bersih bahasa indonesia selesai',
+        pcmSamples: pcm.slice(0, 512),
+      }),
+    })
+  );
+  assert.equal(customPost.status, 200);
+  const customJson = await customPost.json();
+  const pipe = customJson.nineStagePipeline;
+  assert.equal(customJson.savedRecord.dataset, 'SLR34');
+  assert.equal(pipe.stages[1].name, 'data_collection');
+  assert.equal(pipe.stages[2].name, 'audio_pretrain_noise_slr');
+  assert.equal(pipe.stages[3].name, 'clean_normalization');
+  assert.equal(pipe.stages[4].name, 'data_classification');
+  assert.equal(pipe.stages[5].name, 'annotation_labelling_synthetic_human_data');
+  assert.equal(pipe.stages[6].name, 'finetune_and_embedding');
+  assert.equal(pipe.stages[7].name, 'sft_and_rlhf');
+  assert.equal(pipe.stages[8].name, 'qc_worker');
+  assert.equal(pipe.stages[9].name, 'asr_and_spl_voice_user');
+  assert.equal(pipe.stages[5].syntheticProvenanceTag, 'SINTETIS');
+  assert.ok(pipe.stages[7].rlhfRewardAfter > pipe.stages[7].rlhfRewardBefore);
+  assert.ok(pipe.stages[9].asr.asrConfidence >= 0.6);
+
+  // 5. Verifikasi Python, Rust & Golang module eksekusi nyata / sumber parity
+  const pyCheck = `
+import json, sys
+sys.path.insert(0, 'python')
+from voice_9stage_entropy import run_voice_9stage_python, search_public_slr_datasets_python
+res = run_voice_9stage_python({'dataset': 'SLR36', 'transcript': 'punten mangga pariksa kaayaan mesin'})
+sr = search_public_slr_datasets_python(dataset='SLR34')
+print(json.dumps({'res': res, 'sr': sr}))
+`;
+  const pyParsed = JSON.parse(execFileSync('python', ['-c', pyCheck], { encoding: 'utf8', timeout: 20000 }).trim());
+  assert.equal(pyParsed.res.runtime, 'python');
+  assert.ok(pyParsed.res.summary.entropyBebanAfter <= pyParsed.res.summary.entropyBebanBefore);
+  assert.ok(pyParsed.sr.totalMatches >= 2);
+
+  const rustVoiceSrc = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'voice_entropy.rs'), 'utf8');
+  assert.ok(rustVoiceSrc.includes('run_voice_entropy_9stage_rust') && rustVoiceSrc.includes('compute_weighted_entropy_beban'));
+  const goVoiceSrc = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'voice_ai.go'), 'utf8');
+  assert.ok(goVoiceSrc.includes('handleGoVoicePipeline') && goVoiceSrc.includes('handleGoSlrSearch') && goVoiceSrc.includes('computeEntropyBebanGo'));
+
+  resetCustomVoiceRecordsForTest();
 });

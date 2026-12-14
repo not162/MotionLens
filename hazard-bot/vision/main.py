@@ -21,6 +21,7 @@ if CURRENT_DIR not in sys.path:
 from kv_cache import run_full_kv_cache_suite  # noqa: E402
 from safety_core import evaluate_multisensor_safety_python  # noqa: E402
 from voice_qc import screen_voice_python  # noqa: E402
+from voice_9stage import PUBLIC_SLR_PROMPTS, evaluate_voice_9stage_hazard_python  # noqa: E402
 
 FACE_CASCADE = cv2.CascadeClassifier(
     os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
@@ -384,4 +385,33 @@ async def hazard_kv_optimize(request: Request):
         "runtime": "python+rust",
         "pythonKv": py_kv,
         "rustKv": rust_kv,
+    }
+
+
+@app.get("/api/hazard/slr-search")
+async def hazard_slr_search(q: str = "", dataset: str = "ALL"):
+    ql = q.strip().lower()
+    ds = dataset.strip().upper()
+    items = [
+        r for r in PUBLIC_SLR_PROMPTS
+        if (ds in ("ALL", "") or r["dataset"] == ds)
+        and (not ql or all(tok in f"{r['id']} {r['dataset']} {r['text']} {r['indonesiaEquivalent']}".lower() for tok in ql.split()))
+    ]
+    return {"runtime": "python-fastapi", "query": q, "datasetFilter": ds, "totalMatches": len(items), "items": items}
+
+
+@app.post("/api/hazard/voice-9stage")
+@app.get("/api/hazard/voice-9stage")
+async def hazard_voice_9stage(request: Request):
+    body = {}
+    if request.method == "POST":
+        raw = await request.body()
+        body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    else:
+        body = dict(request.query_params)
+    py_res = evaluate_voice_9stage_hazard_python(body)
+    rust_sync = _call_internal_binding("RUST_CORE_INTERNAL_URL", "/api/rust/voice/9stage", body)
+    return {
+        **py_res,
+        "rustCrossCheck": rust_sync,
     }

@@ -581,6 +581,9 @@ func main() {
 	mux.HandleFunc("/api/kv/benchmark", handleKV)
 	mux.HandleFunc("/api/kv/optimize", handleKV)
 	mux.HandleFunc("/api/go/kv-optimize", handleKV)
+	mux.HandleFunc("/api/go/slr-search", handleGoSlrSearch)
+	mux.HandleFunc("/api/go/voice-pipeline", handleGoVoicePipeline)
+	mux.HandleFunc("/api/voice-studio", handleGoVoicePipeline)
 	mux.HandleFunc("/", handleAnalyze)
 
 	port := strings.TrimSpace(os.Getenv("PORT"))

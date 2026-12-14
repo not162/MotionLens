@@ -1,5 +1,6 @@
-// Standalone Rust HTTP Service untuk MotionLens (Vercel Native Rust Runtime + 5 Metode KV Cache + FNV-1a Bridge)
+// Standalone Rust HTTP Service untuk MotionLens (Vercel Native Rust Runtime + 5 Metode KV Cache + FNV-1a Bridge + Voice Entropy)
 mod kv_cache;
+mod voice_entropy;
 
 use serde_json::{json, Value};
 use std::env;
@@ -99,7 +100,14 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
     }
 
     if path == "/api/rust/score" || (method == "POST" && path.starts_with("/api/rust")) {
+        if path == "/api/rust/voice-entropy" {
+            return (200, voice_entropy::run_voice_entropy_9stage_rust(&payload).to_string());
+        }
         return (200, handle_score(&payload).to_string());
+    }
+
+    if path == "/api/rust/voice-entropy" {
+        return (200, voice_entropy::run_voice_entropy_9stage_rust(&payload).to_string());
     }
 
     (

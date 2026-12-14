@@ -46,6 +46,8 @@ import {
   exportHumanoidTrainingCsv,
 } from './robotics/humanoidCsvLogger.js';
 import { runKvCacheSuiteUnified } from './kv/kvCacheSuite.js';
+import { searchPublicAndCustomVoiceDatasets, registerCustomVoiceRecord } from './voice/slrPublicCatalog.js';
+import { runVoiceNineStagePipeline } from './voice/voiceNineStageEngine.js';
 import { probeDeviceSupport } from './ml/loopedTransformer.js';
 import { computeProbabilisticSegmentationSummary } from './ml/probabilisticSeg.js';
 import { PythonSensorBridge } from './worker/pythonBridge.js';
@@ -328,6 +330,31 @@ export async function createHazardBotContext(options = {}) {
 
     if (route === 'kv/optimize' || route === 'kv/benchmark') {
       return runKvCacheSuiteUnified(body || {});
+    }
+
+    if (route === 'voice/slr-search') {
+      return searchPublicAndCustomVoiceDatasets({
+        query: body.q || body.query || '',
+        dataset: body.dataset || 'ALL',
+      });
+    }
+
+    if (route === 'voice/9stage' || route === 'voice/custom-record') {
+      const savedRecord = route === 'voice/custom-record' || body.saveCustomRecord
+        ? registerCustomVoiceRecord({
+            transcript: body.transcript || body.text || '',
+            dataset: body.dataset || 'SLR36',
+            speaker: body.speaker || body.operatorId || 'operator_mic',
+            isSynthetic: Boolean(body.isSynthetic),
+          })
+        : null;
+      const nineStage = runVoiceNineStagePipeline({
+        query: body.q || body.query || '',
+        dataset: body.dataset || 'ALL',
+        transcript: savedRecord?.text || body.transcript || body.text || '',
+        acoustic: body.acoustic || {},
+      });
+      return savedRecord ? { savedRecord, ...nineStage } : nineStage;
     }
 
     if (route === 'action/evaluate') {
@@ -687,6 +714,22 @@ export async function createHazardBotContext(options = {}) {
         return runKvCacheSuiteUnified(body || {});
       }
 
+      if (action === 'slr_search') {
+        return searchPublicAndCustomVoiceDatasets({
+          query: body?.q || body?.query || '',
+          dataset: body?.dataset || 'ALL',
+        });
+      }
+
+      if (action === 'voice_9stage') {
+        return runVoiceNineStagePipeline({
+          query: body?.q || body?.query || '',
+          dataset: body?.dataset || 'ALL',
+          transcript: body?.transcript || body?.text || '',
+          acoustic: body?.acoustic || {},
+        });
+      }
+
       const err = new Error(`Aksi RL tidak dikenal: ${action}`);
       err.statusCode = 400;
       throw err;
@@ -782,6 +825,27 @@ export async function createHazardBotContext(options = {}) {
           epochs: Number(searchParams.get('epochs') ?? 28) || 28,
           rlEpisodes: Number(searchParams.get('episodes') ?? 28) || 28,
           seed: Number(searchParams.get('seed') ?? 42) || 42,
+        }),
+      };
+    }
+
+    if (pathname === '/api/voice/slr-search') {
+      return {
+        status: 200,
+        payload: searchPublicAndCustomVoiceDatasets({
+          query: searchParams.get('q') || searchParams.get('query') || '',
+          dataset: searchParams.get('dataset') || 'ALL',
+        }),
+      };
+    }
+
+    if (pathname === '/api/voice/9stage') {
+      return {
+        status: 200,
+        payload: runVoiceNineStagePipeline({
+          query: searchParams.get('q') || searchParams.get('query') || '',
+          dataset: searchParams.get('dataset') || 'ALL',
+          transcript: searchParams.get('text') || searchParams.get('transcript') || '',
         }),
       };
     }

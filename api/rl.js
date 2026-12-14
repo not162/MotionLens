@@ -23,6 +23,12 @@ import {
   getLatestVoicePipelineSummary,
   getHumanoidCsvStats,
 } from '../lib/rl/benchmark.js';
+import {
+  parseOpenSlrTsvManifest,
+  registerCustomVoiceRecord,
+  searchPublicAndCustomVoiceDatasets,
+} from '../lib/voice/slrPublicCatalog.js';
+import { runVoiceNineStagePipeline } from '../lib/voice/voiceNineStageEngine.js';
 import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
@@ -226,6 +232,83 @@ function handleAction(action, params) {
     });
   }
 
+  if (action === 'slr_search') {
+    if (params.manifestTsv) {
+      const parsed = parseOpenSlrTsvManifest(params.manifestTsv, params.dataset || 'SLR36');
+      for (const item of parsed.slice(0, 32)) {
+        registerCustomVoiceRecord({
+          ...item,
+          transcript: item.text,
+          isSynthetic: Boolean(params.isSynthetic),
+        });
+      }
+    }
+    return searchPublicAndCustomVoiceDatasets({
+      query: params.q || params.query || '',
+      dataset: params.dataset || 'ALL',
+      includeCustom: params.includeCustom !== 'false',
+    });
+  }
+
+  if (action === 'voice_custom_record') {
+    const saved = registerCustomVoiceRecord({
+      transcript: params.transcript || params.text || '',
+      dataset: params.dataset || 'SLR36',
+      language: params.language || 'id',
+      speaker: params.speaker || 'custom_user_mic',
+      durationMs: params.durationMs != null ? Number(params.durationMs) : 1400,
+      sampleRateHz: params.sampleRateHz != null ? Number(params.sampleRateHz) : 16000,
+      isSynthetic: Boolean(params.isSynthetic),
+      metrics: params.acoustic || params.metrics || null,
+    });
+    const pipelineReport = runVoiceNineStagePipeline({
+      transcript: saved.text,
+      dataset: saved.dataset,
+      customDatasetTarget: saved.dataset,
+      acoustic: params.acoustic || {},
+      pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
+    });
+    if (saved.text) {
+      ingestVoiceLabelText([
+        {
+          transcript: saved.text,
+          acoustic: {
+            rms: pipelineReport.stages[3].rmsBefore,
+            snrDb: pipelineReport.stages[2].snrAfterDb,
+            durationMs: saved.durationMs,
+          },
+          isSynthetic: saved.isSynthetic,
+        },
+      ]);
+      recordHumanoidCapture({
+        sourceApp: params.sourceApp || 'motionlens-studio',
+        captureOrigin: saved.isSynthetic ? 'synthetic_audio' : 'custom_voice_record',
+        faceMetrics: params.faceMetrics || {},
+        handMetrics: params.handMetrics || {},
+        gesturePattern: 'sulih_suara_custom_record',
+        motionIntensityPct: Number(params.motion ?? 10),
+        voiceMetrics: pipelineReport.stages[9].asr,
+      });
+    }
+    return { savedRecord: saved, nineStagePipeline: pipelineReport };
+  }
+
+  if (action === 'voice_9stage') {
+    return runVoiceNineStagePipeline({
+      query: params.q || params.query || '',
+      dataset: params.dataset || 'ALL',
+      transcript: params.transcript || params.text || '',
+      customDatasetTarget: params.customDatasetTarget || params.dataset,
+      acoustic: params.acoustic || {
+        rms: params.rms != null ? Number(params.rms) : 0.16,
+        snrDb: params.snrDb != null ? Number(params.snrDb) : undefined,
+        zcr: params.zcr != null ? Number(params.zcr) : 0.14,
+      },
+      pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
+      noiseAlpha: params.noiseAlpha != null ? Number(params.noiseAlpha) : 1.25,
+    });
+  }
+
   if (action === 'voice_label_text') {
     const ingested = ingestVoiceLabelText(params.items || params.samples || [{ transcript: params.text || '' }], {
       strictEnIdOnly: Boolean(params.strictEnIdOnly),
@@ -411,6 +494,11 @@ export default {
         rms: url.searchParams.get('rms'),
         zcr: url.searchParams.get('zcr'),
         snrDb: url.searchParams.get('snrDb'),
+        q: url.searchParams.get('q'),
+        query: url.searchParams.get('query'),
+        dataset: url.searchParams.get('dataset'),
+        includeCustom: url.searchParams.get('includeCustom'),
+        noiseAlpha: url.searchParams.get('noiseAlpha'),
         record: url.searchParams.get('record'),
         format: url.searchParams.get('format'),
       };

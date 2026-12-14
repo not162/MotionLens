@@ -43,6 +43,7 @@
     { "source": "/api/analyze/(.*)", "destination": { "service": "go_api" } },
     { "source": "/api/go/(.*)", "destination": { "service": "go_api" } },
     { "source": "/api/kv/(.*)", "destination": { "service": "go_api" } },
+    { "source": "/api/voice-studio", "destination": { "service": "go_api" } },
     { "source": "/api/rust/(.*)", "destination": { "service": "rust_core" } },
     { "source": "/api/py/(.*)", "destination": { "service": "py_cv" } },
     { "source": "/(.*)", "destination": { "service": "web" } }

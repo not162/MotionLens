@@ -343,7 +343,7 @@
         <pre id="actionOutput"></pre>
 
         <hr style="border:0; border-top:1px solid var(--border); margin:14px 0;">
-        <h2 style="font-size:1rem;">Deteksi Suara Real-Time (EN/ID + QC Dialek Jawa/Sunda) &amp; Fusi HazardBot</h2>
+        <h2 style="font-size:1rem;">Deteksi Suara Real-Time (EN/ID + QC Dialek Jawa/Sunda) &amp; Sulih Suara SLR 36/34</h2>
         <div class="grid-2">
           <div>
             <label for="hbVoiceLangSelect">Mode Filter QC Worker</label>
@@ -352,14 +352,29 @@
               <option value="strict">Strict EN/ID Saja (Karantina Dialek Non-Darurat)</option>
             </select>
           </div>
-          <div style="display:flex; align-items:flex-end;">
-            <button id="hbVoiceMicBtn" type="button" style="width:100%;">Suara Live: Mati</button>
+          <div>
+            <label for="hbSlrDatasetSelect">Sumber Korpus SLR / Publik</label>
+            <select id="hbSlrDatasetSelect">
+              <option value="ALL">SLR 36 + SLR 34 + ID Publik + Noise SLR</option>
+              <option value="SLR36">OpenSLR 36 (Sunda ASR -> Indonesia)</option>
+              <option value="SLR34">OpenSLR 34 (Lexicon Fonetik &amp; Slot ID)</option>
+              <option value="ID_PUBLIC">Korpus Publik Bahasa Indonesia</option>
+            </select>
           </div>
         </div>
-        <label for="hbVoiceInput" style="margin-top:8px;">Uji Ucapan Operator (EN / ID / Jawa / Sunda / Dialek)</label>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <input id="hbSlrSearchInput" type="text" placeholder="Cari skrip publik SLR 36/34/ID...">
+          <button id="hbSlrSearchBtn" type="button" style="width:auto; flex-shrink:0;">Cari SLR</button>
+        </div>
+        <label for="hbVoiceInput" style="margin-top:8px;">Uji Ucapan / Naskah Sulih Suara Operator (EN / ID / Jawa / Sunda / SLR)</label>
         <input id="hbVoiceInput" type="text" value="mandheg ojo maju ana bahaya ning ngarep">
         <div class="btn-grid">
           <button id="hbEvalVoiceBtn" class="btn-primary" type="button">Evaluasi Suara QC + Fusi Multimodal</button>
+          <button id="hbVoiceMicBtn" type="button">Suara Live: Mati</button>
+          <button id="hbRun9StageBtn" type="button">Pelatihan 9 Tahap + ASR/SPL</button>
+        </div>
+        <div id="hbVoiceSplMetrics" class="seg-legend" style="margin-top:8px;">
+          <span>SPL User: -- dB | Entropy Beban: -- | Kejernihan: --% | QC: --</span>
         </div>
         <pre id="hbVoiceOutput"></pre>
       </section>
@@ -869,6 +884,44 @@
         evaluateHazardVoice(text, { rms: 0.31, zcr: 0.22, snrDb: 20 });
       });
 
+      document.getElementById('hbSlrSearchBtn')?.addEventListener('click', async () => {
+        const ds = document.getElementById('hbSlrDatasetSelect')?.value || 'ALL';
+        const q = document.getElementById('hbSlrSearchInput')?.value || '';
+        const outEl = document.getElementById('hbVoiceOutput');
+        try {
+          const res = await fetch(`/api/voice/slr-search?dataset=${encodeURIComponent(ds)}&q=${encodeURIComponent(q)}`);
+          const data = await res.json();
+          if (data?.items?.[0]?.text) {
+            const inp = document.getElementById('hbVoiceInput');
+            if (inp) inp.value = data.items[0].text;
+          }
+          if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+          if (outEl) outEl.textContent = JSON.stringify({ error: e.message }, null, 2);
+        }
+      });
+
+      document.getElementById('hbRun9StageBtn')?.addEventListener('click', async () => {
+        const text = document.getElementById('hbVoiceInput')?.value || '';
+        const ds = document.getElementById('hbSlrDatasetSelect')?.value || 'SLR36';
+        const outEl = document.getElementById('hbVoiceOutput');
+        const splEl = document.getElementById('hbVoiceSplMetrics');
+        try {
+          const data = await postJson('/api/voice/9stage', {
+            transcript: text,
+            dataset: ds,
+            saveCustomRecord: true,
+            acoustic: { rms: 0.24, zcr: 0.18, snrDb: 21 },
+          });
+          if (splEl && data?.summary) {
+            splEl.textContent = `SPL User: ${data.summary.splDb} dB | Entropy Beban: ${data.summary.entropyBebanBefore} -> ${data.summary.entropyBebanAfter} | Kejernihan: ${data.summary.clarityScore}% | QC: ${data.summary.qcVerdict}`;
+          }
+          if (outEl) outEl.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+          if (outEl) outEl.textContent = JSON.stringify({ error: e.message }, null, 2);
+        }
+      });
+
       document.getElementById('hbVoiceMicBtn')?.addEventListener('click', async () => {
         const btn = document.getElementById('hbVoiceMicBtn');
         if (hbVoiceMicActive) {
@@ -936,6 +989,11 @@
             const activeText = Date.now() - latestTs < 4500 ? latestText : '';
             if (activeText || rms > 0.03) {
               evaluateHazardVoice(activeText, { rms, zcr, snrDb });
+              const dbfs = 20 * Math.log10(Math.max(rms, 1e-6));
+              const splEl = document.getElementById('hbVoiceSplMetrics');
+              if (splEl) {
+                splEl.textContent = `SPL User: ${Math.max(24, Math.min(130, 94 + dbfs)).toFixed(1)} dB | SNR: ${snrDb.toFixed(1)} dB | RMS: ${rms.toFixed(3)} | Suara Aktif`;
+              }
             }
           }, 800);
           if (btn) btn.textContent = 'Suara Live: Aktif (EN/ID + QC)';

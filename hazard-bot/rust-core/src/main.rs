@@ -53,6 +53,11 @@ fn route_request(_method: &str, raw_path: &str, body_str: &str) -> (u16, String)
         return (200, res.to_string());
     }
 
+    if path == "/api/rust/voice/9stage" {
+        let res = safety_voice::evaluate_voice_9stage_rust(&payload);
+        return (200, res.to_string());
+    }
+
     if path == "/api/rust/kv" {
         let mode = payload
             .get("mode")

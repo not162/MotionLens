@@ -7,6 +7,8 @@ import { runTriRuntimeHybridPipeline } from '../lib/bridge/triRuntimeBridge.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.js';
 import { runKvCacheSuiteUnified } from '../lib/kv/kvCacheSuite.js';
+import { searchPublicAndCustomVoiceDatasets, registerCustomVoiceRecord } from '../lib/voice/slrPublicCatalog.js';
+import { runVoiceNineStagePipeline } from '../lib/voice/voiceNineStageEngine.js';
 import { runComprehensiveAccuracyBenchmark } from '../lib/benchmark/accuracy.js';
 import {
   ingestRealTimeCameraCapture,
@@ -212,6 +214,28 @@ function handleBridgeAction(action, params = {}) {
     return runKvCacheSuiteUnified(params || {}, { preferPython: false });
   }
 
+  if (action === 'slr_search') {
+    return searchPublicAndCustomVoiceDatasets({
+      query: params.q || params.query || '',
+      dataset: params.dataset || 'ALL',
+    });
+  }
+
+  if (action === 'voice_9stage') {
+    return runVoiceNineStagePipeline({
+      query: params.q || params.query || '',
+      dataset: params.dataset || 'ALL',
+      transcript: params.transcript || params.text || '',
+      acoustic: params.acoustic || {},
+      pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
+    });
+  }
+
+  if (action === 'voice_custom_record') {
+    const saved = registerCustomVoiceRecord(params || {});
+    return { savedRecord: saved, nineStagePipeline: runVoiceNineStagePipeline({ transcript: saved.text, dataset: saved.dataset, acoustic: params.acoustic || {} }) };
+  }
+
   return null;
 }
 
@@ -239,6 +263,11 @@ export default {
         upstreamStatus: url.searchParams.get('upstreamStatus'),
         recent429Count: url.searchParams.get('recent429Count'),
         forceGc: url.searchParams.get('forceGc') === 'true',
+        q: url.searchParams.get('q'),
+        query: url.searchParams.get('query'),
+        dataset: url.searchParams.get('dataset'),
+        text: url.searchParams.get('text'),
+        transcript: url.searchParams.get('transcript'),
       });
       if (!result) {
         return jsonResponse({ error: `Aksi bridge GET tidak dikenal: ${action}` }, 400);

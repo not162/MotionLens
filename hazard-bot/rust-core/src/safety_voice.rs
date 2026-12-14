@@ -361,3 +361,88 @@ pub fn evaluate_hazard_rust(telemetry: &Value, locale: &str) -> Value {
         }
     })
 }
+
+pub fn evaluate_voice_9stage_rust(payload: &Value) -> Value {
+    let t0 = std::time::Instant::now();
+    let transcript = payload
+        .get("transcript")
+        .or_else(|| payload.get("text"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("eureun ulah maju aya halangan di hareup");
+    let ds = payload
+        .get("dataset")
+        .and_then(|v| v.as_str())
+        .unwrap_or("SLR36")
+        .to_uppercase();
+    let ac = payload.get("acoustic").unwrap_or(payload);
+    let rms = clamp(ac.get("rms").and_then(|v| v.as_f64()).unwrap_or(0.20), 1e-6, 1.0);
+    let peak = clamp(ac.get("peak").and_then(|v| v.as_f64()).unwrap_or(rms * 1.9), 1e-6, 1.0);
+    let zcr = clamp(ac.get("zcr").and_then(|v| v.as_f64()).unwrap_or(0.18), 0.0, 1.0);
+    let cal_db = payload.get("splCalibrationDb").and_then(|v| v.as_f64()).unwrap_or(94.0);
+    let noise_alpha = clamp(payload.get("noiseAlpha").and_then(|v| v.as_f64()).unwrap_or(1.25), 0.5, 2.5);
+
+    let snr_val = ac.get("snrDb").and_then(|v| v.as_f64()).unwrap_or(20.0);
+    let nr = clamp(1.0 / (1.0 + 10.0_f64.powf(snr_val / 10.0)), 0.01, 0.72);
+    let mix = clamp(nr * 2.5, 0.02, 0.90);
+    let bands = [
+        (1.0 - mix) * 0.08 + mix * 0.25,
+        (1.0 - mix) * 0.56 + mix * 0.25,
+        (1.0 - mix) * 0.29 + mix * 0.25,
+        (1.0 - mix) * 0.07 + mix * 0.25,
+    ];
+    let weights = [0.75, 1.85, 1.45, 0.95];
+    let floors = [0.045, 0.004, 0.008, 0.042];
+
+    let calc_ent = |dist: &[f64; 4]| -> f64 {
+        let s = dist.iter().map(|&x| x.max(0.0)).sum::<f64>().max(1e-12);
+        let mut raw = 0.0;
+        let mut ws = 0.0;
+        for i in 0..4 {
+            let p = dist[i].max(0.0) / s;
+            if p > 1e-7 {
+                raw += -weights[i] * p * (p + 1e-12).log2();
+            }
+            ws += weights[i] * p;
+        }
+        round_dp(clamp(raw / (ws * 2.0_f64).max(1e-6), 0.0, 1.0), 5)
+    };
+
+    let ent_before = calc_ent(&bands);
+    let mut den = [0.0_f64; 4];
+    for i in 0..4 {
+        let g = (1.0 - noise_alpha * (floors[i] / (bands[i] + 1e-6)).sqrt()).max(0.12);
+        den[i] = (bands[i] * g).max(1e-6);
+    }
+    let ent_after = calc_ent(&den);
+    let dbfs = round_dp(20.0 * rms.log10(), 2);
+    let spl_db = round_dp(clamp(cal_db + dbfs, 24.0, 130.0), 2);
+    let snr_before = round_dp(
+        ac.get("snrDb")
+            .and_then(|v| v.as_f64())
+            .unwrap_or_else(|| clamp(20.0 * (rms / 0.0068).log10(), -5.0, 45.0)),
+        2,
+    );
+    let snr_gain = round_dp(clamp(2.5 + (ent_before - ent_after) * 18.0 + 3.8, 1.2, 14.5), 2);
+    let snr_after = round_dp((snr_before + snr_gain).min(46.0), 2);
+    let sig_snr = 1.0 / (1.0 + (-(snr_after - 10.0) / 4.2).exp());
+    let clarity = round_dp(clamp(100.0 * (1.0 - 0.42 * ent_after) * sig_snr, 0.0, 100.0), 2);
+    let qc = screen_voice_rust(transcript, &json!({ "rms": rms, "zcr": zcr, "peak": peak, "snrDb": snr_after }), false);
+    let elapsed_ms = round_dp(t0.elapsed().as_secs_f64() * 1000.0, 3).max(0.05);
+
+    json!({
+        "runtime": "rust-hazard-core",
+        "rustVerified": true,
+        "measuredLatencyMs": elapsed_ms,
+        "dataset": ds,
+        "entropyBebanBefore": ent_before,
+        "entropyBebanAfter": ent_after,
+        "snrGainDb": snr_gain,
+        "snrAfterDb": snr_after,
+        "splDb": spl_db,
+        "dbfs": dbfs,
+        "clarityScore": clarity,
+        "qcPassed": ent_after <= 0.72 && snr_after >= 8.0,
+        "voiceQc": qc,
+        "lowLatencyTargetMet": elapsed_ms <= 25.0
+    })
+}

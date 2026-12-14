@@ -47,6 +47,12 @@ export default {
       if (request.method === 'GET' && pathname === '/worker/qc-voice-worker.js') {
         return await serveStaticFile('worker/qc-voice-worker.js', 'application/javascript; charset=utf-8', 'no-cache');
       }
+      if (request.method === 'GET' && pathname === '/worker/audio-dsp-core.js') {
+        return await serveStaticFile('worker/audio-dsp-core.cjs', 'application/javascript; charset=utf-8', 'no-cache');
+      }
+      if (request.method === 'GET' && pathname === '/worker/audio-worklet-processor.js') {
+        return await serveStaticFile('worker/audio-worklet-processor.js', 'application/javascript; charset=utf-8', 'no-cache');
+      }
 
       if (pathname === '/api/rl' || pathname.startsWith('/api/rl/')) {
         return await rlHandler.fetch(request);

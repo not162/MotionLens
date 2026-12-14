@@ -254,10 +254,15 @@ function handleAction(action, params) {
     const saved = registerCustomVoiceRecord({
       transcript: params.transcript || params.text || '',
       dataset: params.dataset || 'SLR36',
+      sourceType: params.sourceType || 'custom_user_recording',
       language: params.language || 'id',
       speaker: params.speaker || 'custom_user_mic',
+      consentStatus: params.consentStatus || 'USER_EXPLICIT_GRANTED',
+      licenseVerified: params.licenseVerified !== false,
       durationMs: params.durationMs != null ? Number(params.durationMs) : 1400,
       sampleRateHz: params.sampleRateHz != null ? Number(params.sampleRateHz) : 16000,
+      channels: params.channels != null ? Number(params.channels) : 1,
+      profile: params.profile || params.dataset || 'SLR-36',
       isSynthetic: Boolean(params.isSynthetic),
       metrics: params.acoustic || params.metrics || null,
     });
@@ -265,10 +270,15 @@ function handleAction(action, params) {
       transcript: saved.text,
       dataset: saved.dataset,
       customDatasetTarget: saved.dataset,
+      consentStatus: saved.consent_status,
+      sourceType: saved.source_type,
+      profile: params.profile,
       acoustic: params.acoustic || {},
       pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
     });
-    if (saved.text) {
+    saved.quality_score = pipelineReport.stages?.[8]?.realStftQc?.qualityScore ?? pipelineReport.summary?.clarityScore ?? null;
+    saved.processing_status = pipelineReport.summary?.trainingBlocked ? 'BLOCKED_BY_QC_OR_CONSENT' : 'COMPLETED';
+    if (saved.text && !pipelineReport.summary?.trainingBlocked) {
       ingestVoiceLabelText([
         {
           transcript: saved.text,
@@ -299,6 +309,12 @@ function handleAction(action, params) {
       dataset: params.dataset || 'ALL',
       transcript: params.transcript || params.text || '',
       customDatasetTarget: params.customDatasetTarget || params.dataset,
+      consentStatus: params.consentStatus || 'GRANTED',
+      licenseVerified: params.licenseVerified !== false,
+      sourceType: params.sourceType,
+      profile: params.profile,
+      splCalibrated: Boolean(params.splCalibrated),
+      splCalibrationDb: params.splCalibrationDb != null ? Number(params.splCalibrationDb) : undefined,
       acoustic: params.acoustic || {
         rms: params.rms != null ? Number(params.rms) : 0.16,
         snrDb: params.snrDb != null ? Number(params.snrDb) : undefined,
@@ -529,11 +545,23 @@ export default {
         return jsonResponse({ error: 'Body JSON tidak valid.' }, 400);
       }
       const action = body.action || 'benchmark';
-      const result = handleAction(action, body);
-      if (!result) {
-        return jsonResponse({ error: `Aksi POST RL tidak dikenal: ${action}` }, 400);
+      try {
+        const result = handleAction(action, body);
+        if (!result) {
+          return jsonResponse({ error: `Aksi POST RL tidak dikenal: ${action}` }, 400);
+        }
+        return jsonResponse(result, 200);
+      } catch (err) {
+        const statusCode = Number(err?.statusCode) || 500;
+        return jsonResponse(
+          {
+            error: err?.message || 'Kesalahan pemrosesan aksi POST RL.',
+            consentRejected: Boolean(err?.consentRejected),
+            trainingBlocked: statusCode === 403 || Boolean(err?.consentRejected),
+          },
+          statusCode
+        );
       }
-      return jsonResponse(result, 200);
     }
 
     return jsonResponse(

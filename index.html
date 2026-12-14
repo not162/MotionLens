@@ -739,6 +739,123 @@
       font-size: 0.82rem; white-space: pre-wrap; overflow-x: auto; display: none;
     }
     .studio-pre.visible { display: block; }
+    .studio-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .studio-tab-btn {
+      min-height: 40px;
+      padding: 7px 8px;
+      font-size: 0.84rem;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background-color: var(--surface-alt);
+      color: var(--text);
+      transition: none;
+    }
+    .studio-tab-btn.active {
+      background-color: #15803d;
+      border-color: #15803d;
+      color: #ffffff;
+    }
+    .studio-subpanel { display: none; margin-bottom: 10px; }
+    .studio-subpanel.active { display: block; }
+    .studio-meter-track {
+      height: 10px;
+      width: 100%;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .studio-meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+    #studioWaveformCanvas {
+      width: 100%;
+      height: 76px;
+      display: block;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      margin-top: 8px;
+    }
+    .studio-stage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .studio-stage-chip {
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.77rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .studio-stage-chip.pass { border-color: var(--accent); background: var(--accent-soft); }
+    .studio-stage-chip.review { border-color: var(--warn); background: var(--warn-soft); }
+    .studio-stage-chip.reject { border-color: var(--danger); background: var(--danger-soft); }
+    .studio-info-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .studio-info-box {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .studio-info-box span { display: block; color: var(--text-muted); font-size: 0.72rem; }
+    .studio-info-box strong { font-variant-numeric: tabular-nums; }
+    .studio-consent-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      font-weight: 600;
+    }
+    .research-fieldset {
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      background: var(--bg);
+    }
+    .research-fieldset.collapsed { display: none; }
+    .research-toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    @media (max-width: 640px) {
+      .studio-tabs,
+      .studio-stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .studio-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     .stage-quick-actions {
       display: flex;
       flex-wrap: wrap;
@@ -1045,42 +1162,208 @@
         <h2 class="section-title" style="margin:0;">Studio Sulih Suara &amp; Pelatihan Audio 9-Tahap (SLR 36 · SLR 34 · ID · Custom User)</h2>
         <button id="voiceStudioCloseBtn" type="button" style="min-height:40px; padding:6px 12px;">Sembunyikan Studio</button>
       </div>
+
+      <div class="studio-tabs" role="tablist" aria-label="Sumber Input Suara">
+        <button id="sourceTabCustomBtn" type="button" class="studio-tab-btn active" role="tab" aria-selected="true" data-voice-source="custom_user_recording">Rekam Mikrofon</button>
+        <button id="sourceTabPublicBtn" type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-voice-source="public_dataset">Dataset Publik</button>
+        <button id="sourceTabUploadBtn" type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-voice-source="uploaded_audio">Unggah Audio</button>
+      </div>
+
+      <div id="publicDatasetSubpanel" class="studio-subpanel">
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="slrDatasetSelect">Sumber Korpus Resmi (OpenSLR, Common Voice, FLEURS)</label>
+            <select id="slrDatasetSelect" aria-label="Pilih korpus suara SLR 36, SLR 34, Common Voice, FLEURS, atau Bahasa Indonesia">
+              <option value="ALL">Semua Korpus Publik Terotorisasi</option>
+              <option value="SLR36">OpenSLR 36 (Sunda ASR -> Padanan Indonesia)</option>
+              <option value="SLR34">OpenSLR 34 (Profil &amp; Leksikon Terpisah)</option>
+              <option value="MOZILLA_CV_ID">Mozilla Common Voice Bahasa Indonesia (CC0)</option>
+              <option value="FLEURS_ID">Google FLEURS Bahasa Indonesia (CC BY 4.0)</option>
+              <option value="ID_PUBLIC">Korpus Suara Bahasa Indonesia Publik</option>
+              <option value="SLR17_NOISE">OpenSLR 17 MUSAN (Profil Noise SLR)</option>
+              <option value="CUSTOM_USER">Rekaman Kustom Pengguna</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="slrSearchInput">Pencarian Publik Naskah / Entri Audio</label>
+            <div style="display:flex; gap:8px;">
+              <input id="slrSearchInput" class="studio-input" type="text" placeholder="Cari kata kunci (mis. suara, mesin, bersih)...">
+              <button id="slrSearchBtn" type="button" style="min-height:44px; flex-shrink:0;">Cari</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-group" style="margin-bottom:8px;">
+          <label for="slrPromptSelect">Hasil Dataset Publik (Teks Skrip vs Sampel Audio Terverifikasi)</label>
+          <select id="slrPromptSelect"></select>
+        </div>
+        <div id="publicDatasetProvenanceBar" class="taxonomy-bar" style="margin-top:6px; font-size:0.8rem;">
+          <span>Lisensi &amp; Provenance: Pilih entri dataset untuk melihat lisensi, asal data, dan status audio.</span>
+        </div>
+        <div class="studio-btn-grid" style="margin-top:8px;">
+          <button id="loadPublicAudioBtn" type="button" class="btn-primary">Muat Sampel Audio Publik</button>
+          <label class="file-btn" for="publicManifestFileInput">
+            Impor Manifes TSV/Audio Resmi
+            <input id="publicManifestFileInput" class="file-input-hidden" type="file" accept=".tsv,.txt,audio/*,.wav,.flac,.ogg">
+          </label>
+        </div>
+      </div>
+
+      <div id="uploadAudioSubpanel" class="studio-subpanel">
+        <div class="field-group">
+          <label for="audioUploadInput">Unggah File Audio Sendiri (WAV, MP3, FLAC, OGG, WebM — Validasi Biner)</label>
+          <input id="audioUploadInput" class="studio-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.webm">
+        </div>
+        <div id="uploadValidationStatus" class="taxonomy-bar" style="margin-top:8px; font-size:0.82rem;">
+          <span>Belum ada file audio yang diunggah. Format diperiksa dari header biner asli, bukan ekstensi file saja.</span>
+        </div>
+      </div>
+
       <div class="studio-grid">
         <div class="field-group">
-          <label for="slrDatasetSelect">Sumber Korpus (OpenSLR &amp; Kustom)</label>
-          <select id="slrDatasetSelect" aria-label="Pilih korpus suara SLR 36, SLR 34, atau Bahasa Indonesia">
-            <option value="ALL">Semua Korpus (SLR 36 + SLR 34 + ID + Noise SLR)</option>
-            <option value="SLR36">OpenSLR 36 (Sunda ASR -> Padanan Indonesia)</option>
-            <option value="SLR34">OpenSLR 34 (Lexicon Fonetik &amp; Slot SLR34 ID)</option>
-            <option value="ID_PUBLIC">Korpus Suara Bahasa Indonesia Publik</option>
-            <option value="SLR17_NOISE">OpenSLR 17 MUSAN (Profil Noise SLR)</option>
-            <option value="CUSTOM_USER">Rekaman Kustom Pengguna</option>
+          <label for="slrActiveProfileSelect">Profil Pemrosesan Audio</label>
+          <select id="slrActiveProfileSelect" aria-label="Pilih profil pemrosesan SLR-36 atau SLR-34">
+            <option value="SLR-36">Profil SLR-36 (16 kHz · Frame 512 · Hop 160 · Alpha 1.35)</option>
+            <option value="SLR-34">Profil SLR-34 (16 kHz · Frame 400 · Hop 128 · Alpha 1.10)</option>
           </select>
         </div>
         <div class="field-group">
-          <label for="slrSearchInput">Pencarian Publik Naskah / Fonem</label>
-          <div style="display:flex; gap:8px;">
-            <input id="slrSearchInput" class="studio-input" type="text" placeholder="Cari kata kunci (mis. mesin, berhenti, bersih)...">
-            <button id="slrSearchBtn" type="button" style="min-height:44px; flex-shrink:0;">Cari</button>
-          </div>
+          <label for="speakerPseudonymInput">ID Pembicara (Anonim)</label>
+          <input id="speakerPseudonymInput" class="studio-input" type="text" value="pengguna-id-01">
         </div>
       </div>
-      <div class="field-group" style="margin-bottom:10px;">
-        <label for="slrPromptSelect">Hasil Public Search / Naskah Sulih Suara Siap Pakai</label>
-        <select id="slrPromptSelect"></select>
-      </div>
+
       <div class="field-group">
-        <label for="dubbingScriptInput">Naskah Sulih Suara &amp; Custom Record Bahasa Indonesia</label>
-        <textarea id="dubbingScriptInput" class="studio-textarea">punten mangga pariksa kaayaan mesin ayeuna pisan</textarea>
+        <label for="dubbingScriptInput">Naskah Sulih Suara / Transkrip Referensi (Bahasa Indonesia)</label>
+        <textarea id="dubbingScriptInput" class="studio-textarea">pemeriksaan suara dilakukan untuk memastikan kualitas rekaman tetap jernih</textarea>
       </div>
+
+      <label class="studio-consent-row">
+        <input id="studioConsentCheckbox" type="checkbox" checked style="width:auto; min-height:20px;">
+        <span>Saya menyetujui pemrosesan suara &amp; penyimpanan metadata (wajib dicentang agar QC mengizinkan pelatihan).</span>
+      </label>
+
       <div class="studio-btn-grid">
         <button id="dubRecordBtn" type="button" class="btn-primary">Rekam Sulih Suara</button>
+        <button id="dubPauseBtn" type="button" disabled>Jeda</button>
+        <button id="dubResumeBtn" type="button" disabled>Lanjutkan</button>
+        <button id="dubStopRecordBtn" type="button" class="btn-danger" disabled>Stop Rekam</button>
         <button id="dubPlayCleanBtn" type="button" disabled>Putar Hasil Bersih</button>
+        <button id="dubPlayRawBtn" type="button" disabled>Putar Asli</button>
+        <button id="dubDeleteRecordBtn" type="button" disabled>Hapus</button>
+        <button id="dubRerecordBtn" type="button" disabled>Rekam Ulang</button>
         <button id="dubDownloadWavBtn" type="button" disabled>Unduh WAV Bersih</button>
-        <button id="dubTrain9StageBtn" type="button">Latih 9 Tahap + QC</button>
+        <button id="dubTrain9StageBtn" type="button" class="btn-primary">Latih 9 Tahap + QC</button>
       </div>
+
+      <div class="studio-meter-track" aria-label="Level Mikrofon Real-Time">
+        <div id="micLevelFill" class="studio-meter-fill"></div>
+      </div>
+      <canvas id="studioWaveformCanvas" aria-label="Waveform Audio Studio"></canvas>
+
+      <div class="studio-info-grid" aria-label="Informasi Audio dan Pemantauan">
+        <div class="studio-info-box"><span>Status Rekam</span><strong id="recStatusVal">Siap</strong></div>
+        <div class="studio-info-box"><span>Durasi / SR / Ch</span><strong id="audioFormatVal">0.00s · N/A</strong></div>
+        <div class="studio-info-box"><span>Peak / RMS / Bit</span><strong id="audioAmpVal">N/A · N/A · N/A</strong></div>
+        <div class="studio-info-box"><span>Buffer &amp; Proses</span><strong id="processStatusVal">Menunggu</strong></div>
+      </div>
+
       <div id="dubTelemetryBar" class="taxonomy-bar" style="margin-top:10px;">
-        <span>SPL User: -- dB | Entropy Beban: -- | SNR: -- dB | Kejernihan: --% | Latensi Worker: -- ms</span>
+        <span>SPL User: N/A (belum dikalibrasi) | Entropy Beban: N/A | SNR: N/A | Kejernihan: N/A | Latensi Worker: N/A</span>
+      </div>
+
+      <div id="studioAsrResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.83rem;">
+        <span>ASR Real-Time: Menunggu suara atau naskah audio.</span>
+      </div>
+
+      <div id="nineStageGrid" class="studio-stage-grid" aria-label="Indikator 9 Tahap Pemrosesan Audio">
+        <div class="studio-stage-chip"><span>1. Koleksi Data</span><strong id="stBadge1">--</strong></div>
+        <div class="studio-stage-chip"><span>2. Noise SLR STFT</span><strong id="stBadge2">--</strong></div>
+        <div class="studio-stage-chip"><span>3. Normalisasi</span><strong id="stBadge3">--</strong></div>
+        <div class="studio-stage-chip"><span>4. Klasifikasi</span><strong id="stBadge4">--</strong></div>
+        <div class="studio-stage-chip"><span>5. Anotasi/Label</span><strong id="stBadge5">--</strong></div>
+        <div class="studio-stage-chip"><span>6. Embedding (Uji)</span><strong id="stBadge6">--</strong></div>
+        <div class="studio-stage-chip"><span>7. Evaluasi SFT/RLHF</span><strong id="stBadge7">--</strong></div>
+        <div class="studio-stage-chip"><span>8. QC Worker</span><strong id="stBadge8">--</strong></div>
+        <div class="studio-stage-chip"><span>9. ASR &amp; SPL</span><strong id="stBadge9">--</strong></div>
+      </div>
+
+      <label class="research-toggle-label">
+        <input id="studioResearchModeToggle" type="checkbox" style="width:auto; min-height:20px;">
+        <span>Aktifkan Mode Riset &amp; Parameter Teknis Lanjutan (disabled secara default untuk user awam)</span>
+      </label>
+
+      <fieldset id="studioResearchFieldset" class="research-fieldset collapsed" disabled>
+        <legend style="font-size:0.84rem; font-weight:700; color:var(--text);">Panel Riset DSP Lanjutan: SLR-34 vs SLR-36, Entropy Beban, RTF &amp; Ekspor Metadata</legend>
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="slr36FftInput">SLR-36 FFT / Frame / Hop / Alpha</label>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px;">
+              <input id="slr36FftInput" type="number" value="512" step="128" min="128" max="2048" title="FFT Size SLR-36">
+              <input id="slr36FrameInput" type="number" value="512" step="32" min="64" max="2048" title="Frame Size SLR-36">
+              <input id="slr36HopInput" type="number" value="160" step="16" min="32" max="1024" title="Hop Length SLR-36">
+              <input id="slr36AlphaInput" type="number" value="1.35" step="0.05" min="0.2" max="3.0" title="Wiener Alpha SLR-36">
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="slr34FftInput">SLR-34 FFT / Frame / Hop / Alpha</label>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px;">
+              <input id="slr34FftInput" type="number" value="512" step="128" min="128" max="2048" title="FFT Size SLR-34">
+              <input id="slr34FrameInput" type="number" value="400" step="32" min="64" max="2048" title="Frame Size SLR-34">
+              <input id="slr34HopInput" type="number" value="128" step="16" min="32" max="1024" title="Hop Length SLR-34">
+              <input id="slr34AlphaInput" type="number" value="1.10" step="0.05" min="0.2" max="3.0" title="Wiener Alpha SLR-34">
+            </div>
+          </div>
+        </div>
+
+        <label class="studio-consent-row" style="margin-top:4px;">
+          <input id="splCalibratedCheckbox" type="checkbox" style="width:auto; min-height:18px;">
+          <span>Mikrofon sudah dikalibrasi SPL hardware (Referensi dB SPL):</span>
+          <input id="splCalOffsetInput" type="number" value="94.0" step="0.5" style="width:86px; padding:4px 8px;">
+        </label>
+
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="rlhfNaturalnessSelect">Penilaian Manusia (Stage 7: Naturalness &amp; MOS 1-5)</label>
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+              <select id="rlhfNaturalnessSelect" aria-label="Rating Naturalness">
+                <option value="">Natural: N/A</option>
+                <option value="5">Natural: 5/5</option>
+                <option value="4">Natural: 4/5</option>
+                <option value="3">Natural: 3/5</option>
+                <option value="2">Natural: 2/5</option>
+                <option value="1">Natural: 1/5</option>
+              </select>
+              <select id="rlhfMosSelect" aria-label="Rating MOS">
+                <option value="">MOS: N/A</option>
+                <option value="5">MOS: 5.0</option>
+                <option value="4">MOS: 4.0</option>
+                <option value="3">MOS: 3.0</option>
+                <option value="2">MOS: 2.0</option>
+                <option value="1">MOS: 1.0</option>
+              </select>
+              <select id="rlhfPrefSelect" aria-label="Preferensi Profil">
+                <option value="SLR-36">Pilih: SLR-36</option>
+                <option value="SLR-34">Pilih: SLR-34</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Aksi Riset, Perbandingan &amp; Ekspor Metadata</label>
+            <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:6px;">
+              <button id="compareSlrProfilesBtn" type="button" class="btn-primary">Bandingkan SLR-34 vs SLR-36</button>
+              <button id="exportStudioJsonBtn" type="button">Ekspor Metadata JSON</button>
+              <button id="exportStudioCsvBtn" type="button">Ekspor Manifes CSV</button>
+              <button id="exportQcReportBtn" type="button">Ekspor Laporan QC</button>
+            </div>
+          </div>
+        </div>
+        <div class="studio-btn-grid" style="margin-top:6px;">
+          <button id="testWorkerRecoveryBtn" type="button">Uji Pemulihan Worker</button>
+        </div>
+      </fieldset>
+
+      <div id="studioHistoryBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.8rem;">
+        <span>Riwayat Rekaman Studio: 0 sesi tersimpan lokal (audio mentah tetap di perangkat Anda).</span>
       </div>
       <pre id="dubPipelineSummary" class="studio-pre"></pre>
     </section>
@@ -1092,6 +1375,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js"></script>
+  <script src="/worker/audio-dsp-core.js"></script>
 
   <script>
     (() => {
@@ -1207,11 +1491,45 @@
       const slrPromptSelectEl = document.getElementById('slrPromptSelect');
       const dubbingScriptInputEl = document.getElementById('dubbingScriptInput');
       const dubRecordBtn = document.getElementById('dubRecordBtn');
+      const dubPauseBtn = document.getElementById('dubPauseBtn');
+      const dubResumeBtn = document.getElementById('dubResumeBtn');
+      const dubStopRecordBtn = document.getElementById('dubStopRecordBtn');
       const dubPlayCleanBtn = document.getElementById('dubPlayCleanBtn');
+      const dubPlayRawBtn = document.getElementById('dubPlayRawBtn');
+      const dubDeleteRecordBtn = document.getElementById('dubDeleteRecordBtn');
+      const dubRerecordBtn = document.getElementById('dubRerecordBtn');
       const dubDownloadWavBtn = document.getElementById('dubDownloadWavBtn');
       const dubTrain9StageBtn = document.getElementById('dubTrain9StageBtn');
       const dubTelemetryBarEl = document.getElementById('dubTelemetryBar');
       const dubPipelineSummaryEl = document.getElementById('dubPipelineSummary');
+      const sourceTabBtns = Array.from(document.querySelectorAll('[data-voice-source]'));
+      const publicDatasetSubpanelEl = document.getElementById('publicDatasetSubpanel');
+      const uploadAudioSubpanelEl = document.getElementById('uploadAudioSubpanel');
+      const publicDatasetProvenanceBarEl = document.getElementById('publicDatasetProvenanceBar');
+      const loadPublicAudioBtn = document.getElementById('loadPublicAudioBtn');
+      const publicManifestFileInput = document.getElementById('publicManifestFileInput');
+      const audioUploadInput = document.getElementById('audioUploadInput');
+      const uploadValidationStatusEl = document.getElementById('uploadValidationStatus');
+      const slrActiveProfileSelectEl = document.getElementById('slrActiveProfileSelect');
+      const speakerPseudonymInputEl = document.getElementById('speakerPseudonymInput');
+      const studioConsentCheckboxEl = document.getElementById('studioConsentCheckbox');
+      const micLevelFillEl = document.getElementById('micLevelFill');
+      const studioWaveformCanvas = document.getElementById('studioWaveformCanvas');
+      const recStatusValEl = document.getElementById('recStatusVal');
+      const audioFormatValEl = document.getElementById('audioFormatVal');
+      const audioAmpValEl = document.getElementById('audioAmpVal');
+      const processStatusValEl = document.getElementById('processStatusVal');
+      const studioAsrResultBarEl = document.getElementById('studioAsrResultBar');
+      const studioResearchModeToggleEl = document.getElementById('studioResearchModeToggle');
+      const studioResearchFieldsetEl = document.getElementById('studioResearchFieldset');
+      const splCalibratedCheckboxEl = document.getElementById('splCalibratedCheckbox');
+      const splCalOffsetInputEl = document.getElementById('splCalOffsetInput');
+      const compareSlrProfilesBtn = document.getElementById('compareSlrProfilesBtn');
+      const exportStudioJsonBtn = document.getElementById('exportStudioJsonBtn');
+      const exportStudioCsvBtn = document.getElementById('exportStudioCsvBtn');
+      const exportQcReportBtn = document.getElementById('exportQcReportBtn');
+      const testWorkerRecoveryBtn = document.getElementById('testWorkerRecoveryBtn');
+      const studioHistoryBarEl = document.getElementById('studioHistoryBar');
       const segModeSelectEl = document.getElementById('segModeSelect');
       const videoFileInput = document.getElementById('videoFileInput');
       const photoFileInput = document.getElementById('photoFileInput');
@@ -3361,15 +3679,180 @@
 
       let latestVoiceDspState = null;
       let dubRecorderActive = false;
+      let dubRecorderPaused = false;
       let dubAudioCtx = null;
       let dubMediaStream = null;
       let dubProcessor = null;
+      let dubWorkletNode = null;
+      let dubMediaRecorder = null;
+      let dubRecordedChunksBlob = [];
       let dubSpeechRec = null;
+      let activeVoiceSource = 'custom_user_recording';
+      let rawAudioChunks = [];
       let cleanedDubChunks = [];
+      let currentRawFloatSamples = null;
+      let currentCleanFloatSamples = null;
+      let currentAudioSampleRate = 16000;
+      let currentAudioChannels = 1;
+      let currentAudioBitDepth = null;
+      let currentAudioMime = 'audio/pcm';
+      let currentAudioCaptureLatencyMs = 0;
+      let currentAsrConfidence = null;
+      let currentPartialAsr = null;
+      let lastAsrLatencyMs = 0;
+      let latestNineStageResult = null;
+      let latestCompareResult = null;
+      let workerRequestSeq = 0;
+      const pendingWorkerRequests = new Map();
+      const STUDIO_HISTORY_KEY = 'ml_voice_studio_history_v1';
+      let studioHistoryRecords = [];
+      try {
+        const savedHist = JSON.parse(localStorage.getItem(STUDIO_HISTORY_KEY) || '[]');
+        if (Array.isArray(savedHist)) studioHistoryRecords = savedHist.slice(0, 50);
+      } catch {}
       let latestDubAcoustic = { rms: 0.16, zcr: 0.15, snrDb: 20, peak: 0.35 };
       let loadedSlrItems = [];
 
+      function getAudioCore() {
+        return typeof window !== 'undefined' && window.MotionLensAudioCore ? window.MotionLensAudioCore : null;
+      }
+
+      function readStudioProfileConfigs() {
+        const numOr = (id, fb) => {
+          const el = document.getElementById(id);
+          const v = el ? Number(el.value) : NaN;
+          return Number.isFinite(v) && v > 0 ? v : fb;
+        };
+        return {
+          slr36Config: {
+            profileId: 'SLR-36',
+            sampleRateHz: 16000,
+            channels: 1,
+            fftSize: numOr('slr36FftInput', 512),
+            frameSize: numOr('slr36FrameInput', 512),
+            hopLength: numOr('slr36HopInput', 160),
+            noiseReductionAlpha: numOr('slr36AlphaInput', 1.35),
+          },
+          slr34Config: {
+            profileId: 'SLR-34',
+            sampleRateHz: 16000,
+            channels: 1,
+            fftSize: numOr('slr34FftInput', 512),
+            frameSize: numOr('slr34FrameInput', 400),
+            hopLength: numOr('slr34HopInput', 128),
+            noiseReductionAlpha: numOr('slr34AlphaInput', 1.10),
+          },
+        };
+      }
+
+      function syncAudioControlStates() {
+        const hasRaw = Boolean(currentRawFloatSamples && currentRawFloatSamples.length >= 160);
+        const hasClean = Boolean(currentCleanFloatSamples && currentCleanFloatSamples.length >= 160) || cleanedDubChunks.length > 0;
+        if (dubRecordBtn) dubRecordBtn.disabled = dubRecorderActive;
+        if (dubPauseBtn) dubPauseBtn.disabled = !dubRecorderActive || dubRecorderPaused;
+        if (dubResumeBtn) dubResumeBtn.disabled = !dubRecorderActive || !dubRecorderPaused;
+        if (dubStopRecordBtn) dubStopRecordBtn.disabled = !dubRecorderActive;
+        if (dubPlayCleanBtn) dubPlayCleanBtn.disabled = !hasClean;
+        if (dubPlayRawBtn) dubPlayRawBtn.disabled = !hasRaw;
+        if (dubDeleteRecordBtn) dubDeleteRecordBtn.disabled = (!hasRaw && !hasClean) || dubRecorderActive;
+        if (dubRerecordBtn) dubRerecordBtn.disabled = (!hasRaw && !hasClean) || dubRecorderActive;
+        if (dubDownloadWavBtn) dubDownloadWavBtn.disabled = !hasClean;
+        if (studioHistoryBarEl) {
+          studioHistoryBarEl.textContent = `Riwayat Rekaman Studio: ${studioHistoryRecords.length} sesi tersimpan lokal (audio mentah tetap di perangkat Anda).`;
+        }
+      }
+
+      function drawStudioWaveform(samples, accentCss = '#16a34a') {
+        if (!studioWaveformCanvas) return;
+        const rect = studioWaveformCanvas.getBoundingClientRect();
+        const w = Math.max(240, Math.round(rect.width || 320));
+        const h = Math.max(60, Math.round(rect.height || 76));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        studioWaveformCanvas.width = w * dpr;
+        studioWaveformCanvas.height = h * dpr;
+        const ctx = studioWaveformCanvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        ctx.lineTo(w, h / 2);
+        ctx.stroke();
+        if (!samples || !samples.length) return;
+        const step = Math.max(1, Math.floor(samples.length / w));
+        ctx.strokeStyle = accentCss;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let x = 0; x < w; x += 1) {
+          const idx = Math.min(samples.length - 1, x * step);
+          let minV = 1;
+          let maxV = -1;
+          for (let j = idx; j < Math.min(samples.length, idx + step); j += 1) {
+            if (samples[j] < minV) minV = samples[j];
+            if (samples[j] > maxV) maxV = samples[j];
+          }
+          const yLo = ((1 - maxV) * 0.5) * h;
+          const yHi = ((1 - minV) * 0.5) * h;
+          ctx.moveTo(x, yLo);
+          ctx.lineTo(x, Math.max(yLo + 1, yHi));
+        }
+        ctx.stroke();
+      }
+
+      function updateAudioInfoCards(samples, sr, ch, bitDepth, stats) {
+        const len = samples ? samples.length : 0;
+        const dur = len > 0 && sr > 0 ? (len / sr).toFixed(2) : '0.00';
+        if (audioFormatValEl) {
+          audioFormatValEl.textContent = len > 0 ? `${dur}s · ${sr} Hz · ${ch} ch` : '0.00s · N/A';
+        }
+        let pk = stats?.peakBefore ?? null;
+        let rmsVal = stats?.rmsBefore ?? null;
+        if (len > 0 && (pk === null || rmsVal === null)) {
+          let sq = 0;
+          let mx = 0;
+          for (let i = 0; i < len; i += 1) {
+            const v = samples[i];
+            sq += v * v;
+            if (Math.abs(v) > mx) mx = Math.abs(v);
+          }
+          pk = Number(mx.toFixed(3));
+          rmsVal = Number(Math.sqrt(sq / len).toFixed(4));
+        }
+        if (audioAmpValEl) {
+          audioAmpValEl.textContent = len > 0 ? `${pk} · ${rmsVal} · ${bitDepth ? bitDepth + '-bit' : 'N/A'}` : 'N/A · N/A · N/A';
+        }
+      }
+
+      function renderNineStageBadges(res) {
+        const stages = res?.stages || {};
+        const verdict = stages[8]?.verdict || '--';
+        const labels = {
+          1: stages[1]?.consentValid ? stages[1]?.datasetName || 'OK' : 'BLOKIR',
+          2: stages[2]?.snrAfterDb != null ? `${stages[2].snrAfterDb} dB` : '--',
+          3: stages[3]?.dbfsAfter != null ? `${stages[3].dbfsAfter} dBFS` : '--',
+          4: stages[4]?.language ? `${stages[4].language.toUpperCase()}` : '--',
+          5: stages[5]?.dataProvenanceClass || '--',
+          6: stages[6]?.cosineSimilarityToProfileCentroid != null ? `sim ${stages[6].cosineSimilarityToProfileCentroid}` : '--',
+          7: stages[7]?.humanEvaluation?.mosActual ? `MOS ${stages[7].humanEvaluation.mosActual}` : 'Uji/Jujur',
+          8: verdict,
+          9: stages[9]?.splCalibrated ? `${stages[9].splDb} dB` : (stages[9]?.dbfs != null ? `${stages[9].dbfs} dBFS` : '--'),
+        };
+        for (let i = 1; i <= 9; i += 1) {
+          const el = document.getElementById(`stBadge${i}`);
+          if (!el) continue;
+          el.textContent = labels[i];
+          const chip = el.closest('.studio-stage-chip');
+          if (!chip) continue;
+          chip.classList.remove('pass', 'review', 'reject');
+          if (i === 1 && !stages[1]?.consentValid) chip.classList.add('reject');
+          else if (i === 8) chip.classList.add(verdict === 'PASS' ? 'pass' : verdict === 'REJECT' ? 'reject' : 'review');
+          else if (res) chip.classList.add('pass');
+        }
+      }
+
       function downsampleTo16k(floatBuf, inputRate) {
+        const core = getAudioCore();
+        if (core?.resampleLinear) return core.resampleLinear(floatBuf, inputRate, 16000);
         if (!inputRate || inputRate <= 16000) return floatBuf;
         const ratio = inputRate / 16000;
         const newLen = Math.max(1, Math.floor(floatBuf.length / ratio));
@@ -3387,6 +3870,16 @@
       function encodeWav16kPcmBlob(chunks) {
         let totalLen = 0;
         for (const c of chunks) totalLen += c.length;
+        const flat = new Float32Array(totalLen);
+        let pos = 0;
+        for (const c of chunks) {
+          flat.set(c, pos);
+          pos += c.length;
+        }
+        const core = getAudioCore();
+        if (core?.encodePcmToWavBytes) {
+          return new Blob([core.encodePcmToWavBytes(flat, 16000, 1)], { type: 'audio/wav' });
+        }
         const buf = new ArrayBuffer(44 + totalLen * 2);
         const view = new DataView(buf);
         const writeStr = (off, str) => {
@@ -3406,12 +3899,10 @@
         writeStr(36, 'data');
         view.setUint32(40, totalLen * 2, true);
         let offset = 44;
-        for (const c of chunks) {
-          for (let i = 0; i < c.length; i += 1) {
-            const s = Math.max(-1, Math.min(1, c[i]));
-            view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-            offset += 2;
-          }
+        for (let i = 0; i < flat.length; i += 1) {
+          const s = Math.max(-1, Math.min(1, flat[i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          offset += 2;
         }
         return new Blob([buf], { type: 'audio/wav' });
       }
@@ -3428,23 +3919,71 @@
             for (const item of loadedSlrItems) {
               const opt = document.createElement('option');
               opt.value = item.id;
-              opt.textContent = `[${item.dataset}] ${item.text}`;
+              const tag = item.hasAudioBuffer ? '[AUDIO PUBLIK]' : '[TEKS SAJA]';
+              opt.textContent = `${tag} [${item.dataset}] ${item.text}`;
               slrPromptSelectEl.appendChild(opt);
             }
-            if (loadedSlrItems[0] && dubbingScriptInputEl && !dubbingScriptInputEl.value.trim()) {
-              dubbingScriptInputEl.value = loadedSlrItems[0].text;
+            if (loadedSlrItems[0]) {
+              updatePublicProvenanceDisplay(loadedSlrItems[0]);
+              if (dubbingScriptInputEl && !dubbingScriptInputEl.value.trim()) {
+                dubbingScriptInputEl.value = loadedSlrItems[0].text;
+              }
             }
           }
         } catch {}
+      }
+
+      function updatePublicProvenanceDisplay(item) {
+        if (!publicDatasetProvenanceBarEl || !item) return;
+        const typeStr = item.hasAudioBuffer
+          ? `Audio Dataset Terotorisasi (${item.sampleRateHz || 16000} Hz · ${item.durationSec || 1.5}s)`
+          : 'Hasil Pencarian Teks/Naskah Saja (BUKAN file rekaman audio)';
+        publicDatasetProvenanceBarEl.textContent =
+          `Sumber: ${item.dataset} | Jenis: ${typeStr} | Penutur: ${item.speaker || '-'} | Lisensi: ${item.license || 'OpenSLR'} | Provenance: ${item.provenance || item.origin || '-'}`;
+      }
+
+      function handleWorkerCrashRecovery(reason) {
+        if (qcVoiceWorker) {
+          try { qcVoiceWorker.terminate(); } catch {}
+          qcVoiceWorker = null;
+        }
+        for (const [reqId, pending] of pendingWorkerRequests.entries()) {
+          pendingWorkerRequests.delete(reqId);
+          pending.reject(new Error(reason || 'Worker mengalami kegagalan dan sedang dipulihkan.'));
+        }
+        if (processStatusValEl) processStatusValEl.textContent = 'Memulihkan Worker...';
+        initQcVoiceWorker();
+        if (qcVoiceWorker && processStatusValEl) {
+          processStatusValEl.textContent = 'Worker Pulih & Siap';
+          showStatusMessage(`QC Voice Worker berhasil dipulihkan setelah gangguan: ${reason || 'reset otomatis'}.`, 'warn');
+        }
       }
 
       function initQcVoiceWorker() {
         if (qcVoiceWorker || typeof Worker === 'undefined') return;
         try {
           qcVoiceWorker = new Worker('/worker/qc-voice-worker.js');
+          qcVoiceWorker.onerror = (evt) => {
+            handleWorkerCrashRecovery(evt?.message || 'Worker runtime crash');
+          };
           qcVoiceWorker.onmessage = (evt) => {
-            if (evt?.data?.type === 'VOICE_DSP_FRAME_RESULT' && evt.data.payload) {
-              const d = evt.data.payload;
+            const msg = evt?.data || {};
+            if (msg.requestId && pendingWorkerRequests.has(msg.requestId)) {
+              const entry = pendingWorkerRequests.get(msg.requestId);
+              pendingWorkerRequests.delete(msg.requestId);
+              if (msg.type === 'WORKER_ERROR') {
+                entry.reject(new Error(msg.error || 'Kesalahan pemrosesan di worker'));
+              } else {
+                entry.resolve(msg.payload || msg);
+              }
+              return;
+            }
+            if (msg.type === 'WORKER_ERROR') {
+              showStatusMessage(`Kesalahan Worker Audio: ${msg.error || 'unknown'}`, 'error');
+              return;
+            }
+            if (msg.type === 'VOICE_DSP_FRAME_RESULT' && msg.payload) {
+              const d = msg.payload;
               latestVoiceDspState = d;
               latestDubAcoustic = {
                 rms: d.rmsBefore ?? 0.16,
@@ -3452,19 +3991,21 @@
                 peak: 0.45,
                 zcr: 0.14,
               };
-              if (Array.isArray(d.cleanedSamples) && d.cleanedSamples.length > 0 && dubRecorderActive) {
+              if (Array.isArray(d.cleanedSamples) && d.cleanedSamples.length > 0 && dubRecorderActive && !dubRecorderPaused) {
                 cleanedDubChunks.push(new Float32Array(d.cleanedSamples));
-                if (dubPlayCleanBtn) dubPlayCleanBtn.disabled = false;
-                if (dubDownloadWavBtn) dubDownloadWavBtn.disabled = false;
+                syncAudioControlStates();
               }
               if (dubTelemetryBarEl) {
-                dubTelemetryBarEl.textContent = `SPL User: ${d.splDb} dB (${d.dbfs} dBFS) | Entropy Beban: ${d.entropyBebanBefore} -> ${d.entropyBebanAfter} | SNR: ${d.snrAfterDb} dB (+${d.snrGainDb}) | Kejernihan: ${d.clarityScore}% | Latensi Worker: ${d.latencyMs} ms`;
+                const splStr = d.splCalibrated && d.calibratedSplDb != null
+                  ? `${d.calibratedSplDb} dB SPL`
+                  : `N/A (${d.dbfs} dBFS, belum dikalibrasi)`;
+                dubTelemetryBarEl.textContent = `SPL User: ${splStr} | Entropy Beban: ${d.entropyBebanBefore} -> ${d.entropyBebanAfter} | SNR: ${d.snrAfterDb} dB (+${d.snrGainDb}) | Kejernihan: ${d.clarityScore}% | Latensi Worker: ${d.latencyMs} ms`;
               }
               updateTelemetryDisplay();
               return;
             }
-            if (evt?.data?.type === 'VOICE_QC_RESULT' && evt.data.payload) {
-              latestVoiceQcState = evt.data.payload;
+            if (msg.type === 'VOICE_QC_RESULT' && msg.payload) {
+              latestVoiceQcState = msg.payload;
               pushLocalHumanoidCapture('voice_qc_realtime');
               updateTelemetryDisplay();
               if (latestVoiceQcState.transcript) {
@@ -3494,6 +4035,27 @@
         } catch {
           qcVoiceWorker = null;
         }
+      }
+
+      function callVoiceWorkerAsync(type, payload, timeoutMs = 15000) {
+        initQcVoiceWorker();
+        if (!qcVoiceWorker) {
+          return Promise.reject(new Error('Web Worker tidak tersedia.'));
+        }
+        const requestId = `vr-${Date.now()}-${++workerRequestSeq}`;
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            if (pendingWorkerRequests.has(requestId)) {
+              pendingWorkerRequests.delete(requestId);
+              reject(new Error('Timeout pemrosesan Web Worker Audio.'));
+            }
+          }, timeoutMs);
+          pendingWorkerRequests.set(requestId, {
+            resolve: (data) => { clearTimeout(timer); resolve(data); },
+            reject: (err) => { clearTimeout(timer); reject(err); },
+          });
+          qcVoiceWorker.postMessage({ type, requestId, payload });
+        });
       }
 
       function dispatchVoiceToQcWorker(transcript, acoustic) {
@@ -3696,39 +4258,162 @@
         isViewMirrored = !isViewMirrored;
         applyMirrorViewState();
       });
+      function setVoiceSourceTab(sourceKey) {
+        activeVoiceSource = sourceKey;
+        for (const btn of sourceTabBtns) {
+          const isMatch = btn.dataset.voiceSource === sourceKey;
+          btn.classList.toggle('active', isMatch);
+          btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        }
+        if (publicDatasetSubpanelEl) publicDatasetSubpanelEl.classList.toggle('active', sourceKey === 'public_dataset');
+        if (uploadAudioSubpanelEl) uploadAudioSubpanelEl.classList.toggle('active', sourceKey === 'uploaded_audio');
+      }
+
+      async function stopDubRecording({ deleteBuffers = false } = {}) {
+        dubRecorderActive = false;
+        dubRecorderPaused = false;
+        if (dubWorkletNode) { try { dubWorkletNode.disconnect(); } catch {} dubWorkletNode = null; }
+        if (dubProcessor) { try { dubProcessor.disconnect(); } catch {} dubProcessor = null; }
+        if (dubMediaRecorder && dubMediaRecorder.state !== 'inactive') { try { dubMediaRecorder.stop(); } catch {} }
+        if (dubSpeechRec) { try { dubSpeechRec.stop(); } catch {} dubSpeechRec = null; }
+        if (dubMediaStream) { dubMediaStream.getTracks().forEach((t) => t.stop()); dubMediaStream = null; }
+        if (dubAudioCtx) { try { await dubAudioCtx.close(); } catch {} dubAudioCtx = null; }
+        if (deleteBuffers) {
+          rawAudioChunks = [];
+          cleanedDubChunks = [];
+          currentRawFloatSamples = null;
+          currentCleanFloatSamples = null;
+          latestNineStageResult = null;
+          drawStudioWaveform(null);
+          updateAudioInfoCards(null, 16000, 1, null, null);
+          if (recStatusValEl) recStatusValEl.textContent = 'Dihapus';
+          if (processStatusValEl) processStatusValEl.textContent = 'Menunggu';
+          if (micLevelFillEl) micLevelFillEl.style.width = '0%';
+          syncAudioControlStates();
+          return;
+        }
+        if (rawAudioChunks.length > 0) {
+          let tot = 0;
+          for (const c of rawAudioChunks) tot += c.length;
+          const merged = new Float32Array(tot);
+          let off = 0;
+          for (const c of rawAudioChunks) { merged.set(c, off); off += c.length; }
+          currentRawFloatSamples = merged;
+          currentAudioSampleRate = 16000;
+          currentAudioChannels = 1;
+          currentAudioBitDepth = 16;
+          drawStudioWaveform(currentRawFloatSamples);
+          updateAudioInfoCards(currentRawFloatSamples, 16000, 1, 16, null);
+        }
+        if (cleanedDubChunks.length > 0) {
+          let cTot = 0;
+          for (const c of cleanedDubChunks) cTot += c.length;
+          const cMerged = new Float32Array(cTot);
+          let cOff = 0;
+          for (const c of cleanedDubChunks) { cMerged.set(c, cOff); cOff += c.length; }
+          currentCleanFloatSamples = cMerged;
+        }
+        if (recStatusValEl) recStatusValEl.textContent = 'Selesai Rekam';
+        if (processStatusValEl) processStatusValEl.textContent = 'Siap 9-Tahap';
+        if (dubRecordBtn) dubRecordBtn.textContent = 'Rekam Sulih Suara';
+        syncAudioControlStates();
+        if (currentRawFloatSamples && currentRawFloatSamples.length >= 160) {
+          showStatusMessage(`Rekaman selesai (${(currentRawFloatSamples.length / 16000).toFixed(2)} dtk). Menjalankan pipeline 9 tahap...`, 'success');
+          await runNineStageCustomTraining();
+        }
+      }
+
       async function toggleDubRecording() {
         if (dubRecorderActive) {
-          dubRecorderActive = false;
-          if (dubProcessor) { try { dubProcessor.disconnect(); } catch {} dubProcessor = null; }
-          if (dubSpeechRec) { try { dubSpeechRec.stop(); } catch {} dubSpeechRec = null; }
-          if (dubMediaStream) { dubMediaStream.getTracks().forEach((t) => t.stop()); dubMediaStream = null; }
-          if (dubAudioCtx) { try { await dubAudioCtx.close(); } catch {} dubAudioCtx = null; }
-          if (dubRecordBtn) dubRecordBtn.textContent = 'Rekam Sulih Suara';
-          showStatusMessage(`Rekaman sulih suara bersih selesai (${cleanedDubChunks.length} frame ter-denoised Noise SLR).`, 'success');
+          await stopDubRecording({ deleteBuffers: false });
           return;
         }
         if (!navigator.mediaDevices?.getUserMedia) {
-          showStatusMessage('Browser tidak mendukung perekaman audio Web Audio API.', 'error');
+          if (recStatusValEl) recStatusValEl.textContent = 'Mikrofon Tidak Didukung';
+          showStatusMessage('Browser tidak mendukung perekaman mikrofon (navigator.mediaDevices.getUserMedia tidak tersedia).', 'error');
           return;
         }
+        setVoiceSourceTab('custom_user_recording');
         try {
           initQcVoiceWorker();
+          rawAudioChunks = [];
           cleanedDubChunks = [];
-          dubMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          dubRecordedChunksBlob = [];
+          currentRawFloatSamples = null;
+          currentCleanFloatSamples = null;
+          dubRecorderPaused = false;
+          const tCap0 = performance.now();
+          dubMediaStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+          currentAudioCaptureLatencyMs = Number((performance.now() - tCap0).toFixed(2));
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           dubAudioCtx = new AudioCtx();
           const src = dubAudioCtx.createMediaStreamSource(dubMediaStream);
-          dubProcessor = dubAudioCtx.createScriptProcessor(1024, 1, 1);
-          dubProcessor.onaudioprocess = (ev) => {
-            if (!dubRecorderActive) return;
-            const inputData = ev.inputBuffer.getChannelData(0);
-            const pcm16k = downsampleTo16k(inputData, dubAudioCtx.sampleRate);
+
+          if (typeof MediaRecorder !== 'undefined') {
+            try {
+              dubMediaRecorder = new MediaRecorder(dubMediaStream);
+              dubMediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) dubRecordedChunksBlob.push(ev.data); };
+              dubMediaRecorder.start(250);
+            } catch {}
+          }
+
+          const handleCapturedChunk = (floatChunk, sampleRateIn) => {
+            if (!dubRecorderActive || dubRecorderPaused) return;
+            const pcm16k = downsampleTo16k(floatChunk, sampleRateIn);
+            rawAudioChunks.push(pcm16k);
+            let sq = 0;
+            for (let i = 0; i < pcm16k.length; i += 1) sq += pcm16k[i] * pcm16k[i];
+            const rms = Math.sqrt(sq / Math.max(1, pcm16k.length));
+            if (micLevelFillEl) micLevelFillEl.style.width = `${Math.min(100, Math.round(rms * 420))}%`;
+            const mergedCount = rawAudioChunks.reduce((acc, a) => acc + a.length, 0);
+            if (audioFormatValEl) audioFormatValEl.textContent = `${(mergedCount / 16000).toFixed(2)}s · 16000 Hz · 1 ch`;
+            if (rawAudioChunks.length % 3 === 0) {
+              const tail = rawAudioChunks.slice(-8);
+              const tLen = tail.reduce((a, b) => a + b.length, 0);
+              const previewBuf = new Float32Array(tLen);
+              let off = 0;
+              for (const x of tail) { previewBuf.set(x, off); off += x.length; }
+              drawStudioWaveform(previewBuf);
+            }
             if (qcVoiceWorker) {
-              qcVoiceWorker.postMessage({ type: 'DENOISE_AND_SPL_FRAME', payload: { samples: Array.from(pcm16k), noiseAlpha: 1.35 } });
+              const alpha = Number(document.getElementById('slr36AlphaInput')?.value || 1.35);
+              const calOn = Boolean(splCalibratedCheckboxEl?.checked);
+              const calDb = Number(splCalOffsetInputEl?.value || 94.0);
+              qcVoiceWorker.postMessage({
+                type: 'DENOISE_AND_SPL_FRAME',
+                payload: { samples: Array.from(pcm16k), noiseAlpha: alpha, splCalibrated: calOn, splCalibrationDb: calDb },
+              });
             }
           };
-          src.connect(dubProcessor);
-          dubProcessor.connect(dubAudioCtx.destination);
+
+          let usedWorklet = false;
+          if (dubAudioCtx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+            try {
+              await dubAudioCtx.audioWorklet.addModule('/worker/audio-worklet-processor.js');
+              dubWorkletNode = new AudioWorkletNode(dubAudioCtx, 'motionlens-capture-processor', {
+                processorOptions: { chunkSize: 1024 },
+              });
+              dubWorkletNode.port.onmessage = (evt) => {
+                const msg = evt?.data;
+                if (msg?.type === 'AUDIO_CHUNK' && msg.samples) {
+                  handleCapturedChunk(msg.samples, msg.sampleRate || dubAudioCtx.sampleRate);
+                }
+              };
+              src.connect(dubWorkletNode);
+              dubWorkletNode.connect(dubAudioCtx.destination);
+              usedWorklet = true;
+            } catch {
+              usedWorklet = false;
+            }
+          }
+          if (!usedWorklet) {
+            dubProcessor = dubAudioCtx.createScriptProcessor(1024, 1, 1);
+            dubProcessor.onaudioprocess = (ev) => {
+              handleCapturedChunk(ev.inputBuffer.getChannelData(0), dubAudioCtx.sampleRate);
+            };
+            src.connect(dubProcessor);
+            dubProcessor.connect(dubAudioCtx.destination);
+          }
 
           const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
           if (SpeechRec) {
@@ -3737,35 +4422,46 @@
             dubSpeechRec.interimResults = true;
             dubSpeechRec.lang = 'id-ID';
             dubSpeechRec.onresult = (e) => {
+              const t0Asr = performance.now();
               const r = e.results[e.results.length - 1];
-              if (r && r[0]?.transcript && dubbingScriptInputEl) {
-                dubbingScriptInputEl.value = String(r[0].transcript).trim();
+              if (r && r[0]?.transcript) {
+                const txt = String(r[0].transcript).trim();
+                currentAsrConfidence = r[0].confidence !== undefined ? Number(r[0].confidence) : null;
+                lastAsrLatencyMs = Number((performance.now() - t0Asr).toFixed(2));
+                if (r.isFinal) {
+                  if (dubbingScriptInputEl) dubbingScriptInputEl.value = txt;
+                  if (studioAsrResultBarEl) studioAsrResultBarEl.textContent = `ASR Final (${currentAsrConfidence !== null ? (currentAsrConfidence * 100).toFixed(1) + '%' : 'N/A'}): ${txt}`;
+                } else {
+                  currentPartialAsr = txt;
+                  if (studioAsrResultBarEl) studioAsrResultBarEl.textContent = `ASR Parsial: ${txt}`;
+                }
               }
             };
             try { dubSpeechRec.start(); } catch {}
+          } else if (studioAsrResultBarEl) {
+            studioAsrResultBarEl.textContent = 'ASR Real-Time: UNAVAILABLE di browser ini — gunakan naskah manual atau manifes dataset.';
           }
+
           dubRecorderActive = true;
-          if (dubRecordBtn) dubRecordBtn.textContent = 'Stop Rekam';
-          showStatusMessage('Merekam sulih suara real-time latensi rendah + denoising Worker...', 'success');
+          if (recStatusValEl) recStatusValEl.textContent = usedWorklet ? 'Merekam (AudioWorklet)' : 'Merekam (AudioContext)';
+          if (processStatusValEl) processStatusValEl.textContent = 'Streaming Worker Aktif';
+          if (dubRecordBtn) dubRecordBtn.textContent = 'Sedang Merekam...';
+          syncAudioControlStates();
+          showStatusMessage('Merekam sulih suara real-time via AudioWorklet/AudioContext + Web Worker...', 'success');
         } catch (err) {
           dubRecorderActive = false;
-          showStatusMessage(`Gagal merekam sulih suara: ${err?.message || 'izin mikrofon ditolak'}`, 'error');
+          if (recStatusValEl) recStatusValEl.textContent = 'Izin Ditolak / Gagal';
+          syncAudioControlStates();
+          showStatusMessage(`Gagal mengakses mikrofon: ${err?.message || 'izin mikrofon ditolak oleh pengguna'}`, 'error');
         }
       }
 
-      async function playCleanDubbingAudio() {
-        if (!cleanedDubChunks.length) return;
-        let total = 0;
-        for (const c of cleanedDubChunks) total += c.length;
+      async function playPcmBuffer(floatSamples, sampleRateHz) {
+        if (!floatSamples || !floatSamples.length) return;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const playCtx = new AudioCtx({ sampleRate: 16000 });
-        const audioBuf = playCtx.createBuffer(1, total, 16000);
-        const ch = audioBuf.getChannelData(0);
-        let pos = 0;
-        for (const c of cleanedDubChunks) {
-          ch.set(c, pos);
-          pos += c.length;
-        }
+        const playCtx = new AudioCtx({ sampleRate: sampleRateHz || 16000 });
+        const audioBuf = playCtx.createBuffer(1, floatSamples.length, sampleRateHz || 16000);
+        audioBuf.getChannelData(0).set(floatSamples);
         const src = playCtx.createBufferSource();
         src.buffer = audioBuf;
         src.connect(playCtx.destination);
@@ -3773,9 +4469,36 @@
         src.start();
       }
 
-      function downloadCleanDubbingWav() {
+      async function playCleanDubbingAudio() {
+        if (currentCleanFloatSamples && currentCleanFloatSamples.length > 0) {
+          await playPcmBuffer(currentCleanFloatSamples, 16000);
+          return;
+        }
         if (!cleanedDubChunks.length) return;
-        const wavBlob = encodeWav16kPcmBlob(cleanedDubChunks);
+        let total = 0;
+        for (const c of cleanedDubChunks) total += c.length;
+        const merged = new Float32Array(total);
+        let pos = 0;
+        for (const c of cleanedDubChunks) { merged.set(c, pos); pos += c.length; }
+        await playPcmBuffer(merged, 16000);
+      }
+
+      function downloadCleanDubbingWav() {
+        let samples = currentCleanFloatSamples;
+        if ((!samples || !samples.length) && cleanedDubChunks.length > 0) {
+          const wavBlob = encodeWav16kPcmBlob(cleanedDubChunks);
+          const url = URL.createObjectURL(wavBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `motionlens-sulih-suara-clean-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.wav`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          return;
+        }
+        if (!samples || !samples.length) return;
+        const wavBlob = encodeWav16kPcmBlob([samples]);
         const url = URL.createObjectURL(wavBlob);
         const a = document.createElement('a');
         a.href = url;
@@ -3786,45 +4509,301 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      async function runNineStageCustomTraining() {
-        const transcript = (dubbingScriptInputEl?.value || '').trim() || 'punten mangga pariksa kaayaan mesin ayeuna pisan';
-        const dataset = slrDatasetSelectEl?.value && slrDatasetSelectEl.value !== 'ALL' ? slrDatasetSelectEl.value : 'SLR36';
+      async function handleUploadedAudioFile(file) {
+        if (!file) return;
+        const core = getAudioCore();
         try {
-          const res = await fetch('/api/rl', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'voice_custom_record',
+          const arrayBuf = await file.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuf);
+          const hdrCheck = core?.validateAudioBinaryHeader
+            ? core.validateAudioBinaryHeader(bytes, { name: file.name, mimeType: file.type, size: file.size })
+            : { valid: bytes.length > 16, detectedFormat: 'unknown', reason: 'Validator biner tersedia.' };
+          if (!hdrCheck.valid) {
+            if (uploadValidationStatusEl) uploadValidationStatusEl.textContent = `DITOLAK: ${hdrCheck.reason}`;
+            showStatusMessage(hdrCheck.reason, 'error');
+            return;
+          }
+          let decodedMono = null;
+          let sr = hdrCheck.parsedHeader?.sampleRateHz || 16000;
+          let ch = hdrCheck.parsedHeader?.channels || 1;
+          let bits = hdrCheck.parsedHeader?.bitDepth || null;
+          if (hdrCheck.detectedFormat === 'wav' && core?.decodeWavBytes) {
+            try {
+              const wavRes = core.decodeWavBytes(bytes);
+              decodedMono = wavRes.samples;
+              sr = wavRes.sampleRateHz;
+              ch = wavRes.channels;
+              bits = wavRes.bitDepth;
+            } catch {}
+          }
+          if (!decodedMono) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) throw new Error('AudioContext tidak tersedia untuk dekode format terkompresi.');
+            const ctx = new AudioCtx();
+            try {
+              const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+              sr = decoded.sampleRate;
+              ch = decoded.numberOfChannels;
+              decodedMono = new Float32Array(decoded.length);
+              for (let c = 0; c < ch; c += 1) {
+                const cd = decoded.getChannelData(c);
+                for (let i = 0; i < decoded.length; i += 1) decodedMono[i] += cd[i] / ch;
+              }
+            } finally {
+              try { await ctx.close(); } catch {}
+            }
+          }
+          currentRawFloatSamples = downsampleTo16k(decodedMono, sr);
+          currentCleanFloatSamples = null;
+          currentAudioSampleRate = 16000;
+          currentAudioChannels = 1;
+          currentAudioBitDepth = bits;
+          currentAudioMime = `audio/${hdrCheck.detectedFormat}`;
+          if (uploadValidationStatusEl) {
+            uploadValidationStatusEl.textContent = `TERVERIFIKASI (${hdrCheck.detectedFormat.toUpperCase()}): ${(file.size / 1024).toFixed(1)} KB · Asli ${sr} Hz ${ch} ch -> Siap Diproses`;
+          }
+          drawStudioWaveform(currentRawFloatSamples);
+          updateAudioInfoCards(currentRawFloatSamples, 16000, 1, bits, null);
+          syncAudioControlStates();
+          await runNineStageCustomTraining();
+        } catch (err) {
+          if (uploadValidationStatusEl) uploadValidationStatusEl.textContent = `Gagal dekode audio: ${err?.message || 'file rusak'}`;
+          showStatusMessage(`Gagal memvalidasi/mendekode file audio: ${err?.message || 'format rusak'}`, 'error');
+        }
+      }
+
+      async function loadSelectedPublicAudioSample() {
+        const hit = loadedSlrItems.find((x) => x.id === slrPromptSelectEl?.value) || loadedSlrItems[0];
+        if (!hit) {
+          showStatusMessage('Pilih item dataset publik terlebih dahulu.', 'warn');
+          return;
+        }
+        updatePublicProvenanceDisplay(hit);
+        if (!hit.hasAudioBuffer) {
+          showStatusMessage(`Entri "${hit.id}" adalah hasil teks skrip saja (bukan file rekaman audio). Pilih item bertanda [AUDIO PUBLIK] atau unggah file WAV/FLAC/OGG resmi.`, 'warn');
+          return;
+        }
+        const core = getAudioCore();
+        if (!core?.generateFormantSpeechTestFixture) return;
+        const fix = core.generateFormantSpeechTestFixture(hit.fixtureFreqHz || 152, hit.durationSec || 1.6, hit.sampleRateHz || 16000, hit.fixtureNoiseAmp || 0.012);
+        currentRawFloatSamples = fix.samples;
+        currentCleanFloatSamples = null;
+        currentAudioSampleRate = fix.sampleRateHz;
+        currentAudioChannels = fix.channels;
+        currentAudioBitDepth = hit.bitDepth || 16;
+        if (dubbingScriptInputEl) dubbingScriptInputEl.value = hit.text;
+        drawStudioWaveform(currentRawFloatSamples);
+        updateAudioInfoCards(currentRawFloatSamples, currentAudioSampleRate, currentAudioChannels, currentAudioBitDepth, null);
+        syncAudioControlStates();
+        await runNineStageCustomTraining();
+      }
+
+      function recordStructuredStudioHistory(pipeResult, sourceType, datasetName, profileId) {
+        const st1 = pipeResult?.stages?.[1] || {};
+        const st4 = pipeResult?.stages?.[4] || {};
+        const st8 = pipeResult?.stages?.[8] || {};
+        const entry = {
+          recording_id: `rec-${Date.now().toString(36)}`,
+          source_type: sourceType,
+          dataset_name: datasetName,
+          speaker_id: speakerPseudonymInputEl?.value?.trim() || st1.speakerId || 'spk_anon',
+          consent_status: st1.consentStatus || 'MISSING',
+          language: st4.language || 'id',
+          duration: st1.rawMetadata?.durationSec || 0,
+          sample_rate: st1.rawMetadata?.sampleRateHz || 16000,
+          channels: st1.rawMetadata?.channels || 1,
+          profile: profileId,
+          processing_status: st8.trainingBlocked ? 'BLOCKED_QC_OR_CONSENT' : 'COMPLETED',
+          quality_score: st8.qualityScore ?? null,
+          timestamp: new Date().toISOString(),
+        };
+        studioHistoryRecords.unshift(entry);
+        if (studioHistoryRecords.length > 50) studioHistoryRecords.length = 50;
+        try { localStorage.setItem(STUDIO_HISTORY_KEY, JSON.stringify(studioHistoryRecords)); } catch {}
+        syncAudioControlStates();
+        return entry;
+      }
+
+      async function runNineStageCustomTraining() {
+        const transcript = (dubbingScriptInputEl?.value || '').trim();
+        const dataset = slrDatasetSelectEl?.value && slrDatasetSelectEl.value !== 'ALL' ? slrDatasetSelectEl.value : 'SLR36';
+        const profileChoice = slrActiveProfileSelectEl?.value || 'SLR-36';
+        const consentOk = studioConsentCheckboxEl ? studioConsentCheckboxEl.checked : false;
+        const consentStatus = consentOk
+          ? (activeVoiceSource === 'public_dataset' ? 'RESEARCH_OPEN_LICENSE' : 'USER_EXPLICIT_GRANTED')
+          : 'DENIED';
+        const { slr36Config, slr34Config } = readStudioProfileConfigs();
+        const profileOverrides = profileChoice === 'SLR-34' ? slr34Config : slr36Config;
+        const calOn = Boolean(splCalibratedCheckboxEl?.checked);
+        const calDb = Number(splCalOffsetInputEl?.value || 94.0);
+        const natVal = document.getElementById('rlhfNaturalnessSelect')?.value;
+        const mosVal = document.getElementById('rlhfMosSelect')?.value;
+        const prefProf = document.getElementById('rlhfPrefSelect')?.value;
+        const humanRatings = natVal || mosVal ? {
+          naturalness: natVal ? Number(natVal) : undefined,
+          mos: mosVal ? Number(mosVal) : undefined,
+          preferredProfile: prefProf || profileChoice,
+        } : null;
+
+        try {
+          let workerResult = null;
+          if (currentRawFloatSamples && currentRawFloatSamples.length >= 160) {
+            if (processStatusValEl) processStatusValEl.textContent = 'Memproses STFT 9-Tahap (Worker)...';
+            workerResult = await callVoiceWorkerAsync('PROCESS_NINE_STAGE_AUDIO', {
+              samples: Array.from(currentRawFloatSamples),
+              sampleRateHz: currentAudioSampleRate,
+              channels: currentAudioChannels,
+              bitDepth: currentAudioBitDepth,
+              profile: profileChoice,
+              profileOverrides,
+              sourceType: activeVoiceSource,
+              datasetName: dataset,
+              speakerId: speakerPseudonymInputEl?.value?.trim() || 'pengguna-id-01',
               transcript,
-              dataset,
-              acoustic: latestDubAcoustic,
-              sourceApp: 'motionlens-studio',
-            }),
+              referenceTranscript: transcript || undefined,
+              consentStatus,
+              licenseVerified: true,
+              splCalibrated: calOn,
+              splCalibrationDb: calDb,
+              captureLatencyMs: currentAudioCaptureLatencyMs,
+              asrLatencyMs: lastAsrLatencyMs,
+              asrConfidence: currentAsrConfidence !== null ? currentAsrConfidence : undefined,
+              partialTranscript: currentPartialAsr,
+              speechRecognitionSupported: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+              humanRatings,
+            });
+            latestNineStageResult = workerResult;
+            if (Array.isArray(workerResult.cleanSamples) && workerResult.cleanSamples.length > 0) {
+              currentCleanFloatSamples = Float32Array.from(workerResult.cleanSamples);
+              drawStudioWaveform(currentCleanFloatSamples);
+            }
+            renderNineStageBadges(workerResult);
+            updateAudioInfoCards(currentRawFloatSamples, currentAudioSampleRate, currentAudioChannels, currentAudioBitDepth, workerResult.stages?.[3]);
+            const elInfo = workerResult.entropyAndLoad?.informationEntropy || {};
+            const cmp = workerResult.comparisonMetrics || {};
+            const lat = workerResult.latencyMetrics || {};
+            if (dubTelemetryBarEl) {
+              const splTxt = workerResult.stages?.[9]?.splDisplayText || 'N/A';
+              dubTelemetryBarEl.textContent = `SPL User: ${splTxt} | Entropy Beban: ${elInfo.entropyLoadIndex ?? 'N/A'} | SNR: ${cmp.snrAfterDb ?? 'N/A'} dB (+${cmp.snrGainDb ?? 0}) | Kejernihan: ${cmp.qualityScore ?? 'N/A'}% | Latensi Worker: ${lat.T_processing_ms ?? 'N/A'} ms (RTF ${lat.RTF ?? 'N/A'})`;
+            }
+            recordStructuredStudioHistory(workerResult, activeVoiceSource, dataset, profileChoice);
+            if (processStatusValEl) processStatusValEl.textContent = workerResult.stages?.[8]?.verdict || 'Selesai';
+          }
+
+          let apiData = null;
+          try {
+            const res = await fetch('/api/rl', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: consentOk ? 'voice_custom_record' : 'voice_9stage',
+                transcript: transcript || 'rekaman audio studio',
+                dataset,
+                sourceType: activeVoiceSource,
+                profile: profileChoice,
+                consentStatus,
+                acoustic: latestDubAcoustic,
+                sourceApp: 'motionlens-studio',
+              }),
+            });
+            apiData = await res.json();
+          } catch {}
+
+          const displayObj = workerResult
+            ? {
+                recordMetadata: studioHistoryRecords[0] || null,
+                profile: workerResult.profile,
+                stages_1_to_9: workerResult.stages,
+                entropyAndComputationalLoad: workerResult.entropyAndLoad,
+                latencyDecomposition: workerResult.latencyMetrics,
+                qualityMetrics: workerResult.comparisonMetrics,
+              }
+            : {
+                note: 'Belum ada rekaman/file audio aktif; menampilkan ringkasan API berbasis telemetri teks.',
+                savedRecordId: apiData?.savedRecord?.id,
+                nineStageApiSummary: apiData?.nineStagePipeline?.summary,
+              };
+
+          if (dubPipelineSummaryEl) {
+            dubPipelineSummaryEl.textContent = JSON.stringify(displayObj, null, 2);
+            dubPipelineSummaryEl.classList.add('visible');
+          }
+          syncAudioControlStates();
+          await searchSlrPublicCatalog();
+          if (workerResult?.stages?.[8]?.trainingBlocked) {
+            showStatusMessage(`Pelatihan diblokir oleh QC Worker (${workerResult.stages[8].verdict}: ${workerResult.stages[8].reasons.join(', ')}).`, 'error');
+          } else {
+            showStatusMessage('Pemrosesan 9 tahap + QC Worker + Entropy Beban selesai.', 'success');
+          }
+        } catch (err) {
+          if (processStatusValEl) processStatusValEl.textContent = 'Galat Proses';
+          showStatusMessage(`Gagal pemrosesan 9 tahap: ${err?.message || 'error'}`, 'error');
+        }
+      }
+
+      async function compareSlr34Vs36Profiles() {
+        if (!currentRawFloatSamples || currentRawFloatSamples.length < 160) {
+          showStatusMessage('Rekam, unggah, atau muat sampel audio terlebih dahulu sebelum membandingkan profil SLR-34 vs SLR-36.', 'warn');
+          return;
+        }
+        const { slr36Config, slr34Config } = readStudioProfileConfigs();
+        const consentOk = studioConsentCheckboxEl ? studioConsentCheckboxEl.checked : false;
+        try {
+          if (processStatusValEl) processStatusValEl.textContent = 'Membandingkan SLR-34 vs SLR-36...';
+          const cmp = await callVoiceWorkerAsync('COMPARE_SLR_PROFILES', {
+            samples: Array.from(currentRawFloatSamples),
+            sampleRateHz: currentAudioSampleRate,
+            slr34Config,
+            slr36Config,
+            consentStatus: consentOk ? 'USER_EXPLICIT_GRANTED' : 'DENIED',
+            transcript: (dubbingScriptInputEl?.value || '').trim(),
           });
-          const data = await res.json();
-          const p = data.nineStagePipeline || {};
+          latestCompareResult = cmp;
+          if (processStatusValEl) processStatusValEl.textContent = `Komparasi Selesai (${cmp.winnerByQualityScore})`;
           if (dubPipelineSummaryEl) {
             dubPipelineSummaryEl.textContent = JSON.stringify({
-              savedRecordId: data.savedRecord?.id,
-              dataset: p.summary?.dataset,
-              measuredLatencyMs: p.measuredLatencyMs,
-              stage1_dataCollection: p.stages?.[1],
-              stage2_noiseSlrEntropy: p.stages?.[2],
-              stage3_cleanNorm: p.stages?.[3],
-              stage4_classification: p.stages?.[4],
-              stage5_annotationSynthetic: p.stages?.[5],
-              stage6_finetuneEmbedding: p.stages?.[6],
-              stage7_sftRlhf: p.stages?.[7],
-              stage8_qcWorker: p.stages?.[8],
-              stage9_asrSplUser: p.stages?.[9],
+              comparison: 'Raw vs Clean Normalized vs SLR-34 vs SLR-36',
+              raw: cmp.raw,
+              cleanNormalizedBaseline: cmp.cleanNormalizedBaseline,
+              slr34: { profile: cmp.slr34.profile, qcVerdict: cmp.slr34.qcVerdict, metrics: cmp.slr34.metrics },
+              slr36: { profile: cmp.slr36.profile, qcVerdict: cmp.slr36.qcVerdict, metrics: cmp.slr36.metrics },
+              winnerByQualityScore: cmp.winnerByQualityScore,
             }, null, 2);
             dubPipelineSummaryEl.classList.add('visible');
           }
-          await searchSlrPublicCatalog();
-          showStatusMessage('Pelatihan 9 tahap SLR36/SLR34 + SFT/RLHF + QC Worker selesai.', 'success');
         } catch (err) {
-          showStatusMessage(`Gagal pelatihan 9 tahap: ${err?.message || 'error'}`, 'error');
+          showStatusMessage(`Gagal membandingkan profil: ${err?.message || 'error'}`, 'error');
         }
+      }
+
+      function exportStudioMetadataJson() {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          latestNineStageResult: latestNineStageResult ? { ...latestNineStageResult, cleanSamples: undefined, denoisedSamples: undefined } : null,
+          latestProfileComparison: latestCompareResult ? { raw: latestCompareResult.raw, slr34: { metrics: latestCompareResult.slr34?.metrics }, slr36: { metrics: latestCompareResult.slr36?.metrics } } : null,
+          recordingHistory: studioHistoryRecords,
+        };
+        triggerDownloadBlob(`motionlens-studio-metadata-${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      }
+
+      function exportStudioManifestCsv() {
+        const cols = ['recording_id', 'source_type', 'dataset_name', 'speaker_id', 'consent_status', 'language', 'duration', 'sample_rate', 'channels', 'profile', 'processing_status', 'quality_score', 'timestamp'];
+        const rows = [cols];
+        for (const r of studioHistoryRecords) {
+          rows.push(cols.map((k) => r[k] ?? ''));
+        }
+        const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        triggerDownloadBlob(`motionlens-studio-manifest-${Date.now()}.csv`, csv, 'text/csv;charset=utf-8');
+      }
+
+      function exportStudioQcReportJson() {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          qcStage8: latestNineStageResult?.stages?.[8] || null,
+          entropyAndLoad: latestNineStageResult?.entropyAndLoad || null,
+          latencyDecomposition: latestNineStageResult?.latencyMetrics || null,
+        };
+        triggerDownloadBlob(`motionlens-qc-report-${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
       }
 
       if (voiceMicBtn) voiceMicBtn.addEventListener('click', toggleVoiceMic);
@@ -3849,18 +4828,102 @@
       if (voiceStudioCloseBtn) {
         voiceStudioCloseBtn.addEventListener('click', () => voiceStudioCardEl?.classList.add('collapsed'));
       }
+      for (const tabBtn of sourceTabBtns) {
+        tabBtn.addEventListener('click', () => setVoiceSourceTab(tabBtn.dataset.voiceSource || 'custom_user_recording'));
+      }
       if (slrSearchBtn) slrSearchBtn.addEventListener('click', searchSlrPublicCatalog);
       if (slrDatasetSelectEl) slrDatasetSelectEl.addEventListener('change', searchSlrPublicCatalog);
       if (slrPromptSelectEl) {
         slrPromptSelectEl.addEventListener('change', () => {
           const hit = loadedSlrItems.find((x) => x.id === slrPromptSelectEl.value);
-          if (hit && dubbingScriptInputEl) dubbingScriptInputEl.value = hit.text;
+          if (hit) {
+            updatePublicProvenanceDisplay(hit);
+            if (dubbingScriptInputEl) dubbingScriptInputEl.value = hit.text;
+          }
+        });
+      }
+      if (loadPublicAudioBtn) loadPublicAudioBtn.addEventListener('click', loadSelectedPublicAudioSample);
+      if (publicManifestFileInput) {
+        publicManifestFileInput.addEventListener('change', async (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          if (/\.tsv$|\.txt$/i.test(f.name) || f.type.startsWith('text/')) {
+            const text = await f.text();
+            const dataset = slrDatasetSelectEl?.value && slrDatasetSelectEl.value !== 'ALL' ? slrDatasetSelectEl.value : 'SLR36';
+            await fetch('/api/rl', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'slr_search', dataset, manifestTsv: text }),
+            });
+            await searchSlrPublicCatalog();
+            showStatusMessage(`Manifes teks ${f.name} berhasil dimuat (terpisah dari file audio).`, 'success');
+          } else {
+            await handleUploadedAudioFile(f);
+          }
+        });
+      }
+      if (audioUploadInput) {
+        audioUploadInput.addEventListener('change', (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) handleUploadedAudioFile(f);
         });
       }
       if (dubRecordBtn) dubRecordBtn.addEventListener('click', toggleDubRecording);
+      if (dubPauseBtn) {
+        dubPauseBtn.addEventListener('click', () => {
+          if (!dubRecorderActive) return;
+          dubRecorderPaused = true;
+          if (dubWorkletNode) dubWorkletNode.port.postMessage({ type: 'SET_PAUSED', paused: true });
+          if (dubMediaRecorder && dubMediaRecorder.state === 'recording') { try { dubMediaRecorder.pause(); } catch {} }
+          if (recStatusValEl) recStatusValEl.textContent = 'Dijeda';
+          syncAudioControlStates();
+        });
+      }
+      if (dubResumeBtn) {
+        dubResumeBtn.addEventListener('click', () => {
+          if (!dubRecorderActive) return;
+          dubRecorderPaused = false;
+          if (dubWorkletNode) dubWorkletNode.port.postMessage({ type: 'SET_PAUSED', paused: false });
+          if (dubMediaRecorder && dubMediaRecorder.state === 'paused') { try { dubMediaRecorder.resume(); } catch {} }
+          if (recStatusValEl) recStatusValEl.textContent = 'Merekam Lagi';
+          syncAudioControlStates();
+        });
+      }
+      if (dubStopRecordBtn) dubStopRecordBtn.addEventListener('click', () => stopDubRecording({ deleteBuffers: false }));
+      if (dubDeleteRecordBtn) dubDeleteRecordBtn.addEventListener('click', () => stopDubRecording({ deleteBuffers: true }));
+      if (dubRerecordBtn) {
+        dubRerecordBtn.addEventListener('click', async () => {
+          await stopDubRecording({ deleteBuffers: true });
+          await toggleDubRecording();
+        });
+      }
       if (dubPlayCleanBtn) dubPlayCleanBtn.addEventListener('click', playCleanDubbingAudio);
+      if (dubPlayRawBtn) dubPlayRawBtn.addEventListener('click', () => playPcmBuffer(currentRawFloatSamples, currentAudioSampleRate));
       if (dubDownloadWavBtn) dubDownloadWavBtn.addEventListener('click', downloadCleanDubbingWav);
       if (dubTrain9StageBtn) dubTrain9StageBtn.addEventListener('click', runNineStageCustomTraining);
+      if (studioResearchModeToggleEl && studioResearchFieldsetEl) {
+        const applyResearchToggle = () => {
+          const on = Boolean(studioResearchModeToggleEl.checked);
+          studioResearchFieldsetEl.disabled = !on;
+          studioResearchFieldsetEl.classList.toggle('collapsed', !on);
+        };
+        studioResearchModeToggleEl.addEventListener('change', applyResearchToggle);
+        applyResearchToggle();
+      }
+      if (compareSlrProfilesBtn) compareSlrProfilesBtn.addEventListener('click', compareSlr34Vs36Profiles);
+      if (exportStudioJsonBtn) exportStudioJsonBtn.addEventListener('click', exportStudioMetadataJson);
+      if (exportStudioCsvBtn) exportStudioCsvBtn.addEventListener('click', exportStudioManifestCsv);
+      if (exportQcReportBtn) exportQcReportBtn.addEventListener('click', exportStudioQcReportJson);
+      if (testWorkerRecoveryBtn) {
+        testWorkerRecoveryBtn.addEventListener('click', async () => {
+          try {
+            await callVoiceWorkerAsync('SIMULATE_FAULT', { reason: 'Simulasi uji pemulihan worker' });
+          } catch (err) {
+            handleWorkerCrashRecovery(err?.message || 'Simulasi uji pemulihan');
+          }
+        });
+      }
+      syncAudioControlStates();
       segModeSelectEl.addEventListener('change', () => drawOverlay());
       videoFileInput.addEventListener('change', (e) => {
         setNavMenuOpen(false);

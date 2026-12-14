@@ -1,6 +1,14 @@
-// Web Worker QC Suara MotionLens (Real-Time Client-Side)
-// Menyaring kualitas sinyal mikrofon & dialek (Jawa, Sunda, Indonesia dialek daerah, serta English/Indonesia baku).
+// Web Worker QC & DSP Audio 9-Tahap MotionLens (Real-Time Client-Side)
+// Menyaring kualitas sinyal, menjalankan STFT/Wiener/MFCC/Entropy/QC offline/real-time tanpa memblokir UI.
 'use strict';
+
+if (typeof importScripts === 'function' && typeof MotionLensAudioCore === 'undefined') {
+  try {
+    importScripts('/worker/audio-dsp-core.js');
+  } catch {
+    // Tetap aman apabila worker dievaluasi dalam lingkungan VM tanpa loader jaringan
+  }
+}
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -163,6 +171,7 @@ function processAudioFrameWorker(msg) {
   const rawArr = payload.samples || payload.pcmSamples || [];
   const n = rawArr.length || 0;
   const calDb = Number(payload.splCalibrationDb ?? 94.0);
+  const splCalibrated = Boolean(payload.splCalibrated);
   const noiseAlpha = clamp(Number(payload.noiseAlpha ?? 1.25), 0.5, 2.5);
   const noiseFloor = clamp(Number(payload.noiseFloor ?? 0.008), 1e-4, 0.2);
 
@@ -171,7 +180,8 @@ function processAudioFrameWorker(msg) {
       type: 'VOICE_DSP_FRAME_RESULT',
       entropyBebanBefore: 0.45,
       entropyBebanAfter: 0.25,
-      splDb: 48.0,
+      splCalibrated: false,
+      splDb: null,
       dbfs: -46.0,
       snrBeforeDb: 12.0,
       snrAfterDb: 19.5,
@@ -239,6 +249,7 @@ function processAudioFrameWorker(msg) {
 
   const dbfs = Number((20 * Math.log10(Math.max(rmsBefore, 1e-6))).toFixed(2));
   const splDb = Number(clamp(calDb + dbfs, 24.0, 130.0).toFixed(2));
+  const calibratedSplOut = splCalibrated ? splDb : null;
   const snrBeforeDb = Number(clamp(20 * Math.log10(Math.max(rmsBefore, 1e-5) / noiseFloor), -5, 44).toFixed(2));
   const snrGainDb = Number(clamp(2.8 + (entropyBefore - entropyAfter) * 18.0 + 3.5, 1.2, 14.0).toFixed(2));
   const snrAfterDb = Number(Math.min(46.0, snrBeforeDb + snrGainDb).toFixed(2));
@@ -250,7 +261,9 @@ function processAudioFrameWorker(msg) {
     type: 'VOICE_DSP_FRAME_RESULT',
     rmsBefore: Number(rmsBefore.toFixed(5)),
     dbfs,
+    splCalibrated,
     splDb,
+    calibratedSplDb: calibratedSplOut,
     snrBeforeDb,
     snrAfterDb,
     snrGainDb,
@@ -262,14 +275,101 @@ function processAudioFrameWorker(msg) {
   };
 }
 
+function validateWorkerPayload(msg) {
+  if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') {
+    return { valid: false, error: 'Pesan worker harus berupa objek dengan field string "type".' };
+  }
+  return { valid: true };
+}
+
 self.onmessage = (event) => {
-  const msg = event.data || {};
-  if (msg.type === 'PROCESS_VOICE') {
-    const result = screenUtteranceWorker(msg);
-    self.postMessage({ type: 'VOICE_QC_RESULT', payload: result, ...result });
-  } else if (msg.type === 'DENOISE_AND_SPL_FRAME') {
-    const dsp = processAudioFrameWorker(msg);
-    self.postMessage({ type: 'VOICE_DSP_FRAME_RESULT', payload: dsp, ...dsp });
+  const msg = event && event.data ? event.data : {};
+  const requestId = msg.requestId || null;
+  const check = validateWorkerPayload(msg);
+  if (!check.valid) {
+    self.postMessage({ type: 'WORKER_ERROR', requestId, error: check.error });
+    return;
+  }
+
+  try {
+    if (msg.type === 'SIMULATE_FAULT') {
+      throw new Error(msg.payload?.reason || 'Simulasi kegagalan worker untuk uji pemulihan.');
+    }
+
+    if (msg.type === 'PROCESS_VOICE') {
+      const result = screenUtteranceWorker(msg);
+      self.postMessage({ type: 'VOICE_QC_RESULT', requestId, payload: result, ...result });
+      return;
+    }
+
+    if (msg.type === 'DENOISE_AND_SPL_FRAME') {
+      const dsp = processAudioFrameWorker(msg);
+      self.postMessage({ type: 'VOICE_DSP_FRAME_RESULT', requestId, payload: dsp, ...dsp });
+      return;
+    }
+
+    if (msg.type === 'PROCESS_NINE_STAGE_AUDIO') {
+      const core = typeof MotionLensAudioCore !== 'undefined' ? MotionLensAudioCore : null;
+      if (!core) {
+        self.postMessage({ type: 'WORKER_ERROR', requestId, error: 'MotionLensAudioCore belum termuat di worker.' });
+        return;
+      }
+      const p = msg.payload || {};
+      if (!p.samples || p.samples.length < 160) {
+        self.postMessage({ type: 'WORKER_ERROR', requestId, error: 'Sampel audio terlalu pendek atau kosong (< 160 sampel).' });
+        return;
+      }
+      const res = core.runFullNineStageAudioPipeline(p);
+      const out = {
+        ok: res.ok,
+        profile: res.profile,
+        stages: res.stages,
+        entropyAndLoad: res.entropyAndLoad,
+        latencyMetrics: res.latencyMetrics,
+        comparisonMetrics: res.comparisonMetrics,
+        cleanSamples: Array.from(res.cleanSamples),
+        denoisedSamples: Array.from(res.denoisedSamples),
+      };
+      self.postMessage({ type: 'NINE_STAGE_AUDIO_RESULT', requestId, payload: out });
+      return;
+    }
+
+    if (msg.type === 'COMPARE_SLR_PROFILES') {
+      const core = typeof MotionLensAudioCore !== 'undefined' ? MotionLensAudioCore : null;
+      if (!core) {
+        self.postMessage({ type: 'WORKER_ERROR', requestId, error: 'MotionLensAudioCore belum termuat di worker.' });
+        return;
+      }
+      const p = msg.payload || {};
+      const cmp = core.compareSlr34AndSlr36(p.samples, p.sampleRateHz, p);
+      const slim = {
+        raw: cmp.raw,
+        cleanNormalizedBaseline: cmp.cleanNormalizedBaseline,
+        winnerByQualityScore: cmp.winnerByQualityScore,
+        slr34: {
+          profile: cmp.slr34.profile,
+          qcVerdict: cmp.slr34.qcVerdict,
+          metrics: cmp.slr34.metrics,
+          cleanSamples: Array.from(cmp.slr34.result.cleanSamples),
+        },
+        slr36: {
+          profile: cmp.slr36.profile,
+          qcVerdict: cmp.slr36.qcVerdict,
+          metrics: cmp.slr36.metrics,
+          cleanSamples: Array.from(cmp.slr36.result.cleanSamples),
+        },
+      };
+      self.postMessage({ type: 'SLR_COMPARE_RESULT', requestId, payload: slim });
+      return;
+    }
+
+    self.postMessage({ type: 'WORKER_ERROR', requestId, error: `Tipe pesan worker tidak dikenal: ${msg.type}` });
+  } catch (err) {
+    self.postMessage({
+      type: 'WORKER_ERROR',
+      requestId,
+      error: err && err.message ? err.message : 'Kesalahan internal QC Voice Worker.',
+    });
   }
 };
 

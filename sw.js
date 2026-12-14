@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
         ),
       // Hapus shell lama yg sempat tersimpan di cache CDN agar update UI langsung aktif
       self.caches.open(STATIC_CACHE_NAME).then(async (cache) => {
-        for (const shellPath of ['/', '/index.html', '/uji-layar.html', '/worker/vision-worker.js', '/worker/qc-voice-worker.js']) {
+        for (const shellPath of ['/', '/index.html', '/uji-layar.html', '/worker/vision-worker.js', '/worker/qc-voice-worker.js', '/worker/audio-dsp-core.js', '/worker/audio-worklet-processor.js']) {
           try { await cache.delete(shellPath); } catch {}
         }
       }),
@@ -51,7 +51,9 @@ self.addEventListener('fetch', (event) => {
       url.pathname === '/index.html' ||
       url.pathname === '/uji-layar.html' ||
       url.pathname === '/worker/vision-worker.js' ||
-      url.pathname === '/worker/qc-voice-worker.js');
+      url.pathname === '/worker/qc-voice-worker.js' ||
+      url.pathname === '/worker/audio-dsp-core.js' ||
+      url.pathname === '/worker/audio-worklet-processor.js');
 
   if (!isCdnAsset && !isLocalShell) return;
 

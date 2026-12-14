@@ -103,11 +103,17 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
         if path == "/api/rust/voice-entropy" {
             return (200, voice_entropy::run_voice_entropy_9stage_rust(&payload).to_string());
         }
+        if path == "/api/rust/voice-intonation" {
+            return (200, voice_entropy::analyze_intonation_and_topic_rust(&payload).to_string());
+        }
         return (200, handle_score(&payload).to_string());
     }
 
     if path == "/api/rust/voice-entropy" {
         return (200, voice_entropy::run_voice_entropy_9stage_rust(&payload).to_string());
+    }
+    if path == "/api/rust/voice-intonation" {
+        return (200, voice_entropy::analyze_intonation_and_topic_rust(&payload).to_string());
     }
 
     (

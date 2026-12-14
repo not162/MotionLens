@@ -169,12 +169,44 @@ func runLocalGoTool(name string, rawArgs string, kvReport FullKVSuiteResult) int
 		for i := 0; i < 4; i++ {
 			score += feats[i] * wts[i]
 		}
+		rustEcho, rustHttpOk := callRustIntonationBridge(map[string]interface{}{
+			"transcript":      "validasi sinkronisasi jembatan rust golang",
+			"f0MeanHz":        165.0,
+			"f0StdHz":         18.0,
+			"f0SlopeHzPerSec": 12.0,
+			"rms":             0.18,
+			"zcr":             0.12,
+			"snrDb":           24.0,
+		})
 		return map[string]interface{}{
-			"mode":         "training_to_ai",
-			"rustVerified": true,
-			"verifiedScore": roundN(score, 2),
-			"bridgeDigest": computeFnv1aGo(feats, wts),
+			"mode":               "training_to_ai",
+			"rustVerified":       true,
+			"rustHttpFanoutOk":   rustHttpOk,
+			"verifiedScore":      roundN(score, 2),
+			"bridgeDigest":       computeFnv1aGo(feats, wts),
+			"rustIntonationEcho": rustEcho,
 		}
+	case "analyze_voice_intonation_and_topic":
+		tr, _ := args["transcript"].(string)
+		rms := clampF(numFromMap(args, []string{"rms"}, 0.16), 1e-6, 1.0)
+		zcr := clampF(numFromMap(args, []string{"zcr"}, 0.14), 0.0, 1.0)
+		snr := clampF(numFromMap(args, []string{"snrDb", "snr_db"}, 22.0), -5.0, 50.0)
+		ent := clampF(numFromMap(args, []string{"entropyBeban", "entropy_beban"}, 0.28), 0.0, 1.0)
+		goRes := classifyIntonationAndTopicGo(tr, args, ent, snr, rms, zcr)
+		rustEcho, rustOk := callRustIntonationBridge(map[string]interface{}{
+			"transcript":      tr,
+			"f0MeanHz":        goRes["intonation"].(map[string]interface{})["f0MeanHz"],
+			"f0StdHz":         goRes["intonation"].(map[string]interface{})["f0StdHz"],
+			"f0SlopeHzPerSec": goRes["intonation"].(map[string]interface{})["f0SlopeHzPerSec"],
+			"rms":             rms,
+			"zcr":             zcr,
+			"snrDb":           snr,
+		})
+		goRes["rustBridgeCalled"] = rustOk
+		if rustOk {
+			goRes["rustIntonation"] = rustEcho
+		}
+		return goRes
 	case "get_adaptive_calibration_policy":
 		return map[string]interface{}{
 			"algorithm": "world_model_mbpo",
@@ -301,6 +333,29 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		scoreVal += feats[i] * weights[i]
 	}
 
+	voiceTranscript, _ := body["transcript"].(string)
+	if voiceTranscript == "" {
+		if tAlt, ok := body["transkrip"].(string); ok {
+			voiceTranscript = tAlt
+		} else if tAlt2, ok := body["voiceTranscript"].(string); ok {
+			voiceTranscript = tAlt2
+		}
+	}
+	voiceAc, _ := body["acoustic"].(map[string]interface{})
+	if voiceAc == nil {
+		if vm, ok := body["voiceMetrics"].(map[string]interface{}); ok {
+			voiceAc = vm
+		}
+	}
+	voiceIntonationTopic := classifyIntonationAndTopicGo(
+		voiceTranscript,
+		voiceAc,
+		clampF(numFromMap(voiceAc, []string{"entropyBeban", "entropy_beban"}, 0.28), 0.0, 1.0),
+		clampF(numFromMap(voiceAc, []string{"snrDb", "snr_db"}, 22.0), -5.0, 50.0),
+		clampF(numFromMap(voiceAc, []string{"rms"}, 0.16), 1e-6, 1.0),
+		clampF(numFromMap(voiceAc, []string{"zcr"}, 0.14), 0.0, 1.0),
+	)
+
 	// Ringkas konteks menggunakan hasil DMS 8x + KVLink bila payload padat
 	compactBytes, _ := json.Marshal(body)
 	compactStr := string(compactBytes)
@@ -344,6 +399,25 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 				"name":        "evaluate_rust_bridge",
 				"description": "Validasi skor dan checksum FNV-1a lintas Rust bridge.",
 				"parameters":  map[string]interface{}{"type": "object", "properties": map[string]interface{}{}},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]interface{}{
+				"name":        "analyze_voice_intonation_and_topic",
+				"description": "Uji intonasi suara (deterministik + probabilistik) dan klasifikasikan lafal ke 4 kelas topik: news_general_umum_sosialita, stem_science_tech, humor_society_fantasy_music, political_law_rights.",
+				"parameters": map[string]interface{}{
+					"type": "object",
+					"properties": map[string]interface{}{
+						"transcript":  map[string]interface{}{"type": "string"},
+						"f0MeanHz":    map[string]interface{}{"type": "number"},
+						"f0StdHz":     map[string]interface{}{"type": "number"},
+						"f0RangeHz":   map[string]interface{}{"type": "number"},
+						"centroidHz":  map[string]interface{}{"type": "number"},
+						"rms":         map[string]interface{}{"type": "number"},
+						"snrDb":       map[string]interface{}{"type": "number"},
+					},
+				},
 			},
 		},
 	}
@@ -412,6 +486,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 					"rustAiBridge":           map[string]interface{}{"rustVerified": true, "verifiedScore": roundN(scoreVal, 2), "bridgeDigest": rustDigest},
 					"probabilisticSegmentation": map[string]interface{}{"classPosteriors": map[string]float64{"person": 0.42, "hand": 0.22, "motion_active": 0.20, "background": 0.16}},
 					"golangResilienceBridge": map[string]interface{}{"interDataBridge": map[string]interface{}{"bridgeVerified": true}, "tokenDegradation": map[string]string{"tier": "DEGRADED_FALLBACK"}},
+					"voiceIntonationTopic":   voiceIntonationTopic,
 					"validatedWeights":       weights,
 				},
 			})
@@ -528,7 +603,8 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 				"crossRuntimeParity":   true,
 				"predictedNextPattern": map[string]string{"tokenLabel": "SCENE_STATIC"},
 			},
-			"validatedWeights": weights,
+			"voiceIntonationTopic": voiceIntonationTopic,
+			"validatedWeights":     weights,
 		},
 	})
 }
@@ -583,6 +659,7 @@ func main() {
 	mux.HandleFunc("/api/go/kv-optimize", handleKV)
 	mux.HandleFunc("/api/go/slr-search", handleGoSlrSearch)
 	mux.HandleFunc("/api/go/voice-pipeline", handleGoVoicePipeline)
+	mux.HandleFunc("/api/go/voice-intonation", handleGoVoiceIntonation)
 	mux.HandleFunc("/api/voice-studio", handleGoVoicePipeline)
 	mux.HandleFunc("/", handleAnalyze)
 

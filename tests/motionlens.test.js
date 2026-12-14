@@ -1212,20 +1212,29 @@ test('15. Verifikasi Sulih Suara (Voice Dubbing), SLR 36 & SLR 34 + Indonesia + 
   const pyCheck = `
 import json, sys
 sys.path.insert(0, 'python')
-from voice_9stage_entropy import run_voice_9stage_python, search_public_slr_datasets_python
+from voice_9stage_entropy import run_voice_9stage_python, search_public_slr_datasets_python, analyze_intonation_and_topic_python
 res = run_voice_9stage_python({'dataset': 'SLR36', 'transcript': 'punten mangga pariksa kaayaan mesin'})
 sr = search_public_slr_datasets_python(dataset='SLR34')
-print(json.dumps({'res': res, 'sr': sr}))
+tone = analyze_intonation_and_topic_python({'transcript': 'riset algoritma sains kuantum teknologi data', 'f0Contour': [150, 152, 151, 153], 'centroidHz': 2200})
+print(json.dumps({'res': res, 'sr': sr, 'tone': tone}))
 `;
   const pyParsed = JSON.parse(execFileSync('python', ['-c', pyCheck], { encoding: 'utf8', timeout: 20000 }).trim());
   assert.equal(pyParsed.res.runtime, 'python');
   assert.ok(pyParsed.res.summary.entropyBebanAfter <= pyParsed.res.summary.entropyBebanBefore);
   assert.ok(pyParsed.sr.totalMatches >= 2);
+  assert.equal(pyParsed.tone.topicId, 'stem_science_tech');
+
+  const intonApi = await rlHandler.fetch(
+    new Request('https://localhost/api/rl?action=voice_intonation_topic&text=undang+konstitusi+hukum+dan+hak+warga+negara+pemilu&f0MeanHz=180&f0StdHz=36')
+  );
+  assert.equal(intonApi.status, 200);
+  const intonJson = await intonApi.json();
+  assert.equal(intonJson.classification.predictedTopicId, 'political_law_rights');
 
   const rustVoiceSrc = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'voice_entropy.rs'), 'utf8');
-  assert.ok(rustVoiceSrc.includes('run_voice_entropy_9stage_rust') && rustVoiceSrc.includes('compute_weighted_entropy_beban'));
+  assert.ok(rustVoiceSrc.includes('run_voice_entropy_9stage_rust') && rustVoiceSrc.includes('compute_weighted_entropy_beban') && rustVoiceSrc.includes('analyze_intonation_and_topic_rust'));
   const goVoiceSrc = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'voice_ai.go'), 'utf8');
-  assert.ok(goVoiceSrc.includes('handleGoVoicePipeline') && goVoiceSrc.includes('handleGoSlrSearch') && goVoiceSrc.includes('computeEntropyBebanGo'));
+  assert.ok(goVoiceSrc.includes('handleGoVoicePipeline') && goVoiceSrc.includes('handleGoSlrSearch') && goVoiceSrc.includes('classifyIntonationAndTopicGo'));
 
   resetCustomVoiceRecordsForTest();
 });

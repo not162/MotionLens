@@ -29,6 +29,7 @@ import {
   searchPublicAndCustomVoiceDatasets,
 } from '../lib/voice/slrPublicCatalog.js';
 import { runVoiceNineStagePipeline } from '../lib/voice/voiceNineStageEngine.js';
+import { classifyIntonationAndVoiceTopic, VOICE_TOPIC_CLASSES } from '../lib/voice/audioDspCore.js';
 import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
@@ -85,6 +86,7 @@ function handleAction(action, params) {
         deepPattern: 'GET /api/rl?action=deep_pattern&motion=16&hands=1',
         voiceQc: 'GET /api/rl?action=voice_qc&text=mandheg+ojo+maju&strict=false',
         voicePipeline: 'GET /api/rl?action=voice_pipeline&epochs=28&episodes=28',
+        voiceIntonationTopic: 'GET /api/rl?action=voice_intonation_topic&text=penelitian+algoritma+sains+dan+teknologi',
         humanoidCsv: 'GET /api/rl?action=humanoid_csv&format=csv',
         responseFeedback: 'GET /api/rl?action=feedback&polarity=good&f=75,86,60,80&score=82',
         behindTheScenesStatus: 'GET /api/rl?action=pretrain&seed=42',
@@ -323,6 +325,32 @@ function handleAction(action, params) {
       pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
       noiseAlpha: params.noiseAlpha != null ? Number(params.noiseAlpha) : 1.25,
     });
+  }
+
+  if (action === 'voice_intonation_topic' || action === 'intonation_topic') {
+    const tr = String(params.transcript || params.text || '').trim();
+    let f0Series = Array.isArray(params.f0Series) ? params.f0Series.map(Number) : [];
+    if (f0Series.length < 2 && (params.f0MeanHz != null || params.f0StdHz != null || params.f0SlopeHzPerSec != null)) {
+      const m = Number(params.f0MeanHz ?? 165);
+      const sd = Math.max(4, Number(params.f0StdHz ?? 20));
+      const sl = Number(params.f0SlopeHzPerSec ?? 0);
+      f0Series = [-2, -1, 0, 1, 2].map((k) => Math.max(60, m + k * (sd * 0.55 + sl * 0.015)));
+    }
+    const classification = classifyIntonationAndVoiceTopic({
+      transcript: tr,
+      samples: Array.isArray(params.pcmSamples) ? params.pcmSamples : Array.isArray(params.samples) ? params.samples : null,
+      sampleRateHz: Number(params.sampleRateHz || 16000),
+      f0Series,
+      spectralCentroidHz: params.centroidHz != null ? Number(params.centroidHz) : undefined,
+      speakingRate: params.speakingRateSps != null ? Number(params.speakingRateSps) : undefined,
+      speechRatio: params.speechRatio != null ? Number(params.speechRatio) : undefined,
+      profile: params.profile || 'SLR-36',
+    });
+    return {
+      runtime: 'nodejs',
+      supportedClasses: VOICE_TOPIC_CLASSES.map((c) => ({ id: c.id, label: c.labelId })),
+      classification,
+    };
   }
 
   if (action === 'voice_label_text') {

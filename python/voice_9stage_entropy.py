@@ -169,6 +169,161 @@ def search_public_slr_datasets_python(query: str = "", dataset: str = "ALL") -> 
     }
 
 
+VOICE_TOPIC_CLASSES = (
+    {
+        "id": "news_general_umum_sosialita",
+        "label": "Berita, Umum & Sosialita",
+        "mu": np.array([0.36, 0.38, 0.24, 0.64, 0.52, 0.42], dtype=np.float64),
+        "var": np.array([0.055, 0.055, 0.055, 0.060, 0.055, 0.060], dtype=np.float64),
+        "terms": ("berita", "news", "umum", "general", "sosialita", "gaya hidup", "lifestyle", "redaksi", "laporan", "publik", "acara", "hari ini", "pemirsa", "kuliner", "selebriti", "fashion", "wisata", "komunitas"),
+    },
+    {
+        "id": "stem_science_tech",
+        "label": "STEM, Sains & Teknologi",
+        "mu": np.array([0.26, 0.28, 0.18, 0.72, 0.68, 0.34], dtype=np.float64),
+        "var": np.array([0.048, 0.045, 0.045, 0.055, 0.050, 0.052], dtype=np.float64),
+        "terms": ("stem", "sains", "science", "teknologi", "technology", "matematika", "fisika", "kimia", "biologi", "algoritma", "data", "sistem", "mesin", "kalibrasi", "frekuensi", "sensor", "ai", "rust", "python", "quantum", "spektrum", "entropi"),
+    },
+    {
+        "id": "humor_society_fantasy_music",
+        "label": "Humor, Sosial, Fantasi & Musik",
+        "mu": np.array([0.74, 0.72, 0.56, 0.68, 0.58, 0.76], dtype=np.float64),
+        "var": np.array([0.070, 0.075, 0.080, 0.070, 0.065, 0.075], dtype=np.float64),
+        "terms": ("humor", "komedi", "lucu", "tertawa", "social", "society", "sosial", "fantasi", "fantasy", "musik", "music", "lagu", "nada", "melodi", "ritme", "cerita", "dongeng", "imajinasi", "hiburan", "naga", "sihir", "konser"),
+    },
+    {
+        "id": "political_law_rights",
+        "label": "Politik, Hukum & Hak Warga",
+        "mu": np.array([0.54, 0.52, 0.68, 0.58, 0.48, 0.58], dtype=np.float64),
+        "var": np.array([0.060, 0.062, 0.065, 0.058, 0.058, 0.062], dtype=np.float64),
+        "terms": ("politik", "political", "hukum", "law", "hak", "rights", "undang", "pasal", "konstitusi", "keadilan", "regulasi", "parlemen", "kebijakan", "pemilu", "demokrasi", "ham", "advokasi", "pemerintah", "pidana", "perdata"),
+    },
+)
+
+
+def _num_opt(d: Dict[str, Any], keys: Tuple[str, ...], default: float) -> float:
+    for k in keys:
+        if k in d and d[k] is not None:
+            try:
+                v = float(d[k])
+                if math.isfinite(v):
+                    return v
+            except (TypeError, ValueError):
+                pass
+    return default
+
+
+def analyze_intonation_and_topic_python(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    data = payload or {}
+    ac = data.get("acoustic") if isinstance(data.get("acoustic"), dict) else data
+    transcript = str(data.get("transcript") or data.get("text") or "").strip()
+
+    f0_contour_raw = data.get("f0Contour") or ac.get("f0Contour")
+    f0_arr = np.array([float(v) for v in f0_contour_raw if isinstance(v, (int, float)) and v > 50.0], dtype=np.float64) if isinstance(f0_contour_raw, list) and f0_contour_raw else None
+
+    if f0_arr is not None and len(f0_arr) >= 2:
+        f0_mean = _clamp(float(np.mean(f0_arr)), 65.0, 420.0)
+        f0_std = _clamp(float(np.std(f0_arr)), 2.0, 140.0)
+        p10 = float(np.percentile(f0_arr, 10))
+        p90 = float(np.percentile(f0_arr, 90))
+        t_idx = np.arange(len(f0_arr), dtype=np.float64) * 0.04
+        slope_fit = float(np.polyfit(t_idx, f0_arr, 1)[0]) if np.ptp(t_idx) > 1e-6 else 0.0
+        f0_slope = _clamp(slope_fit, -180.0, 180.0)
+        f0_range = _clamp(float(np.max(f0_arr) - np.min(f0_arr)), 4.0, 260.0)
+    else:
+        f0_mean = _clamp(_num_opt(ac, ("f0MeanHz", "f0_mean_hz", "pitchMeanHz"), 165.0), 65.0, 420.0)
+        f0_std = _clamp(_num_opt(ac, ("f0StdHz", "f0_std_hz"), f0_mean * 0.14), 2.0, 140.0)
+        f0_range = _clamp(_num_opt(ac, ("f0RangeHz", "f0_range_hz"), f0_std * 2.6), 4.0, 260.0)
+        p10 = _clamp(_num_opt(ac, ("p10F0Hz", "p10_f0_hz"), max(65.0, f0_mean - 1.1 * f0_std)), 60.0, f0_mean)
+        p90 = _clamp(_num_opt(ac, ("p90F0Hz", "p90_f0_hz"), f0_mean + 1.1 * f0_std), f0_mean, 460.0)
+        f0_slope = _clamp(_num_opt(ac, ("f0SlopeHzPerSec", "f0_slope_hz_per_sec"), 14.0), -180.0, 180.0)
+
+    rms = _clamp(_num_opt(ac, ("rms",), 0.16), 1e-6, 1.0)
+    zcr = _clamp(_num_opt(ac, ("zcr",), 0.14), 0.0, 1.0)
+    snr_db = _clamp(_num_opt(ac, ("snrDb", "snr_db"), 22.0), -5.0, 50.0)
+    ent_after = _clamp(_num_opt(ac, ("entropyBebanAfter", "entropyBeban", "entropy_beban"), 0.28), 0.0, 1.0)
+    centroid = _clamp(_num_opt(ac, ("centroidHz", "spectralCentroidHz"), 1750.0), 200.0, 6000.0)
+    speak_rate = _clamp(_num_opt(ac, ("speakingRateSps", "speaking_rate_sps"), 4.1), 0.5, 10.0)
+    npvi = _clamp(_num_opt(ac, ("npvi", "nPVI"), 36.0 + zcr * 48.0), 5.0, 120.0)
+
+    semitone_exc = round(_clamp(12.0 * math.log2(max(p90, f0_mean + 0.5 * f0_std) / max(60.0, p10)), 0.5, 24.0), 3)
+    cv_f0 = round(f0_std / max(60.0, f0_mean), 4)
+    expressiveness = round(_clamp(semitone_exc * 6.5 + abs(f0_slope) * 0.45 + cv_f0 * 65.0, 0.0, 100.0), 2)
+    stability = round(_clamp(100.0 - cv_f0 * 160.0 - max(0.0, ent_after - 0.25) * 35.0, 10.0, 100.0), 2)
+
+    det_regime = "informatif_seimbang"
+    det_topic = "news_general_umum_sosialita"
+    if semitone_exc >= 7.2 or cv_f0 >= 0.17:
+        det_regime = "ekspresif_dinamis"
+        det_topic = "humor_society_fantasy_music"
+    elif abs(f0_slope) >= 22.0 and rms >= 0.12:
+        det_regime = "retoris_penegasan"
+        det_topic = "political_law_rights"
+    elif semitone_exc <= 4.0 and centroid >= 1900.0:
+        det_regime = "presisi_analitik"
+        det_topic = "stem_science_tech"
+
+    x = np.array([
+        _clamp(semitone_exc / 12.0, 0.0, 1.5),
+        _clamp(cv_f0 / 0.25, 0.0, 1.5),
+        _clamp(abs(f0_slope) / 40.0, 0.0, 1.5),
+        _clamp(speak_rate / 6.0, 0.0, 1.5),
+        _clamp(centroid / 3200.0, 0.0, 1.5),
+        _clamp(npvi / 70.0, 0.0, 1.5),
+    ], dtype=np.float64)
+
+    low_text = transcript.lower()
+    logits = np.zeros(len(VOICE_TOPIC_CLASSES), dtype=np.float64)
+    mahal_sq = np.zeros(len(VOICE_TOPIC_CLASSES), dtype=np.float64)
+    lex_hits: List[int] = []
+    for idx, cls in enumerate(VOICE_TOPIC_CLASSES):
+        m_dist = float(np.sum(((x - cls["mu"]) ** 2) / np.maximum(0.01, cls["var"])))
+        mahal_sq[idx] = m_dist
+        hits = sum(1 for kw in cls["terms"] if kw in low_text)
+        lex_hits.append(hits)
+        logits[idx] = (-0.5 * m_dist + 2.45 * math.log1p(hits)) / 0.85
+
+    shifted = logits - float(np.max(logits))
+    probs = np.exp(shifted)
+    probs = probs / max(1e-12, float(np.sum(probs)))
+    best_idx = int(np.argmax(probs))
+    shannon_h = float(-np.sum(np.where(probs > 1e-12, probs * np.log2(np.maximum(probs, 1e-12)), 0.0)))
+    kl_div = float(max(0.0, np.sum(np.where(probs > 1e-12, probs * np.log2(np.maximum(probs, 1e-12) / 0.25), 0.0))))
+
+    best = VOICE_TOPIC_CLASSES[best_idx]
+    return {
+        "runtime": "python-numpy",
+        "topicId": best["id"],
+        "topicLabel": best["label"],
+        "confidence": round(float(probs[best_idx]), 4),
+        "posteriors": {cls["id"]: round(float(probs[i]), 5) for i, cls in enumerate(VOICE_TOPIC_CLASSES)},
+        "intonation": {
+            "f0MeanHz": round(f0_mean, 2),
+            "f0StdHz": round(f0_std, 2),
+            "f0RangeHz": round(f0_range, 2),
+            "semitoneExcursion": semitone_exc,
+            "cvF0": cv_f0,
+            "f0SlopeHzPerSec": round(f0_slope, 3),
+            "speakingRateSps": round(speak_rate, 3),
+            "npviRhythm": round(npvi, 2),
+            "expressivenessScore": expressiveness,
+            "stabilityScore": stability,
+            "deterministicRegime": det_regime,
+            "deterministicTopic": det_topic,
+            "deterministicAgree": det_topic == best["id"],
+        },
+        "probabilistic": {
+            "model": "NumPy-DiagonalGaussianMahalanobis+Softmax+KLDivergence",
+            "posteriorEntropy": round(shannon_h, 5),
+            "normalizedEntropy": round(_clamp(shannon_h / 2.0, 0.0, 1.0), 5),
+            "klDivergenceFromU": round(kl_div, 5),
+            "mahalanobisBestSq": round(float(mahal_sq[best_idx]), 4),
+            "lexicalEvidenceHit": lex_hits[best_idx],
+            "snrDb": round(snr_db, 2),
+        },
+    }
+
+
 def run_voice_9stage_python(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     t0 = time.perf_counter()
     data = payload or {}
@@ -184,8 +339,9 @@ def run_voice_9stage_python(payload: Optional[Dict[str, Any]] = None) -> Dict[st
         snr_db_hint=ac.get("snrDb"),
         noise_alpha=float(data.get("noiseAlpha", 1.25)),
     )
+    intonation_res = analyze_intonation_and_topic_python({**data, "transcript": transcript, "acoustic": {**ac, **dsp}})
     search_res = search_public_slr_datasets_python(query=q, dataset=ds if ds in ("SLR36", "SLR34", "ID_PUBLIC", "SLR17_NOISE") else "ALL")
-    digest = hashlib.sha256(f"{ds}|{transcript}|{dsp['clarityScore']}".encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(f"{ds}|{transcript}|{dsp['clarityScore']}|{intonation_res['topicId']}".encode("utf-8")).hexdigest()[:16]
 
     # Embedding 16-dimensi + batas Sphere Packing
     emb_raw = np.array(
@@ -223,7 +379,7 @@ def run_voice_9stage_python(payload: Optional[Dict[str, Any]] = None) -> Dict[st
             "1_data_collection": {"dataset": ds, "publicMatches": search_res["totalMatches"], "sampleRateHz": 16000},
             "2_audio_pretrain_noise_slr": {"noiseSlr": "SLR17", "entropyBebanBefore": dsp["entropyBebanBefore"], "entropyBebanAfter": dsp["entropyBebanAfter"], "snrGainDb": dsp["snrGainDb"]},
             "3_clean_normalization": {"dcOffsetRemoved": dsp["dcOffset"], "splBeforeDb": dsp["splDb"], "splNormalizedDb": dsp["normalizedSplDb"], "clarityScore": dsp["clarityScore"]},
-            "4_data_classification": {"corpusSource": ds, "clarityTier": "STUDIO_CLEAR" if dsp["clarityScore"] >= 76 else "ENHANCED_CLEAN"},
+            "4_data_classification": {"corpusSource": ds, "clarityTier": "STUDIO_CLEAR" if dsp["clarityScore"] >= 76 else "ENHANCED_CLEAN", "voiceTopicClass": intonation_res["topicId"], "voiceTopicLabel": intonation_res["topicLabel"], "intonationTesting": intonation_res["intonation"], "probabilisticMetrics": intonation_res["probabilistic"]},
             "5_annotation_labelling_synthetic_human_data": {"humanTag": "HUMAN_RECORD", "syntheticTag": "SINTETIS", "slr34Aligned": True},
             "6_finetune_embedding": {"embeddingDim": len(emb), "embeddingL2Norm": round(float(np.linalg.norm(emb)), 5)},
             "7_sft_rlhf": {"sftLossAfter": sft_loss, "rlhfRewardAfter": rlhf_reward},
@@ -236,5 +392,8 @@ def run_voice_9stage_python(payload: Optional[Dict[str, Any]] = None) -> Dict[st
             "entropyBebanAfter": dsp["entropyBebanAfter"],
             "splDb": dsp["splDb"],
             "qcPassed": qc_passed,
+            "voiceTopicClass": intonation_res["topicId"],
+            "voiceTopicLabel": intonation_res["topicLabel"],
         },
+        "intonationTopic": intonation_res,
     }

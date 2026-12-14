@@ -128,6 +128,16 @@ function screenUtteranceWorker(msg) {
     qcStats.acceptedCanonical += 1;
   }
 
+  const coreRef = typeof MotionLensAudioCore !== 'undefined' ? MotionLensAudioCore : null;
+  const intonationTopic = coreRef && typeof coreRef.classifyIntonationAndVoiceTopic === 'function'
+    ? coreRef.classifyIntonationAndVoiceTopic({
+        transcript,
+        samples: Array.isArray(input.samples) || input.samples instanceof Float32Array ? input.samples : null,
+        sampleRateHz: Number(input.sampleRateHz || 16000),
+        profile: input.profile || 'SLR-36',
+      })
+    : null;
+
   return {
     type: 'VOICE_QC_RESULT',
     qcWorkerEngine: 'qc-voice-dialect-filter-worker-v1',
@@ -142,6 +152,7 @@ function screenUtteranceWorker(msg) {
     qcStatus,
     qcAction,
     allowedForPipeline: allowed,
+    intonationTopic,
     signal: { rms: Number(rms.toFixed(4)), snrDb, zcr: Number(zcr.toFixed(4)), passed: signalPassed },
     qcStats: { ...qcStats },
   };
@@ -256,6 +267,15 @@ function processAudioFrameWorker(msg) {
   const sigSnr = 1 / (1 + Math.exp(-(snrAfterDb - 10) / 4.2));
   const clarityScore = Number(clamp(100 * (1 - 0.42 * entropyAfter) * sigSnr - (pkBefore >= 0.985 ? 18 : 0), 0, 100).toFixed(2));
   const latencyMs = Number(Math.max(0.2, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(3));
+  const coreRef = typeof MotionLensAudioCore !== 'undefined' ? MotionLensAudioCore : null;
+  const intonationTopic = coreRef && typeof coreRef.classifyIntonationAndVoiceTopic === 'function'
+    ? coreRef.classifyIntonationAndVoiceTopic({
+        samples: cleaned,
+        transcript: String(payload.transcript || ''),
+        sampleRateHz: Number(payload.sampleRateHz || 16000),
+        profile: payload.profile || 'SLR-36',
+      })
+    : null;
 
   return {
     type: 'VOICE_DSP_FRAME_RESULT',
@@ -271,6 +291,7 @@ function processAudioFrameWorker(msg) {
     entropyBebanAfter: entropyAfter,
     clarityScore,
     latencyMs,
+    intonationTopic,
     cleanedSamples: Array.from(cleaned),
   };
 }

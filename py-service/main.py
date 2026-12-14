@@ -27,6 +27,7 @@ from kv_cache_suite import (  # noqa: E402
     sim_llm_edge_reuse,
 )
 from voice_9stage_entropy import (  # noqa: E402
+    analyze_intonation_and_topic_python,
     run_voice_9stage_python,
     search_public_slr_datasets_python,
 )
@@ -121,4 +122,30 @@ async def py_voice_studio_post(request: Request):
     return {
         **res,
         "rustBindingSync": rust_sync,
+    }
+
+
+@app.get("/api/py/voice-intonation")
+def py_voice_intonation_get(transcript: str = "", f0MeanHz: float = 165.0, f0StdHz: float = 22.0, centroidHz: float = 1750.0):
+    payload = {"transcript": transcript, "f0MeanHz": f0MeanHz, "f0StdHz": f0StdHz, "centroidHz": centroidHz}
+    res = analyze_intonation_and_topic_python(payload)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/voice-intonation", payload)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/voice-intonation", payload)
+    return {
+        **res,
+        "rustBindingSync": rust_sync,
+        "goBindingSync": go_sync,
+    }
+
+
+@app.post("/api/py/voice-intonation")
+async def py_voice_intonation_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = analyze_intonation_and_topic_python(body)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/voice-intonation", body)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/voice-intonation", body)
+    return {
+        **res,
+        "rustBindingSync": rust_sync,
+        "goBindingSync": go_sync,
     }

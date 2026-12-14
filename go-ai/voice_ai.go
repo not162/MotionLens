@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -207,6 +208,8 @@ func handleGoVoicePipeline(w http.ResponseWriter, r *http.Request) {
 	sftLoss := roundN(clampF(0.24+entAfter*0.36, 0.14, 0.9), 4)
 	rlhfReward := roundN(clampF(0.42*(clarity/100.0)+0.30*(1.0-entAfter)+0.20*asrConf, 0.25, 0.99), 4)
 	qcPassed := entAfter <= 0.72 && snrAfter >= 8.0
+	acMap, _ := req["acoustic"].(map[string]interface{})
+	intonationResult := classifyIntonationAndTopicGo(transcript, acMap, entAfter, snrAfter, rms, zcr)
 
 	kvSuite := RunFullKVSuite(KVRequest{
 		TaskSummary: fmt.Sprintf("voice_9stage:%s:%s", ds, transcript),
@@ -218,7 +221,7 @@ func handleGoVoicePipeline(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%.2f", ds, transcript, clarity)))
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%.2f|%v", ds, transcript, clarity, intonationResult["topicId"])))
 	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
@@ -234,7 +237,7 @@ func handleGoVoicePipeline(w http.ResponseWriter, r *http.Request) {
 			"1_data_collection":                           map[string]interface{}{"dataset": ds, "sampleRateHz": 16000, "sources": []string{"SLR36", "SLR34", "ID_PUBLIC", "SLR17_NOISE", "CUSTOM_USER_RECORD"}},
 			"2_audio_pretrain_noise_slr":                  map[string]interface{}{"noiseSlr": "SLR17", "entropyBebanBefore": entBefore, "entropyBebanAfter": entAfter, "snrGainDb": snrGain},
 			"3_clean_normalization":                       map[string]interface{}{"rmsTarget": 0.1, "splDb": splDb, "clarityScore": clarity},
-			"4_data_classification":                       map[string]interface{}{"corpusSource": ds, "clarityTier": map[bool]string{true: "STUDIO_CLEAR", false: "ENHANCED_CLEAN"}[clarity >= 76.0]},
+			"4_data_classification":                       map[string]interface{}{"corpusSource": ds, "clarityTier": map[bool]string{true: "STUDIO_CLEAR", false: "ENHANCED_CLEAN"}[clarity >= 76.0], "voiceTopicClass": intonationResult["topicId"], "voiceTopicLabel": intonationResult["topicLabel"], "intonationTesting": intonationResult["intonation"], "probabilisticMetrics": intonationResult["probabilistic"]},
 			"5_annotation_labelling_synthetic_human_data": map[string]interface{}{"humanTag": "HUMAN_RECORD", "syntheticTag": "SINTETIS"},
 			"6_finetune_embedding":                        map[string]interface{}{"embeddingDim": 16, "kvBudgetMode": "Ada-KV + DMS-8x"},
 			"7_sft_rlhf":                                  map[string]interface{}{"sftLossAfter": sftLoss, "rlhfRewardAfter": rlhfReward},
@@ -248,6 +251,283 @@ func handleGoVoicePipeline(w http.ResponseWriter, r *http.Request) {
 			"splDb":              splDb,
 			"qcPassed":           qcPassed,
 			"numGc":              mem.NumGC,
+			"voiceTopicClass":    intonationResult["topicId"],
+			"voiceTopicLabel":    intonationResult["topicLabel"],
 		},
+		"intonationTopic": intonationResult,
 	})
+}
+
+type voiceTopicProto struct {
+	ID    string
+	Label string
+	Mu    [6]float64
+	Var   [6]float64
+	Terms []string
+}
+
+var voiceTopicCatalog = []voiceTopicProto{
+	{
+		ID:    "news_general_umum_sosialita",
+		Label: "Berita, Umum & Sosialita",
+		Mu:    [6]float64{0.36, 0.38, 0.24, 0.64, 0.52, 0.42},
+		Var:   [6]float64{0.055, 0.055, 0.055, 0.060, 0.055, 0.060},
+		Terms: []string{"berita", "news", "umum", "general", "sosialita", "gaya hidup", "lifestyle", "redaksi", "laporan", "publik", "acara", "hari ini", "pemirsa", "kuliner", "selebriti", "fashion", "wisata", "komunitas"},
+	},
+	{
+		ID:    "stem_science_tech",
+		Label: "STEM, Sains & Teknologi",
+		Mu:    [6]float64{0.26, 0.28, 0.18, 0.72, 0.68, 0.34},
+		Var:   [6]float64{0.048, 0.045, 0.045, 0.055, 0.050, 0.052},
+		Terms: []string{"stem", "sains", "science", "teknologi", "technology", "matematika", "fisika", "kimia", "biologi", "algoritma", "data", "sistem", "mesin", "kalibrasi", "frekuensi", "sensor", "ai", "rust", "python", "quantum", "spektrum", "entropi"},
+	},
+	{
+		ID:    "humor_society_fantasy_music",
+		Label: "Humor, Sosial, Fantasi & Musik",
+		Mu:    [6]float64{0.74, 0.72, 0.56, 0.68, 0.58, 0.76},
+		Var:   [6]float64{0.070, 0.075, 0.080, 0.070, 0.065, 0.075},
+		Terms: []string{"humor", "komedi", "lucu", "tertawa", "social", "society", "sosial", "fantasi", "fantasy", "musik", "music", "lagu", "nada", "melodi", "ritme", "cerita", "dongeng", "imajinasi", "hiburan", "naga", "sihir", "konser"},
+	},
+	{
+		ID:    "political_law_rights",
+		Label: "Politik, Hukum & Hak Warga",
+		Mu:    [6]float64{0.54, 0.52, 0.68, 0.58, 0.48, 0.58},
+		Var:   [6]float64{0.060, 0.062, 0.065, 0.058, 0.058, 0.062},
+		Terms: []string{"politik", "political", "hukum", "law", "hak", "rights", "undang", "pasal", "konstitusi", "keadilan", "regulasi", "parlemen", "kebijakan", "pemilu", "demokrasi", "ham", "advokasi", "pemerintah", "pidana", "perdata"},
+	},
+}
+
+func numFromMap(m map[string]interface{}, keys []string, fallback float64) float64 {
+	if m == nil {
+		return fallback
+	}
+	for _, k := range keys {
+		if raw, ok := m[k]; ok {
+			switch v := raw.(type) {
+			case float64:
+				if !math.IsNaN(v) && !math.IsInf(v, 0) {
+					return v
+				}
+			case int:
+				return float64(v)
+			}
+		}
+	}
+	return fallback
+}
+
+func classifyIntonationAndTopicGo(transcript string, ac map[string]interface{}, entAfter, snrDb, rms, zcr float64) map[string]interface{} {
+	f0Mean := clampF(numFromMap(ac, []string{"f0MeanHz", "f0_mean_hz", "pitchMeanHz"}, 165.0), 65.0, 420.0)
+	f0Std := clampF(numFromMap(ac, []string{"f0StdHz", "f0_std_hz"}, f0Mean*0.14), 2.0, 140.0)
+	f0Range := clampF(numFromMap(ac, []string{"f0RangeHz", "f0_range_hz"}, f0Std*2.6), 4.0, 260.0)
+	p10 := clampF(numFromMap(ac, []string{"p10F0Hz", "p10_f0_hz"}, math.Max(65.0, f0Mean-1.1*f0Std)), 60.0, f0Mean)
+	p90 := clampF(numFromMap(ac, []string{"p90F0Hz", "p90_f0_hz"}, f0Mean+1.1*f0Std), f0Mean, 460.0)
+	f0Slope := clampF(numFromMap(ac, []string{"f0SlopeHzPerSec", "f0_slope_hz_per_sec"}, 14.0), -180.0, 180.0)
+	centroid := clampF(numFromMap(ac, []string{"centroidHz", "spectralCentroidHz"}, 1750.0), 200.0, 6000.0)
+	speakRate := clampF(numFromMap(ac, []string{"speakingRateSps", "speaking_rate_sps"}, 4.1), 0.5, 10.0)
+	npvi := clampF(numFromMap(ac, []string{"npvi", "nPVI"}, 36.0+zcr*48.0), 5.0, 120.0)
+
+	semitoneExcursion := roundN(clampF(12.0*math.Log2(math.Max(p90, f0Mean+0.5*f0Std)/math.Max(60.0, p10)), 0.5, 24.0), 3)
+	cvF0 := roundN(f0Std/math.Max(60.0, f0Mean), 4)
+	expressiveness := roundN(clampF(semitoneExcursion*6.5+math.Abs(f0Slope)*0.45+cvF0*65.0, 0.0, 100.0), 2)
+	stability := roundN(clampF(100.0-cvF0*160.0-math.Max(0.0, entAfter-0.25)*35.0, 10.0, 100.0), 2)
+
+	detRegime := "informatif_seimbang"
+	if semitoneExcursion >= 7.2 || cvF0 >= 0.17 {
+		detRegime = "ekspresif_dinamis"
+	} else if math.Abs(f0Slope) >= 22.0 && rms >= 0.12 {
+		detRegime = "retoris_penegasan"
+	} else if semitoneExcursion <= 4.0 && centroid >= 1900.0 {
+		detRegime = "presisi_analitik"
+	}
+
+	x := [6]float64{
+		clampF(semitoneExcursion/12.0, 0.0, 1.5),
+		clampF(cvF0/0.25, 0.0, 1.5),
+		clampF(math.Abs(f0Slope)/40.0, 0.0, 1.5),
+		clampF(speakRate/6.0, 0.0, 1.5),
+		clampF(centroid/3200.0, 0.0, 1.5),
+		clampF(npvi/70.0, 0.0, 1.5),
+	}
+
+	lowText := strings.ToLower(transcript)
+	logits := make([]float64, len(voiceTopicCatalog))
+	mahalSq := make([]float64, len(voiceTopicCatalog))
+	lexHits := make([]int, len(voiceTopicCatalog))
+	maxLogit := -1e9
+	for i, c := range voiceTopicCatalog {
+		mDist := 0.0
+		for d := 0; d < 6; d++ {
+			diff := x[d] - c.Mu[d]
+			mDist += (diff * diff) / math.Max(0.01, c.Var[d])
+		}
+		mahalSq[i] = mDist
+		hits := 0
+		for _, kw := range c.Terms {
+			if strings.Contains(lowText, kw) {
+				hits++
+			}
+		}
+		lexHits[i] = hits
+		// Prior + Mahalanobis + bukti leksikal berbobot suhu tau = 0.85
+		l := (-0.5*mDist + 2.45*math.Log1p(float64(hits))) / 0.85
+		logits[i] = l
+		if l > maxLogit {
+			maxLogit = l
+		}
+	}
+
+	probs := make([]float64, len(voiceTopicCatalog))
+	expSum := 0.0
+	for i := range voiceTopicCatalog {
+		probs[i] = math.Exp(logits[i] - maxLogit)
+		expSum += probs[i]
+	}
+	bestIdx := 0
+	shannonH := 0.0
+	klDiv := 0.0
+	posteriors := map[string]float64{}
+	for i, c := range voiceTopicCatalog {
+		p := probs[i] / math.Max(1e-12, expSum)
+		probs[i] = p
+		posteriors[c.ID] = roundN(p, 5)
+		if p > probs[bestIdx] {
+			bestIdx = i
+		}
+		if p > 1e-12 {
+			shannonH += -p * math.Log2(p)
+			klDiv += p * math.Log2(p/0.25)
+		}
+	}
+	normEntropy := roundN(clampF(shannonH/2.0, 0.0, 1.0), 5)
+
+	detExpectedClass := "news_general_umum_sosialita"
+	switch detRegime {
+	case "ekspresif_dinamis":
+		detExpectedClass = "humor_society_fantasy_music"
+	case "retoris_penegasan":
+		detExpectedClass = "political_law_rights"
+	case "presisi_analitik":
+		detExpectedClass = "stem_science_tech"
+	}
+	best := voiceTopicCatalog[bestIdx]
+	detMatch := detExpectedClass == best.ID
+
+	return map[string]interface{}{
+		"runtime":     "golang",
+		"topicId":     best.ID,
+		"topicLabel":  best.Label,
+		"confidence":  roundN(probs[bestIdx], 4),
+		"posteriors":  posteriors,
+		"intonation": map[string]interface{}{
+			"f0MeanHz":            roundN(f0Mean, 2),
+			"f0StdHz":             roundN(f0Std, 2),
+			"f0RangeHz":           roundN(f0Range, 2),
+			"semitoneExcursion":   semitoneExcursion,
+			"cvF0":                cvF0,
+			"f0SlopeHzPerSec":     roundN(f0Slope, 3),
+			"speakingRateSps":     roundN(speakRate, 3),
+			"npviRhythm":          roundN(npvi, 2),
+			"expressivenessScore": expressiveness,
+			"stabilityScore":      stability,
+			"deterministicRegime": detRegime,
+			"deterministicTopic":  detExpectedClass,
+			"deterministicAgree":  detMatch,
+		},
+		"probabilistic": map[string]interface{}{
+			"model":              "DiagonalGaussianMahalanobis+Softmax+KLDivergence",
+			"posteriorEntropy":   roundN(shannonH, 5),
+			"normalizedEntropy":  normEntropy,
+			"klDivergenceFromU":  roundN(math.Max(0.0, klDiv), 5),
+			"mahalanobisBestSq":  roundN(mahalSq[bestIdx], 4),
+			"lexicalEvidenceHit": lexHits[bestIdx],
+			"snrDb":              roundN(snrDb, 2),
+		},
+	}
+}
+
+func callRustIntonationBridge(payload map[string]interface{}) (map[string]interface{}, bool) {
+	baseURL := strings.TrimRight(cleanEnv("RUST_CORE_INTERNAL_URL"), "/")
+	if baseURL == "" {
+		return nil, false
+	}
+	raw, _ := json.Marshal(payload)
+	req, err := http.NewRequest(http.MethodPost, baseURL+"/api/rust/voice-intonation", bytes.NewReader(raw))
+	if err != nil {
+		return nil, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false
+	}
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	var parsed map[string]interface{}
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return nil, false
+	}
+	return parsed, true
+}
+
+func handleGoVoiceIntonation(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
+	var req map[string]interface{}
+	if r.Method == http.MethodPost {
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		_ = json.Unmarshal(raw, &req)
+	}
+	if req == nil {
+		req = map[string]interface{}{}
+	}
+	transcript, _ := req["transcript"].(string)
+	if transcript == "" {
+		if qText := strings.TrimSpace(r.URL.Query().Get("transcript")); qText != "" {
+			transcript = qText
+		} else if t2, ok := req["text"].(string); ok {
+			transcript = t2
+		}
+	}
+	if strings.TrimSpace(transcript) == "" {
+		transcript = "laporan berita terkini dan perkembangan sains teknologi serta hukum publik"
+	}
+
+	acMap, _ := req["acoustic"].(map[string]interface{})
+	if acMap == nil {
+		acMap = req
+	}
+	rms := clampF(numFromMap(acMap, []string{"rms"}, 0.16), 1e-6, 1.0)
+	zcr := clampF(numFromMap(acMap, []string{"zcr"}, 0.14), 0.0, 1.0)
+	snrDb := clampF(numFromMap(acMap, []string{"snrDb", "snr_db"}, 22.0), -5.0, 50.0)
+	entAfter := clampF(numFromMap(acMap, []string{"entropyBeban", "entropy_beban"}, 0.28), 0.0, 1.0)
+
+	goRes := classifyIntonationAndTopicGo(transcript, acMap, entAfter, snrDb, rms, zcr)
+	rustRes, rustOk := callRustIntonationBridge(map[string]interface{}{
+		"transcript":      transcript,
+		"f0MeanHz":        goRes["intonation"].(map[string]interface{})["f0MeanHz"],
+		"f0StdHz":         goRes["intonation"].(map[string]interface{})["f0StdHz"],
+		"f0RangeHz":       goRes["intonation"].(map[string]interface{})["f0RangeHz"],
+		"f0SlopeHzPerSec": goRes["intonation"].(map[string]interface{})["f0SlopeHzPerSec"],
+		"speakingRateSps": goRes["intonation"].(map[string]interface{})["speakingRateSps"],
+		"npvi":            goRes["intonation"].(map[string]interface{})["npviRhythm"],
+		"centroidHz":      numFromMap(acMap, []string{"centroidHz", "spectralCentroidHz"}, 1750.0),
+		"rms":             rms,
+		"zcr":             zcr,
+		"snrDb":           snrDb,
+	})
+
+	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
+	out := map[string]interface{}{
+		"runtime":            "golang",
+		"rustBridgeCalled":   rustOk,
+		"measuredLatencyMs":  elapsedMs,
+		"intonationTopic":    goRes,
+		"supportedClasses":   []string{"news_general_umum_sosialita", "stem_science_tech", "humor_society_fantasy_music", "political_law_rights"},
+		"rustIntonationEcho": rustRes,
+	}
+	writeJSON(w, http.StatusOK, out)
 }

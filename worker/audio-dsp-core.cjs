@@ -857,6 +857,8 @@
       melBandMeanDb,
       pitchF0Hz: medianF0,
       prosodyRangeHz: f0Range,
+      f0Contour: f0List.map((v) => roundDp(v, 2)),
+      frameEnergies: frameEnergies.slice(0, 240).map((v) => roundDp(v, 6)),
       spectralCentroidHz: totalFrames > 0 ? roundDp(centroidSum / totalFrames, 1) : null,
       zcr: roundDp(crossings / Math.max(1, n), 5),
       speakingRateSyllablesPerSec: durSec > 0.25 && syllablePeaks > 0 ? roundDp(syllablePeaks / durSec, 2) : null,
@@ -1076,6 +1078,265 @@
     return denom > 1e-9 ? roundDp(clamp(dot / denom, -1, 1), 5) : 0;
   }
 
+  const VOICE_TOPIC_CLASSES = [
+    {
+      id: 'news_general_umum_sosialita',
+      labelId: 'Berita, Umum & Sosialita',
+      intonationTarget: 'INFORMATIVE_STEADY',
+      priorCentroid: [0.38, 0.25, 0.14, 0.44, 0.62, 0.42, 0.56],
+      keywords: new Set([
+        'berita', 'news', 'umum', 'general', 'sosialita', 'lifestyle', 'info', 'kabar', 'laporan',
+        'harian', 'acara', 'publik', 'terkini', 'wawancara', 'headline', 'liputan', 'selebriti',
+        'gaya', 'hidup', 'komunitas', 'masyarakat', 'pagi', 'siang', 'malam', 'dunia', 'nasional',
+        'cuaca', 'ekonomi', 'pasar', 'kuliner', 'wisata', 'mode', 'trend', 'media',
+      ]),
+    },
+    {
+      id: 'stem_science_tech',
+      labelId: 'STEM, Sains & Teknologi',
+      intonationTarget: 'ANALYTIC_PRECISE',
+      priorCentroid: [0.24, 0.18, 0.09, 0.34, 0.68, 0.48, 0.46],
+      keywords: new Set([
+        'stem', 'science', 'technology', 'sains', 'teknologi', 'matematika', 'fisika', 'kimia',
+        'biologi', 'algoritma', 'komputer', 'ai', 'data', 'robot', 'sistem', 'mesin', 'riset',
+        'laboratorium', 'eksperimen', 'kuantum', 'sensor', 'energi', 'rekayasa', 'engineering',
+        'kalibrasi', 'frekuensi', 'spektrum', 'entropi', 'model', 'kode', 'software', 'jaringan',
+        'sinyal', 'statistika', 'probabilitas', 'deterministik', 'persamaan', 'grafik', 'satelit',
+      ]),
+    },
+    {
+      id: 'humor_society_fantasy_music',
+      labelId: 'Humor, Sosial, Fantasi & Musik',
+      intonationTarget: 'EXPRESSIVE_MUSICAL',
+      priorCentroid: [0.78, 0.66, 0.34, 0.72, 0.65, 0.55, 0.68],
+      keywords: new Set([
+        'humor', 'komedi', 'lucu', 'canda', 'tawa', 'society', 'sosial', 'budaya', 'fantasy',
+        'fantasi', 'genre', 'music', 'musik', 'lagu', 'melodi', 'irama', 'nada', 'konser',
+        'lirik', 'nyanyi', 'dongeng', 'fiksi', 'imajinasi', 'naga', 'sihir', 'cerita', 'film',
+        'seni', 'teater', 'kreatif', 'hiburan', 'game', 'orkestra', 'gitar', 'piano', 'vokal',
+      ]),
+    },
+    {
+      id: 'political_law_rights',
+      labelId: 'Politik, Hukum & Hak Warga',
+      intonationTarget: 'ASSERTIVE_RHETORICAL',
+      priorCentroid: [0.54, 0.52, 0.22, 0.58, 0.66, 0.44, 0.52],
+      keywords: new Set([
+        'politik', 'political', 'hukum', 'law', 'rights', 'hak', 'undang', 'pasal', 'konstitusi',
+        'pengadilan', 'hakim', 'jaksa', 'advokat', 'kebijakan', 'pemerintah', 'parlemen', 'dpr',
+        'pemilu', 'demokrasi', 'keadilan', 'regulasi', 'peraturan', 'pidana', 'perdata', 'ham',
+        'konstitusional', 'kedaulatan', 'konsensus', 'warga', 'negara', 'saksi', 'hukuman', 'izin',
+      ]),
+    },
+  ];
+
+  // Segmentasi deterministik + probabilistik di belakang layar untuk menguji intonasi & mengklasifikasi 4 topik lafal
+  function classifyIntonationAndVoiceTopic(opts) {
+    const o = opts || {};
+    const transcript = String(o.transcript || '').trim();
+    const samples = o.samples instanceof Float32Array ? o.samples : Array.isArray(o.samples) ? Float32Array.from(o.samples) : null;
+    const sr = Number(o.sampleRateHz || 16000);
+
+    let f0Series = Array.isArray(o.f0Series) ? o.f0Series.map(Number).filter((v) => Number.isFinite(v) && v >= 50 && v <= 450) : [];
+    let frameEnergies = Array.isArray(o.frameEnergies) ? o.frameEnergies.map(Number) : [];
+    let speechRatio = o.speechRatio !== undefined && o.speechRatio !== null ? clamp(Number(o.speechRatio), 0, 1) : null;
+    let centroidHz = o.spectralCentroidHz !== undefined && o.spectralCentroidHz !== null ? Number(o.spectralCentroidHz) : null;
+    let speakingRate = o.speakingRate !== undefined && o.speakingRate !== null ? Number(o.speakingRate) : null;
+
+    if (samples && samples.length >= 256 && (f0Series.length === 0 || frameEnergies.length === 0)) {
+      const feat = extractAcousticFeatures(samples, sr, o.profile || 'SLR-36');
+      if (f0Series.length === 0 && Array.isArray(feat.f0Contour)) f0Series = feat.f0Contour;
+      if (centroidHz === null) centroidHz = feat.spectralCentroidHz;
+      if (speakingRate === null) speakingRate = feat.speakingRateSyllablesPerSec;
+      if (speechRatio === null) speechRatio = feat.voicedRatio;
+      if (frameEnergies.length === 0 && Array.isArray(feat.frameEnergies)) frameEnergies = feat.frameEnergies;
+    }
+
+    // 1. Segmentasi Deterministik Kontur Intonasi & Batas Suku Kata (Hysteresis E_m + dE_m + F0)
+    let f0Mean = 145;
+    let f0SlopeHzPerSec = 0;
+    let f0ExcursionSemitones = 3.2;
+    let f0CoeffVar = 0.12;
+    let detBoundaries = 0;
+    let npviRhythm = 38.0;
+
+    if (f0Series.length >= 2) {
+      f0Mean = f0Series.reduce((a, b) => a + b, 0) / f0Series.length;
+      let varAcc = 0;
+      for (let i = 0; i < f0Series.length; i += 1) varAcc += Math.pow(f0Series[i] - f0Mean, 2);
+      const f0Std = Math.sqrt(varAcc / f0Series.length);
+      f0CoeffVar = clamp(f0Std / Math.max(50, f0Mean), 0, 1);
+
+      const sorted = f0Series.slice().sort((a, b) => a - b);
+      const p10 = sorted[Math.floor(sorted.length * 0.1)];
+      const p90 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
+      f0ExcursionSemitones = clamp(12 * Math.log2(Math.max(50, p90) / Math.max(50, p10)), 0, 24);
+
+      // Regresi linear F0 terhadap waktu untuk arah kontur (naik / datar / turun)
+      const nF = f0Series.length;
+      const tMean = (nF - 1) * 0.5;
+      let num = 0;
+      let den = 0;
+      for (let i = 0; i < nF; i += 1) {
+        num += (i - tMean) * (f0Series[i] - f0Mean);
+        den += (i - tMean) * (i - tMean);
+      }
+      const stepSec = 0.015;
+      f0SlopeHzPerSec = den > 1e-6 ? num / (den * stepSec) : 0;
+    }
+
+    if (frameEnergies.length >= 4) {
+      const meanE = frameEnergies.reduce((a, b) => a + b, 0) / frameEnergies.length;
+      const hiTh = Math.max(0.0003, meanE * 0.65);
+      const loTh = hiTh * 0.45;
+      let state = 0; // 0 = pause/silence, 1 = active_nucleus
+      let activeDurs = [];
+      let curDur = 0;
+      for (let i = 0; i < frameEnergies.length; i += 1) {
+        const e = frameEnergies[i];
+        if (state === 0 && e >= hiTh) {
+          state = 1;
+          detBoundaries += 1;
+          curDur = 1;
+        } else if (state === 1) {
+          if (e < loTh) {
+            state = 0;
+            activeDurs.push(curDur);
+            curDur = 0;
+          } else {
+            curDur += 1;
+          }
+        }
+      }
+      if (state === 1 && curDur > 0) activeDurs.push(curDur);
+      if (activeDurs.length >= 2) {
+        let pviAcc = 0;
+        for (let k = 0; k < activeDurs.length - 1; k += 1) {
+          const avg = (activeDurs[k] + activeDurs[k + 1]) / 2;
+          pviAcc += avg > 0 ? Math.abs(activeDurs[k] - activeDurs[k + 1]) / avg : 0;
+        }
+        npviRhythm = clamp((100 * pviAcc) / (activeDurs.length - 1), 0, 120);
+      }
+      if (speechRatio === null) {
+        speechRatio = frameEnergies.filter((e) => e >= loTh).length / frameEnergies.length;
+      }
+    }
+
+    const effSpeechRatio = speechRatio !== null ? speechRatio : 0.62;
+    const effCentroid = centroidHz !== null ? centroidHz : 1350;
+    const effRate = speakingRate !== null ? speakingRate : 3.2;
+
+    // Vektor fitur prosodi-intonasi ternormalisasi x in R^7
+    const xVec = [
+      clamp(f0ExcursionSemitones / 12, 0, 1),
+      clamp(Math.abs(f0SlopeHzPerSec) / 55, 0, 1),
+      clamp(f0CoeffVar * 2.5, 0, 1),
+      clamp(npviRhythm / 100, 0, 1),
+      clamp(effSpeechRatio, 0, 1),
+      clamp(effCentroid / 3200, 0, 1),
+      clamp(effRate / 6, 0, 1),
+    ];
+
+    // 2. Pengujian Kontur Intonasi & Rezim Deterministik+Probabilistik
+    const intonationContour =
+      f0SlopeHzPerSec > 10
+        ? 'NAIK (Interogatif / Penekanan)'
+        : f0SlopeHzPerSec < -10
+          ? 'TURUN (Deklaratif / Tegas)'
+          : f0ExcursionSemitones >= 6.5
+            ? 'DINAMIS (Ekspresif / Musikal)'
+            : 'STABIL (Informatif Terkontrol)';
+    const intonationRegime =
+      f0ExcursionSemitones >= 7.0 || f0CoeffVar >= 0.20
+        ? 'EXPRESSIVE_MUSICAL'
+        : Math.abs(f0SlopeHzPerSec) >= 18 && npviRhythm >= 42
+          ? 'ASSERTIVE_RHETORICAL'
+          : f0CoeffVar <= 0.11 && effRate <= 3.6
+            ? 'ANALYTIC_PRECISE'
+            : 'INFORMATIVE_STEADY';
+    const intonationStabilityScore = roundDp(
+      clamp(100 - f0CoeffVar * 95 - Math.abs(npviRhythm - 42) * 0.35 + effSpeechRatio * 12, 15, 99),
+      2
+    );
+
+    // 3. Fusi Log-Likelihood Gaussian (Mahalanobis Diagonal) + Prior Leksikal 4 Topik Lafal
+    const tokens = transcript.toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+    const tau = 0.48;
+    const invVar = [4.2, 3.8, 3.6, 2.8, 1.8, 1.5, 2.0];
+
+    const logits = [];
+    const lexHits = {};
+    for (let cIdx = 0; cIdx < VOICE_TOPIC_CLASSES.length; cIdx += 1) {
+      const cls = VOICE_TOPIC_CLASSES[cIdx];
+      let hits = 0;
+      for (let t = 0; t < tokens.length; t += 1) {
+        if (cls.keywords.has(tokens[t])) hits += 1;
+      }
+      lexHits[cls.id] = hits;
+      let distSq = 0;
+      for (let d = 0; d < xVec.length; d += 1) {
+        const diff = xVec[d] - cls.priorCentroid[d];
+        distSq += diff * diff * invVar[d];
+      }
+      const acousticLogLik = -0.5 * distSq;
+      const lexicalLogPrior = tokens.length > 0 ? Math.log(0.15 + (hits * 1.45) / Math.max(1, Math.sqrt(tokens.length))) : 0;
+      logits.push((acousticLogLik + lexicalLogPrior) / tau);
+    }
+
+    const maxLogit = Math.max.apply(null, logits);
+    const exps = logits.map((l) => Math.exp(l - maxLogit));
+    const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
+    const posteriors = {};
+    let bestIdx = 0;
+    let hPost = 0;
+    let dKl = 0;
+
+    for (let i = 0; i < VOICE_TOPIC_CLASSES.length; i += 1) {
+      const p = exps[i] / sumExp;
+      const cls = VOICE_TOPIC_CLASSES[i];
+      posteriors[cls.id] = roundDp(p, 5);
+      if (p > exps[bestIdx] / sumExp) bestIdx = i;
+      if (p > 1e-9) {
+        hPost += -p * Math.log2(p);
+        dKl += p * Math.log2(4 * p);
+      }
+    }
+
+    const winner = VOICE_TOPIC_CLASSES[bestIdx];
+    const detScore = clamp(0.45 + 0.35 * effSpeechRatio + Math.min(0.2, detBoundaries * 0.025), 0.1, 0.99);
+    const hybridConfidence = roundDp(clamp(0.65 * (posteriors[winner.id] || 0.25) + 0.35 * detScore, 0.1, 0.99), 4);
+
+    return {
+      predictedTopicId: winner.id,
+      predictedTopicLabel: winner.labelId,
+      confidence: hybridConfidence,
+      classPosteriors: posteriors,
+      lexicalMatches: lexHits,
+      deterministicSegmentation: {
+        boundariesDetected: detBoundaries,
+        speechActiveRatio: roundDp(effSpeechRatio, 4),
+        npviRhythm: roundDp(npviRhythm, 2),
+        boundaryConfidence: roundDp(detScore, 4),
+      },
+      intonationTesting: {
+        pitchMeanHz: roundDp(f0Mean, 1),
+        pitchSlopeHzPerSec: roundDp(f0SlopeHzPerSec, 2),
+        excursionSemitones: roundDp(f0ExcursionSemitones, 2),
+        pitchCoeffVar: roundDp(f0CoeffVar, 4),
+        contour: intonationContour,
+        regime: intonationRegime,
+        intonationStabilityScore,
+      },
+      probabilisticMetrics: {
+        shannonEntropyBits: roundDp(hPost, 5),
+        normalizedEntropy: roundDp(clamp(hPost / Math.log2(4), 0, 1), 5),
+        klDivergenceFromUniformBits: roundDp(Math.max(0, dKl), 5),
+        temperatureTau: tau,
+        formula: 'P(c|x,u) = softmax((log P_det(u|c) - 0.5*(x-mu_c)^T Sigma^-1 (x-mu_c))/tau)',
+      },
+    };
+  }
+
   function screenDialectText(transcript) {
     const words = String(transcript || '').trim().toLowerCase().replace(/[^\w\s'-]/g, ' ').split(/\s+/).filter(Boolean);
     const jvSet = new Set(['kula', 'sampeyan', 'kowe', 'ora', 'piye', 'nggih', 'monggo', 'ojo', 'aja', 'mandheg', 'mandeg', 'tulung', 'alon', 'panjenengan', 'mboten', 'sumangga', 'sampun']);
@@ -1189,6 +1450,15 @@
     // ------------------------------------------------------------------
     const featRes = extractAcousticFeatures(normRes.cleanSamples, profile.sampleRateHz, profile);
     const dialectInfo = screenDialectText(o.transcript || o.asrTranscript || '');
+    const intonationTopic = classifyIntonationAndVoiceTopic({
+      transcript: o.transcript || o.asrTranscript || '',
+      f0Series: featRes.f0Contour,
+      frameEnergies: featRes.frameEnergies,
+      speechRatio: denoiseRes.speechRatio,
+      spectralCentroidHz: featRes.spectralCentroidHz,
+      speakingRate: featRes.speakingRateSyllablesPerSec,
+      sampleRateHz: profile.sampleRateHz,
+    });
     const noiseCondition =
       (denoiseRes.snrAfterDb || 0) >= 18
         ? 'LOW_NOISE'
@@ -1211,6 +1481,12 @@
       speakerPseudonym: stage1.speakerId,
       audioQualityTier: qualityClass,
       noiseCondition,
+      voiceTopicClass: intonationTopic.predictedTopicId,
+      voiceTopicLabel: intonationTopic.predictedTopicLabel,
+      voiceTopicPosteriors: intonationTopic.classPosteriors,
+      intonationTesting: intonationTopic.intonationTesting,
+      deterministicProbabilisticSegmentation: intonationTopic.deterministicSegmentation,
+      probabilisticMetrics: intonationTopic.probabilisticMetrics,
       speechStyle: featRes.speakingRateSyllablesPerSec !== null && featRes.speakingRateSyllablesPerSec > 4.2 ? 'FAST_CONVERSATIONAL' : 'CLEAR_ARTICULATED',
       speakingRateSyllablesPerSec: featRes.speakingRateSyllablesPerSec,
       prosody: { pitchF0Hz: featRes.pitchF0Hz, f0RangeHz: featRes.prosodyRangeHz },
@@ -1594,6 +1870,7 @@
 
   const exportedApi = {
     DEFAULT_SLR_PROFILES,
+    VOICE_TOPIC_CLASSES,
     normalizeProfileConfig,
     validateAudioBinaryHeader,
     decodeWavBytes,
@@ -1607,6 +1884,7 @@
     computeWordErrorRatePct,
     computeSiSdrDb,
     cosineSimilarity,
+    classifyIntonationAndVoiceTopic,
     screenDialectText,
     runFullNineStageAudioPipeline,
     compareSlr34AndSlr36,

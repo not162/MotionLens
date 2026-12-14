@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,6 +12,8 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 import audioCore, {
   DEFAULT_SLR_PROFILES,
+  VOICE_TOPIC_CLASSES,
+  classifyIntonationAndVoiceTopic,
   normalizeProfileConfig,
   validateAudioBinaryHeader,
   decodeWavBytes,
@@ -36,6 +39,7 @@ import {
 } from '../lib/voice/slrPublicCatalog.js';
 
 import rlHandler from '../api/rl.js';
+import analyzeHandler from '../api/analyze.js';
 
 test('TEST A: Ingest dataset audio publik Indonesia & pemisahan tegas hasil pencarian teks vs rekaman audio', async () => {
   resetCustomVoiceRecordsForTest();
@@ -474,4 +478,130 @@ test('TEST N: Kegagalan Worker (pesan tak valid & fault simulasi) serta pemuliha
   const cmpMsg = events.at(-1);
   assert.equal(cmpMsg.type, 'SLR_COMPARE_RESULT');
   assert.ok(cmpMsg.payload.slr34.metrics && cmpMsg.payload.slr36.metrics);
+});
+
+test('TEST O: Klasifikasi Lafal 4 Topik + Intonasi Deterministik-Probabilistik lintas JS, Python, Rust, Go & UI Publik Sederhana', async () => {
+  assert.equal(VOICE_TOPIC_CLASSES.length, 4);
+  const expectedIds = [
+    'news_general_umum_sosialita',
+    'stem_science_tech',
+    'humor_society_fantasy_music',
+    'political_law_rights',
+  ];
+  assert.deepEqual(VOICE_TOPIC_CLASSES.map((c) => c.id), expectedIds);
+
+  const cases = [
+    {
+      topic: 'news_general_umum_sosialita',
+      text: 'laporan berita terkini acara publik gaya hidup sosialita dan wisata kota hari ini',
+      f0: [162, 165, 168, 166, 164, 167, 165],
+      centroidHz: 1620,
+      speakingRate: 3.9,
+    },
+    {
+      topic: 'stem_science_tech',
+      text: 'analisis algoritma sains teknologi komputer fisika kuantum dan kalibrasi sensor sistem',
+      f0: [150, 151, 152, 151, 150, 152, 151],
+      centroidHz: 2250,
+      speakingRate: 4.5,
+    },
+    {
+      topic: 'humor_society_fantasy_music',
+      text: 'cerita komedi lucu hiburan sosial konser musik fantasi naga dan sihir melodi lagu',
+      f0: [120, 210, 155, 240, 135, 225, 180],
+      centroidHz: 1920,
+      speakingRate: 4.2,
+    },
+    {
+      topic: 'political_law_rights',
+      text: 'kebijakan politik konstitusi hukum regulasi parlemen pemilu keadilan dan hak asasi warga',
+      f0: [130, 145, 165, 190, 210, 228, 245],
+      centroidHz: 1520,
+      speakingRate: 3.5,
+    },
+  ];
+
+  const fix = generateFormantSpeechTestFixture(168, 1.0, 16000, 0.014);
+  for (const tc of cases) {
+    const jsRes = classifyIntonationAndVoiceTopic({
+      transcript: tc.text,
+      samples: fix.samples,
+      f0Series: tc.f0,
+      spectralCentroidHz: tc.centroidHz,
+      speakingRate: tc.speakingRate,
+    });
+    assert.equal(jsRes.predictedTopicId, tc.topic);
+    const postSum = Object.values(jsRes.classPosteriors).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(postSum - 1.0) < 0.01, `Softmax posterior harus berjumlah ~1 (dapat ${postSum})`);
+    assert.ok(jsRes.probabilisticMetrics.shannonEntropyBits >= 0);
+    assert.ok(jsRes.probabilisticMetrics.klDivergenceFromUniformBits >= 0);
+    assert.ok(jsRes.intonationTesting.excursionSemitones >= 0);
+
+    const apiRes = await rlHandler.fetch(
+      new Request(
+        `https://localhost/api/rl?action=voice_intonation_topic&text=${encodeURIComponent(tc.text)}&f0MeanHz=${tc.f0[0]}&f0StdHz=24&centroidHz=${tc.centroidHz}`
+      )
+    );
+    assert.equal(apiRes.status, 200);
+    const apiJson = await apiRes.json();
+    assert.equal(apiJson.classification.predictedTopicId, tc.topic);
+  }
+
+  // Pastikan POST /api/analyze menerima metrik suara & mengikutsertakan tool/hasil voiceIntonationTopic
+  const analyzeSrc = await fs.readFile(path.join(ROOT_DIR, 'api', 'analyze.js'), 'utf8');
+  assert.ok(analyzeSrc.includes('analyze_voice_intonation_and_topic'));
+  assert.ok(analyzeSrc.includes('voiceIntonationTopic'));
+  const analyzeOverview = await analyzeHandler.fetch(new Request('https://localhost/api/analyze?action=overview'));
+  assert.equal(analyzeOverview.status, 200);
+
+  // Paritas Python NumPy (python/voice_9stage_entropy.py) untuk 4 kelas + regresi kontur F0
+  const pyScript = `
+import json, sys
+sys.path.insert(0, 'python')
+from voice_9stage_entropy import analyze_intonation_and_topic_python
+cases = ${JSON.stringify(cases)}
+out = []
+for c in cases:
+    r = analyze_intonation_and_topic_python({
+        'transcript': c['text'],
+        'f0Contour': c['f0'],
+        'centroidHz': c['centroidHz'],
+        'speakingRateSps': c['speakingRate'],
+    })
+    out.append(r)
+print(json.dumps(out))
+`;
+  const pyOut = JSON.parse(execFileSync('python', ['-c', pyScript], { encoding: 'utf8', timeout: 20000 }).trim());
+  assert.equal(pyOut.length, 4);
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal(pyOut[i].topicId, cases[i].topic);
+    const pySum = Object.values(pyOut[i].posteriors).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(pySum - 1.0) < 0.01);
+    assert.ok(pyOut[i].probabilistic.klDivergenceFromU >= 0);
+  }
+
+  // Paritas Rust, Go & Python FastAPI bridge sources
+  const rustSrc = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'voice_entropy.rs'), 'utf8');
+  const rustMain = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'main.rs'), 'utf8');
+  const goVoice = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'voice_ai.go'), 'utf8');
+  const goMain = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'main.go'), 'utf8');
+  const pyMain = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'main.py'), 'utf8');
+  for (const id of expectedIds) {
+    assert.ok(rustSrc.includes(id), `Rust harus memuat kelas ${id}`);
+    assert.ok(goVoice.includes(id), `Golang harus memuat kelas ${id}`);
+  }
+  assert.ok(rustMain.includes('/api/rust/voice-intonation'));
+  assert.ok(goVoice.includes('callRustIntonationBridge') && goVoice.includes('handleGoVoiceIntonation'));
+  assert.ok(goMain.includes('analyze_voice_intonation_and_topic') && goMain.includes('/api/go/voice-intonation'));
+  assert.ok(pyMain.includes('/api/py/voice-intonation'));
+
+  // Audit penyederhanaan UI publik MotionLens (tidak ada label Web Worker / QC Worker / Cache Model / telemetri bertumpuk)
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="technicalTelemetryMeta" class="telemetry-meta" hidden'));
+  assert.ok(html.includes('id="technicalTelemetryGroup" hidden'));
+  assert.ok(!html.includes('Siap (Web Worker)'));
+  assert.ok(!html.includes('Siap (Cache Worker)'));
+  assert.ok(!html.includes('Cache Model: Memeriksa'));
+  assert.ok(!html.includes('Pelatihan diblokir oleh QC Worker'));
+  assert.ok(!html.includes('REJECT: INVALID_OR_MISSING_CONSENT'));
 });

@@ -801,7 +801,16 @@
       font-weight: 600;
       display: flex;
       justify-content: space-between;
-      gap: 4px;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .studio-stage-chip strong {
+      overflow-wrap: anywhere;
+      text-align: right;
+      max-width: 62%;
+      font-size: 0.75rem;
     }
     .studio-stage-chip.pass { border-color: var(--accent); background: var(--accent-soft); }
     .studio-stage-chip.review { border-color: var(--warn); background: var(--warn-soft); }
@@ -1002,6 +1011,7 @@
       .report-actions { display: none !important; }
       #reportCard { display: block !important; box-shadow: none; border: 1px solid #cccccc; }
     }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -1011,7 +1021,7 @@
         <span class="brand-dot" aria-hidden="true"></span>
         <div class="nav-brand-text">
           <h1>MotionLens</h1>
-          <p class="subtitle">Analisis Kualitas Gerak, Interaksi Tangan &amp; Klasifikasi Objek Real-Time (Client-Side · Web Worker + Cache Model)</p>
+          <p class="subtitle">Analisis Kualitas Gerak, Deteksi Objek &amp; Suara Langsung di Perangkat Anda</p>
         </div>
       </div>
       <div class="nav-trailing">
@@ -1031,7 +1041,7 @@
       <div class="nav-drawer-head">
         <span class="nav-drawer-title">Menu Kontrol &amp; Sensor</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div id="cacheStatusBadge" class="badge">Cache Model: Memeriksa...</div>
+          <div id="cacheStatusBadge" class="badge">Penyimpanan Offline: Memeriksa...</div>
           <button id="closeNavBtn" type="button" class="nav-close-btn">Tutup</button>
         </div>
       </div>
@@ -1097,34 +1107,36 @@
       </div>
 
       <div class="telemetry-bar">
-        <div id="liveStatus" class="live-status-text">gerak 0% - objek 0 - tangan 0</div>
-        <div class="telemetry-meta">
+        <div id="liveStatus" class="live-status-text">Gerak: 0% · Objek: 0 · Tangan: 0</div>
+        <div id="technicalTelemetryMeta" class="telemetry-meta" hidden>
           <span id="fpsBadge">FPS: --</span>
           <span id="sampleBadge">Sampel: 0</span>
           <span id="handSpeedBadge">Kec. tangan: 0.000 norm/dtk (0.000/frm)</span>
         </div>
       </div>
 
-      <div id="taxonomySummaryBar" class="taxonomy-bar">
-        <span>Klasifikasi saat ini: Manusia: 0 | Buah: 0 | Benda Non-Person: 0 | Benda Hidup: 0 | Benda Mati: 0</span>
-      </div>
+      <div id="technicalTelemetryGroup" hidden>
+        <div id="taxonomySummaryBar" class="taxonomy-bar">
+          <span>Klasifikasi saat ini: Manusia: 0 | Buah: 0 | Benda Non-Person: 0 | Benda Hidup: 0 | Benda Mati: 0</span>
+        </div>
 
-      <div id="multimodalPatternBar" class="taxonomy-bar">
-        <span>Wajah/Mimik: -- | Mata: -- | Hidung: -- | Jari/Tangan: 0 jari (--) | Pola Gerak: Statis | Suara: --</span>
-      </div>
+        <div id="multimodalPatternBar" class="taxonomy-bar">
+          <span>Wajah/Mimik: -- | Mata: -- | Hidung: -- | Jari/Tangan: 0 jari (--) | Pola Gerak: Statis | Suara: --</span>
+        </div>
 
-      <div id="semanticLegendBar" class="semantic-legend" aria-label="Legenda segmentasi semantik deterministik">
-        <span class="seg-item"><span class="seg-swatch" style="background:#22c55e;"></span>Manusia <span id="segPctPerson">0%</span></span>
-        <span class="seg-item"><span class="seg-swatch" style="background:#eab308;"></span>Tangan <span id="segPctHand">0%</span></span>
-        <span class="seg-item"><span class="seg-swatch" style="background:#f97316;"></span>Buah <span id="segPctFruit">0%</span></span>
-        <span class="seg-item"><span class="seg-swatch" style="background:#06b6d4;"></span>Hidup Lain <span id="segPctLiving">0%</span></span>
-        <span class="seg-item"><span class="seg-swatch" style="background:#a855f7;"></span>Benda Mati <span id="segPctObject">0%</span></span>
-        <span class="seg-item"><span class="seg-swatch" style="background:#ef4444;"></span>Gerak Aktif <span id="segPctMotion">0%</span></span>
-      </div>
+        <div id="semanticLegendBar" class="semantic-legend" aria-label="Legenda segmentasi semantik deterministik">
+          <span class="seg-item"><span class="seg-swatch" style="background:#22c55e;"></span>Manusia <span id="segPctPerson">0%</span></span>
+          <span class="seg-item"><span class="seg-swatch" style="background:#eab308;"></span>Tangan <span id="segPctHand">0%</span></span>
+          <span class="seg-item"><span class="seg-swatch" style="background:#f97316;"></span>Buah <span id="segPctFruit">0%</span></span>
+          <span class="seg-item"><span class="seg-swatch" style="background:#06b6d4;"></span>Hidup Lain <span id="segPctLiving">0%</span></span>
+          <span class="seg-item"><span class="seg-swatch" style="background:#a855f7;"></span>Benda Mati <span id="segPctObject">0%</span></span>
+          <span class="seg-item"><span class="seg-swatch" style="background:#ef4444;"></span>Gerak Aktif <span id="segPctMotion">0%</span></span>
+        </div>
 
-      <div id="liveClassesRow" class="classes-row">
-        <span>Kelas unik sesi:</span>
-        <span id="liveClassesEmpty">Belum ada</span>
+        <div id="liveClassesRow" class="classes-row">
+          <span>Kelas unik sesi:</span>
+          <span id="liveClassesEmpty">Belum ada</span>
+        </div>
       </div>
     </section>
 
@@ -1268,28 +1280,28 @@
       </div>
 
       <div id="dubTelemetryBar" class="taxonomy-bar" style="margin-top:10px;">
-        <span>SPL User: N/A (belum dikalibrasi) | Entropy Beban: N/A | SNR: N/A | Kejernihan: N/A | Latensi Worker: N/A</span>
+        <span>Kejernihan: -- | Kejernihan Sinyal (SNR): -- | Intonasi &amp; Kategori Topik: -- | Waktu Proses: --</span>
       </div>
 
       <div id="studioAsrResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.83rem;">
-        <span>ASR Real-Time: Menunggu suara atau naskah audio.</span>
+        <span>Transkripsi &amp; Topik Suara: Menunggu rekaman atau audio.</span>
       </div>
 
       <div id="nineStageGrid" class="studio-stage-grid" aria-label="Indikator 9 Tahap Pemrosesan Audio">
         <div class="studio-stage-chip"><span>1. Koleksi Data</span><strong id="stBadge1">--</strong></div>
-        <div class="studio-stage-chip"><span>2. Noise SLR STFT</span><strong id="stBadge2">--</strong></div>
+        <div class="studio-stage-chip"><span>2. Peredam Noise</span><strong id="stBadge2">--</strong></div>
         <div class="studio-stage-chip"><span>3. Normalisasi</span><strong id="stBadge3">--</strong></div>
-        <div class="studio-stage-chip"><span>4. Klasifikasi</span><strong id="stBadge4">--</strong></div>
+        <div class="studio-stage-chip"><span>4. Topik &amp; Intonasi</span><strong id="stBadge4">--</strong></div>
         <div class="studio-stage-chip"><span>5. Anotasi/Label</span><strong id="stBadge5">--</strong></div>
-        <div class="studio-stage-chip"><span>6. Embedding (Uji)</span><strong id="stBadge6">--</strong></div>
-        <div class="studio-stage-chip"><span>7. Evaluasi SFT/RLHF</span><strong id="stBadge7">--</strong></div>
-        <div class="studio-stage-chip"><span>8. QC Worker</span><strong id="stBadge8">--</strong></div>
-        <div class="studio-stage-chip"><span>9. ASR &amp; SPL</span><strong id="stBadge9">--</strong></div>
+        <div class="studio-stage-chip"><span>6. Kemiripan Profil</span><strong id="stBadge6">--</strong></div>
+        <div class="studio-stage-chip"><span>7. Penilaian Alami</span><strong id="stBadge7">--</strong></div>
+        <div class="studio-stage-chip"><span>8. Pemeriksaan Mutu</span><strong id="stBadge8">--</strong></div>
+        <div class="studio-stage-chip"><span>9. ASR &amp; Tingkat Suara</span><strong id="stBadge9">--</strong></div>
       </div>
 
       <label class="research-toggle-label">
         <input id="studioResearchModeToggle" type="checkbox" style="width:auto; min-height:20px;">
-        <span>Aktifkan Mode Riset &amp; Parameter Teknis Lanjutan (disabled secara default untuk user awam)</span>
+        <span>Tampilkan Panel Riset &amp; Detail Teknis Lanjutan (opsional untuk peneliti)</span>
       </label>
 
       <fieldset id="studioResearchFieldset" class="research-fieldset collapsed" disabled>
@@ -1358,14 +1370,13 @@
           </div>
         </div>
         <div class="studio-btn-grid" style="margin-top:6px;">
-          <button id="testWorkerRecoveryBtn" type="button">Uji Pemulihan Worker</button>
+          <button id="testWorkerRecoveryBtn" type="button">Uji Pemulihan Pemroses Latar</button>
         </div>
+        <div id="studioHistoryBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.8rem;" hidden>
+          <span>Riwayat Rekaman Studio: 0 sesi tersimpan lokal (audio mentah tetap di perangkat Anda).</span>
+        </div>
+        <pre id="dubPipelineSummary" class="studio-pre" hidden></pre>
       </fieldset>
-
-      <div id="studioHistoryBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.8rem;">
-        <span>Riwayat Rekaman Studio: 0 sesi tersimpan lokal (audio mentah tetap di perangkat Anda).</span>
-      </div>
-      <pre id="dubPipelineSummary" class="studio-pre"></pre>
     </section>
   </main>
 
@@ -1887,16 +1898,16 @@
         const hits = Number(stats?.cacheHits || 0);
         const misses = Number(stats?.cacheMisses || 0);
         if (stats?.loadedFromCache || hits > 0) {
-          cacheStatusBadgeEl.textContent = `Cache Model: Aktif (${hits} hit)`;
+          cacheStatusBadgeEl.textContent = 'Penyimpanan Offline: Aktif';
           cacheStatusBadgeEl.className = 'badge ready';
         } else if (misses > 0) {
-          cacheStatusBadgeEl.textContent = `Cache Model: Tersimpan (${misses} file)`;
+          cacheStatusBadgeEl.textContent = 'Penyimpanan Offline: Tersimpan';
           cacheStatusBadgeEl.className = 'badge ready';
         } else if (stats?.cacheStorageAvailable) {
-          cacheStatusBadgeEl.textContent = 'Cache Model: Siap';
+          cacheStatusBadgeEl.textContent = 'Penyimpanan Offline: Siap';
           cacheStatusBadgeEl.className = 'badge';
         } else {
-          cacheStatusBadgeEl.textContent = 'Cache Model: Terbatas';
+          cacheStatusBadgeEl.textContent = 'Penyimpanan Offline: Terbatas';
           cacheStatusBadgeEl.className = 'badge';
         }
       }
@@ -2053,7 +2064,7 @@
             visionWorker = workerRes.worker;
             inferenceEngine = 'web-worker';
             modelsReady = true;
-            modelStatusEl.textContent = workerCacheStats.loadedFromCache ? 'Siap (Cache Worker)' : 'Siap (Web Worker)';
+            modelStatusEl.textContent = 'Siap';
             modelStatusEl.className = 'badge ready';
           } else {
             // Fallback diam-diam ke main thread bila browser membatasi OffscreenCanvas pada Web Worker
@@ -2073,7 +2084,7 @@
             inferenceEngine = 'main-thread';
             updateCacheBadge({ cacheStorageAvailable: typeof caches !== 'undefined', cacheMisses: 1 });
             modelsReady = true;
-            modelStatusEl.textContent = 'Siap (Mode Utama)';
+            modelStatusEl.textContent = 'Siap';
             modelStatusEl.className = 'badge ready';
           }
 
@@ -2694,7 +2705,7 @@
         const objectCount = allDetections.length;
         const handCount = latestHandLandmarks.length;
 
-        liveStatusEl.textContent = `gerak ${motionPct}% - objek ${objectCount} - tangan ${handCount} (${latestHandSummary.totalExtendedFingers} jari) - ${latestGesturePattern}`;
+        liveStatusEl.textContent = `Gerak: ${motionPct}% · Objek: ${objectCount} · Tangan: ${handCount}`;
         sampleBadgeEl.textContent = `Sampel: ${sessionSamples.length}`;
         handSpeedBadgeEl.textContent = `Kec. tangan: ${currentHandSpeedPerSec.toFixed(3)} norm/dtk (${currentHandSpeed.toFixed(3)}/frm)`;
 
@@ -2702,11 +2713,12 @@
           const voiceLabel = latestVoiceQcState
             ? `${latestVoiceQcState.detectedLanguage}/${latestVoiceQcState.detectedDialect} (${latestVoiceQcState.normalizedIntent})`
             : 'Hening';
+          const topicShort = latestVoiceQcState?.intonationTopic?.predictedTopicLabel || latestVoiceDspState?.intonationTopic?.predictedTopicLabel || '';
           const dspTail = latestVoiceDspState
-            ? ` · SPL ${latestVoiceDspState.splDb}dB · H_beban ${latestVoiceDspState.entropyBebanAfter}`
+            ? ` · SNR ${latestVoiceDspState.snrAfterDb}dB`
             : '';
           multimodalPatternBarEl.textContent =
-            `Wajah/Mimik: ${latestFaceSummary.expression} | Mata: ${latestFaceSummary.eyesStatus} | Hidung: ${latestFaceSummary.noseStatus} | Jari/Tangan: ${latestHandSummary.totalExtendedFingers} jari (${latestHandSummary.posture}) | Pola: ${latestGesturePattern} | Suara: ${voiceLabel}${dspTail}`;
+            `Wajah/Mimik: ${latestFaceSummary.expression} | Mata: ${latestFaceSummary.eyesStatus} | Hidung: ${latestFaceSummary.noseStatus} | Jari/Tangan: ${latestHandSummary.totalExtendedFingers} jari (${latestHandSummary.posture}) | Pola: ${latestGesturePattern} | Suara: ${voiceLabel}${topicShort ? ' · Topik: ' + topicShort : ''}${dspTail}`;
         }
 
         // Hitung ringkasan taksonomi saat ini
@@ -3168,7 +3180,7 @@
               if (item?.class) sessionUniqueClasses.add(item.class);
             }
             updateTelemetryDisplay();
-            showStatusMessage(`Foto "${file.name}" selesai dianalisis (${inferenceEngine === 'web-worker' ? 'Web Worker + Cache' : 'Mode Utama'}).`, 'success');
+            showStatusMessage(`Foto "${file.name}" selesai dianalisis.`, 'success');
           } catch (err) {
             showStatusMessage(`Gagal menganalisis foto: ${err?.message || 'error'}`, 'error');
           }
@@ -3511,7 +3523,7 @@
           segRatios: { ...latestSemanticRatios },
           deepPatternStats: latestDeepPatternStats,
           yoloPreprocMeta: latestYoloPreprocMeta,
-          suara: latestVoiceQcState,
+          suara: latestVoiceQcState || (dubbingScriptInputEl?.value?.trim() ? { transcript: dubbingScriptInputEl.value.trim(), acoustic: latestDubAcoustic } : null),
           deviceProfile: probeClientDeviceCapabilities()
         };
 
@@ -3826,16 +3838,33 @@
       function renderNineStageBadges(res) {
         const stages = res?.stages || {};
         const verdict = stages[8]?.verdict || '--';
+        const verdictLabel = verdict === 'PASS' ? 'Lulus' : verdict === 'REJECT' ? 'Ditolak' : verdict === 'REVIEW' ? 'Ditinjau' : '--';
+        const researchOn = Boolean(studioResearchModeToggleEl?.checked);
+        const topicName = stages[4]?.voiceTopicLabel
+          ? stages[4].voiceTopicLabel.split('&')[0].trim()
+          : (stages[4]?.language ? `${stages[4].language.toUpperCase()}` : '--');
+        const provRaw = stages[5]?.dataProvenanceClass;
+        const provLabel = provRaw === 'AUTHENTIC_HUMAN_RECORD'
+          ? 'Suara Asli'
+          : provRaw === 'AUTHORIZED_CORPUS_FIXTURE'
+            ? 'Korpus Publik'
+            : (provRaw === 'SYNTHETIC_AUDIO' || provRaw === 'SYNTHETIC_DATA')
+              ? 'Sintetis'
+              : (provRaw || '--');
         const labels = {
-          1: stages[1]?.consentValid ? stages[1]?.datasetName || 'OK' : 'BLOKIR',
+          1: stages[1]?.consentValid ? stages[1]?.datasetName || 'OK' : 'Perlu Izin',
           2: stages[2]?.snrAfterDb != null ? `${stages[2].snrAfterDb} dB` : '--',
-          3: stages[3]?.dbfsAfter != null ? `${stages[3].dbfsAfter} dBFS` : '--',
-          4: stages[4]?.language ? `${stages[4].language.toUpperCase()}` : '--',
-          5: stages[5]?.dataProvenanceClass || '--',
-          6: stages[6]?.cosineSimilarityToProfileCentroid != null ? `sim ${stages[6].cosineSimilarityToProfileCentroid}` : '--',
+          3: researchOn
+            ? (stages[3]?.dbfsAfter != null ? `${stages[3].dbfsAfter} dBFS` : '--')
+            : (stages[3]?.peakAfter != null ? `Peak ${Math.round(stages[3].peakAfter * 100)}%` : 'Bersih'),
+          4: topicName,
+          5: provLabel,
+          6: stages[6]?.cosineSimilarityToProfileCentroid != null ? `${Math.round(stages[6].cosineSimilarityToProfileCentroid * 100)}% cocok` : '--',
           7: stages[7]?.humanEvaluation?.mosActual ? `MOS ${stages[7].humanEvaluation.mosActual}` : 'Uji/Jujur',
-          8: verdict,
-          9: stages[9]?.splCalibrated ? `${stages[9].splDb} dB` : (stages[9]?.dbfs != null ? `${stages[9].dbfs} dBFS` : '--'),
+          8: verdictLabel,
+          9: stages[9]?.splCalibrated
+            ? `${stages[9].splDb} dB SPL`
+            : (researchOn && stages[9]?.dbfs != null ? `${stages[9].dbfs} dBFS` : (stages[9]?.asrConfidence != null ? `ASR ${Math.round(stages[9].asrConfidence * 100)}%` : '--')),
         };
         for (let i = 1; i <= 9; i += 1) {
           const el = document.getElementById(`stBadge${i}`);
@@ -3996,10 +4025,16 @@
                 syncAudioControlStates();
               }
               if (dubTelemetryBarEl) {
-                const splStr = d.splCalibrated && d.calibratedSplDb != null
-                  ? `${d.calibratedSplDb} dB SPL`
-                  : `N/A (${d.dbfs} dBFS, belum dikalibrasi)`;
-                dubTelemetryBarEl.textContent = `SPL User: ${splStr} | Entropy Beban: ${d.entropyBebanBefore} -> ${d.entropyBebanAfter} | SNR: ${d.snrAfterDb} dB (+${d.snrGainDb}) | Kejernihan: ${d.clarityScore}% | Latensi Worker: ${d.latencyMs} ms`;
+                const topicLabel = d.intonationTopic?.predictedTopicLabel || 'Umum';
+                const contourLabel = d.intonationTopic?.intonationTesting?.contour || 'Stabil';
+                if (studioResearchModeToggleEl?.checked) {
+                  const splStr = d.splCalibrated && d.calibratedSplDb != null
+                    ? `${d.calibratedSplDb} dB SPL`
+                    : `N/A (${d.dbfs} dBFS, belum dikalibrasi)`;
+                  dubTelemetryBarEl.textContent = `SPL: ${splStr} | Entropy Beban: ${d.entropyBebanBefore} -> ${d.entropyBebanAfter} | SNR: ${d.snrAfterDb} dB (+${d.snrGainDb}) | Kejernihan: ${d.clarityScore}% | Kategori: ${topicLabel} (${contourLabel}) | Proses: ${d.latencyMs} ms`;
+                } else {
+                  dubTelemetryBarEl.textContent = `Kejernihan: ${d.clarityScore}% | SNR: ${d.snrAfterDb} dB (+${d.snrGainDb}) | Intonasi: ${contourLabel} | Kategori Topik: ${topicLabel} | Waktu: ${d.latencyMs} ms`;
+                }
               }
               updateTelemetryDisplay();
               return;
@@ -4040,14 +4075,14 @@
       function callVoiceWorkerAsync(type, payload, timeoutMs = 15000) {
         initQcVoiceWorker();
         if (!qcVoiceWorker) {
-          return Promise.reject(new Error('Web Worker tidak tersedia.'));
+          return Promise.reject(new Error('Pemroses audio latar tidak tersedia di browser ini.'));
         }
         const requestId = `vr-${Date.now()}-${++workerRequestSeq}`;
         return new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
             if (pendingWorkerRequests.has(requestId)) {
               pendingWorkerRequests.delete(requestId);
-              reject(new Error('Timeout pemrosesan Web Worker Audio.'));
+              reject(new Error('Batas waktu pemrosesan audio terlampaui.'));
             }
           }, timeoutMs);
           pendingWorkerRequests.set(requestId, {
@@ -4154,8 +4189,8 @@
             }
           }, 650);
 
-          if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Aktif (EN/ID + QC)';
-          showStatusMessage('Deteksi suara aktif (EN/ID + QC Worker filter dialek Jawa/Sunda/daerah).', 'success');
+          if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Aktif (EN/ID)';
+          showStatusMessage('Deteksi suara aktif (Bahasa Indonesia & Inggris dengan penyaring dialek daerah).', 'success');
         } catch (err) {
           voiceMicActive = false;
           if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Mati';
@@ -4439,15 +4474,15 @@
             };
             try { dubSpeechRec.start(); } catch {}
           } else if (studioAsrResultBarEl) {
-            studioAsrResultBarEl.textContent = 'ASR Real-Time: UNAVAILABLE di browser ini — gunakan naskah manual atau manifes dataset.';
+            studioAsrResultBarEl.textContent = 'Transkripsi Langsung: Tidak tersedia di browser ini — gunakan naskah manual atau manifes dataset.';
           }
 
           dubRecorderActive = true;
-          if (recStatusValEl) recStatusValEl.textContent = usedWorklet ? 'Merekam (AudioWorklet)' : 'Merekam (AudioContext)';
-          if (processStatusValEl) processStatusValEl.textContent = 'Streaming Worker Aktif';
+          if (recStatusValEl) recStatusValEl.textContent = 'Sedang Merekam';
+          if (processStatusValEl) processStatusValEl.textContent = 'Memproses Suara Langsung';
           if (dubRecordBtn) dubRecordBtn.textContent = 'Sedang Merekam...';
           syncAudioControlStates();
-          showStatusMessage('Merekam sulih suara real-time via AudioWorklet/AudioContext + Web Worker...', 'success');
+          showStatusMessage('Merekam suara secara langsung di perangkat Anda...', 'success');
         } catch (err) {
           dubRecorderActive = false;
           if (recStatusValEl) recStatusValEl.textContent = 'Izin Ditolak / Gagal';
@@ -4648,7 +4683,7 @@
         try {
           let workerResult = null;
           if (currentRawFloatSamples && currentRawFloatSamples.length >= 160) {
-            if (processStatusValEl) processStatusValEl.textContent = 'Memproses STFT 9-Tahap (Worker)...';
+            if (processStatusValEl) processStatusValEl.textContent = 'Menganalisis Suara...';
             workerResult = await callVoiceWorkerAsync('PROCESS_NINE_STAGE_AUDIO', {
               samples: Array.from(currentRawFloatSamples),
               sampleRateHz: currentAudioSampleRate,
@@ -4682,12 +4717,28 @@
             const elInfo = workerResult.entropyAndLoad?.informationEntropy || {};
             const cmp = workerResult.comparisonMetrics || {};
             const lat = workerResult.latencyMetrics || {};
+            const st4 = workerResult.stages?.[4] || {};
+            const topicTxt = st4.voiceTopicLabel || 'Umum & Berita';
+            const contourTxt = st4.intonationTesting?.contour || 'Stabil';
+            const confProb = st4.voiceTopicConfidence ?? (st4.voiceTopicPosteriors && st4.voiceTopicClass ? st4.voiceTopicPosteriors[st4.voiceTopicClass] : null);
+            const confPct = confProb != null ? `${Math.round(Number(confProb) * 100)}%` : '--';
             if (dubTelemetryBarEl) {
-              const splTxt = workerResult.stages?.[9]?.splDisplayText || 'N/A';
-              dubTelemetryBarEl.textContent = `SPL User: ${splTxt} | Entropy Beban: ${elInfo.entropyLoadIndex ?? 'N/A'} | SNR: ${cmp.snrAfterDb ?? 'N/A'} dB (+${cmp.snrGainDb ?? 0}) | Kejernihan: ${cmp.qualityScore ?? 'N/A'}% | Latensi Worker: ${lat.T_processing_ms ?? 'N/A'} ms (RTF ${lat.RTF ?? 'N/A'})`;
+              if (studioResearchModeToggleEl?.checked) {
+                const splTxt = workerResult.stages?.[9]?.splDisplayText || 'N/A';
+                dubTelemetryBarEl.textContent = `SPL: ${splTxt} | Entropy Beban: ${elInfo.entropyLoadIndex ?? 'N/A'} | SNR: ${cmp.snrAfterDb ?? 'N/A'} dB (+${cmp.snrGainDb ?? 0}) | Kejernihan: ${cmp.qualityScore ?? 'N/A'}% | Topik: ${topicTxt} (${confPct}) | Waktu: ${lat.T_processing_ms ?? 'N/A'} ms (RTF ${lat.RTF ?? 'N/A'})`;
+              } else {
+                dubTelemetryBarEl.textContent = `Kejernihan: ${cmp.qualityScore ?? 'N/A'}% | SNR: ${cmp.snrAfterDb ?? 'N/A'} dB (+${cmp.snrGainDb ?? 0}) | Intonasi: ${contourTxt} | Topik Lafal: ${topicTxt} (${confPct}) | Proses: ${lat.T_processing_ms ?? 'N/A'} ms`;
+              }
+            }
+            if (studioAsrResultBarEl) {
+              const asrTxt = workerResult.stages?.[9]?.transcript || transcript || '(audio tanpa teks)';
+              studioAsrResultBarEl.textContent = `Topik Lafal: ${topicTxt} (${confPct}) · Intonasi: ${contourTxt} · Teks: "${asrTxt}"`;
             }
             recordStructuredStudioHistory(workerResult, activeVoiceSource, dataset, profileChoice);
-            if (processStatusValEl) processStatusValEl.textContent = workerResult.stages?.[8]?.verdict || 'Selesai';
+            const verdictRaw = workerResult.stages?.[8]?.verdict || 'Selesai';
+            if (processStatusValEl) {
+              processStatusValEl.textContent = verdictRaw === 'PASS' ? 'Lulus Pemeriksaan' : verdictRaw === 'REJECT' ? 'Perlu Izin / Rekam Ulang' : verdictRaw === 'REVIEW' ? 'Perlu Ditinjau' : 'Selesai';
+            }
           }
 
           let apiData = null;
@@ -4713,6 +4764,14 @@
             ? {
                 recordMetadata: studioHistoryRecords[0] || null,
                 profile: workerResult.profile,
+                intonationAndTopic: workerResult.stages?.[4]?.intonationTesting ? {
+                  topicId: workerResult.stages[4].voiceTopicClass,
+                  topicLabel: workerResult.stages[4].voiceTopicLabel,
+                  confidence: workerResult.stages[4].voiceTopicConfidence ?? (workerResult.stages[4].voiceTopicPosteriors && workerResult.stages[4].voiceTopicClass ? workerResult.stages[4].voiceTopicPosteriors[workerResult.stages[4].voiceTopicClass] : null),
+                  classPosteriors: workerResult.stages[4].voiceTopicPosteriors,
+                  intonationTesting: workerResult.stages[4].intonationTesting,
+                  probabilisticMetrics: workerResult.stages[4].probabilisticMetrics,
+                } : null,
                 stages_1_to_9: workerResult.stages,
                 entropyAndComputationalLoad: workerResult.entropyAndLoad,
                 latencyDecomposition: workerResult.latencyMetrics,
@@ -4726,14 +4785,21 @@
 
           if (dubPipelineSummaryEl) {
             dubPipelineSummaryEl.textContent = JSON.stringify(displayObj, null, 2);
-            dubPipelineSummaryEl.classList.add('visible');
+            dubPipelineSummaryEl.hidden = !Boolean(studioResearchModeToggleEl?.checked);
+            dubPipelineSummaryEl.classList.toggle('visible', Boolean(studioResearchModeToggleEl?.checked));
           }
           syncAudioControlStates();
           await searchSlrPublicCatalog();
-          if (workerResult?.stages?.[8]?.trainingBlocked) {
-            showStatusMessage(`Pelatihan diblokir oleh QC Worker (${workerResult.stages[8].verdict}: ${workerResult.stages[8].reasons.join(', ')}).`, 'error');
+          if (!consentOk || workerResult?.stages?.[8]?.trainingBlocked) {
+            const reasons = Array.isArray(workerResult?.stages?.[8]?.reasons) ? workerResult.stages[8].reasons : [];
+            if (!consentOk || reasons.includes('INVALID_OR_MISSING_CONSENT')) {
+              showStatusMessage('Silakan centang persetujuan pemrosesan suara terlebih dahulu sebelum memulai analisis dan pelatihan.', 'error');
+            } else {
+              showStatusMessage('Rekaman suara belum memenuhi standar kejernihan (terlalu pelan atau terlalu bising). Silakan coba rekam ulang.', 'error');
+            }
           } else {
-            showStatusMessage('Pemrosesan 9 tahap + QC Worker + Entropy Beban selesai.', 'success');
+            const doneTopic = workerResult?.stages?.[4]?.voiceTopicLabel;
+            showStatusMessage(doneTopic ? `Pemrosesan suara selesai. Kategori lafal terdeteksi: ${doneTopic}.` : 'Pemrosesan suara dan pemeriksaan mutu selesai.', 'success');
           }
         } catch (err) {
           if (processStatusValEl) processStatusValEl.textContent = 'Galat Proses';
@@ -4902,10 +4968,20 @@
       if (dubDownloadWavBtn) dubDownloadWavBtn.addEventListener('click', downloadCleanDubbingWav);
       if (dubTrain9StageBtn) dubTrain9StageBtn.addEventListener('click', runNineStageCustomTraining);
       if (studioResearchModeToggleEl && studioResearchFieldsetEl) {
+        const techMetaEl = document.getElementById('technicalTelemetryMeta');
+        const techGroupEl = document.getElementById('technicalTelemetryGroup');
         const applyResearchToggle = () => {
           const on = Boolean(studioResearchModeToggleEl.checked);
           studioResearchFieldsetEl.disabled = !on;
           studioResearchFieldsetEl.classList.toggle('collapsed', !on);
+          if (techMetaEl) techMetaEl.hidden = !on;
+          if (techGroupEl) techGroupEl.hidden = !on;
+          if (studioHistoryBarEl) studioHistoryBarEl.hidden = !on;
+          if (dubPipelineSummaryEl) {
+            dubPipelineSummaryEl.hidden = !on;
+            dubPipelineSummaryEl.classList.toggle('visible', on && Boolean(dubPipelineSummaryEl.textContent.trim()));
+          }
+          if (latestNineStageResult) renderNineStageBadges(latestNineStageResult);
         };
         studioResearchModeToggleEl.addEventListener('change', applyResearchToggle);
         applyResearchToggle();

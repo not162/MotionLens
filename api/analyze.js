@@ -22,6 +22,7 @@ import { runDeepPatternDetectionPipeline } from '../lib/ml/deepPatternDetector.j
 import { runKvCacheSuiteUnified } from '../lib/kv/kvCacheSuite.js';
 import { screenVoiceWithQcWorker } from '../lib/voice/qcVoiceFilter.js';
 import { getLatestVoicePipelineSummary, ingestVoiceLabelText } from '../lib/voice/voicePipeline.js';
+import { classifyIntonationAndVoiceTopic, VOICE_TOPIC_CLASSES } from '../lib/voice/audioDspCore.js';
 import { getHumanoidCsvStats, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import {
   SECURITY_HEADERS,
@@ -131,6 +132,24 @@ const GROQ_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'analyze_voice_intonation_and_topic',
+      description:
+        'Mengukur intonasi lafal suara (deterministik + probabilistik) dan mengklasifikasikan ke 4 kelas topik: news_general_umum_sosialita, stem_science_tech, humor_society_fantasy_music, political_law_rights.',
+      parameters: {
+        type: 'object',
+        properties: {
+          transcript: { type: 'string' },
+          f0MeanHz: { type: 'number' },
+          f0StdHz: { type: 'number' },
+          centroidHz: { type: 'number' },
+          speakingRateSps: { type: 'number' },
+        },
+      },
+    },
+  },
 ];
 
 function createJsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -219,6 +238,22 @@ function executeToolCall(name, rawArgs) {
     });
   }
 
+  if (name === 'analyze_voice_intonation_and_topic') {
+    const m = Number(args.f0MeanHz ?? 165);
+    const sd = Math.max(4, Number(args.f0StdHz ?? 20));
+    const f0Series = args.f0MeanHz != null || args.f0StdHz != null ? [-2, -1, 0, 1, 2].map((k) => Math.max(60, m + k * sd * 0.55)) : [];
+    const res = classifyIntonationAndVoiceTopic({
+      transcript: String(args.transcript || ''),
+      f0Series,
+      spectralCentroidHz: args.centroidHz != null ? Number(args.centroidHz) : undefined,
+      speakingRate: args.speakingRateSps != null ? Number(args.speakingRateSps) : undefined,
+    });
+    return {
+      ...res,
+      supportedClasses: VOICE_TOPIC_CLASSES.map((c) => c.id),
+    };
+  }
+
   return { error: `Tool tidak dikenal: ${name}` };
 }
 
@@ -290,11 +325,31 @@ async function runGroqAnalysis(metricsBody) {
     });
   }
   const voicePipeline = getLatestVoicePipelineSummary();
+  const voiceAc = voiceMetricsInput?.acoustic || {};
+  const voiceF0Mean = voiceAc.f0MeanHz != null ? Number(voiceAc.f0MeanHz) : null;
+  const voiceF0Std = voiceAc.f0StdHz != null ? Number(voiceAc.f0StdHz) : 18;
+  const voiceIntonationTopic = classifyIntonationAndVoiceTopic({
+    transcript: voiceMetricsInput?.transcript || metricsBody.transcript || '',
+    samples: Array.isArray(voiceMetricsInput?.pcmSamples) ? voiceMetricsInput.pcmSamples : null,
+    f0Series: Array.isArray(voiceAc.f0Contour)
+      ? voiceAc.f0Contour
+      : voiceF0Mean != null
+        ? [-2, -1, 0, 1, 2].map((k) => Math.max(60, voiceF0Mean + k * voiceF0Std * 0.55))
+        : [],
+    spectralCentroidHz: voiceAc.centroidHz != null ? Number(voiceAc.centroidHz) : undefined,
+    speakingRate: voiceAc.speakingRateSps != null ? Number(voiceAc.speakingRateSps) : undefined,
+  });
   const enrichedBody = {
     ...metricsBody,
     rustBridgeVerifiedScore: rustPreAiBridge.verifiedScore,
     rustBridgeDigest: rustPreAiBridge.bridgeDigest,
     gpt4LoopedNextPattern: triRuntimeHybrid.predictedNextPattern.tokenLabel,
+    voiceIntonationTopic: {
+      predictedTopicId: voiceIntonationTopic.predictedTopicId,
+      predictedTopicLabel: voiceIntonationTopic.predictedTopicLabel,
+      confidence: voiceIntonationTopic.confidence,
+      intonationTesting: voiceIntonationTopic.intonationTesting,
+    },
     deepPatternSummary: {
       cooccurrencePatterns: deepPatternVerification.cooccurrencePatterns,
       meanDlConfidenceGain: deepPatternVerification.meanDlConfidenceGain,
@@ -394,6 +449,7 @@ async function runGroqAnalysis(metricsBody) {
       deepPatternDetection: deepPatternVerification,
       voiceQc: voiceQcSummary,
       voicePipeline,
+      voiceIntonationTopic,
       humanoidCsvStats: getHumanoidCsvStats(),
       inference: loopedEval,
     };

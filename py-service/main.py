@@ -28,6 +28,7 @@ from kv_cache_suite import (  # noqa: E402
 )
 from voice_9stage_entropy import (  # noqa: E402
     analyze_intonation_and_topic_python,
+    evaluate_suwiki_csv_math_python,
     run_ntp_mtp_rl_continuous_batch_python,
     run_voice_9stage_python,
     search_public_slr_datasets_python,
@@ -71,6 +72,7 @@ def py_health():
 
 
 @app.get("/api/py/kv-benchmark")
+@app.post("/api/py/kv-benchmark")
 def py_kv_benchmark():
     suite = run_full_kv_cache_suite({})
     rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/kv", {"mode": "kv_suite"})
@@ -80,24 +82,26 @@ def py_kv_benchmark():
     }
 
 
+@app.get("/api/py/kv-optimize")
+def py_kv_optimize_get(budget: int = 256):
+    return run_full_kv_cache_suite({"totalBudget": budget})
+
+
 @app.post("/api/py/kv-optimize")
 async def py_kv_optimize(request: Request):
     body = await request.json() if (await request.body()) else {}
     return run_full_kv_cache_suite(body)
 
 
-@app.post("/api/py/humanoid-targets")
-async def py_humanoid_targets(request: Request):
-    body = await request.json() if (await request.body()) else {}
-    hazard_state = str(body.get("hazardState", "SAFE")).upper()
-    hand_speed = max(0.0, float(body.get("handSpeedNormSec", 0.1)))
-    distress = max(0.0, min(1.0, float(body.get("voiceDistress", 0.0))))
-    nose_x = max(0.0, min(1.0, float(body.get("faceNoseX", 0.5))))
-
+@app.get("/api/py/humanoid-targets")
+def py_humanoid_targets_get(hazardState: str = "SAFE", handSpeedNormSec: float = 0.1, voiceDistress: float = 0.0, faceNoseX: float = 0.5):
+    hazard_state = str(hazardState).upper()
+    hand_speed = max(0.0, float(handSpeedNormSec))
+    distress = max(0.0, min(1.0, float(voiceDistress)))
+    nose_x = max(0.0, min(1.0, float(faceNoseX)))
     arm_speed = 0.0 if hazard_state == "E_STOP" else max(0.2, min(1.0, 0.88 - hand_speed * 0.65 - distress * 0.35))
     gripper_comp = min(1.0, max(0.15, 0.68 + distress * 0.28 + (0.12 if hazard_state == "E_STOP" else 0.0)))
     head_yaw = max(-1.0, min(1.0, (nose_x - 0.5) * 2.0))
-
     return {
         "runtime": "python-fastapi",
         "targetArmSpeedScale": round(arm_speed, 4),
@@ -105,6 +109,30 @@ async def py_humanoid_targets(request: Request):
         "targetHeadYawNorm": round(head_yaw, 4),
         "kvAllocation": ada_kv_adaptive_budget(),
     }
+
+
+@app.post("/api/py/humanoid-targets")
+async def py_humanoid_targets(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    return py_humanoid_targets_get(
+        hazardState=body.get("hazardState", "SAFE"),
+        handSpeedNormSec=float(body.get("handSpeedNormSec", 0.1)),
+        voiceDistress=float(body.get("voiceDistress", 0.0)),
+        faceNoseX=float(body.get("faceNoseX", 0.5)),
+    )
+
+
+@app.get("/api/py/suwiki-metrics")
+def py_suwiki_metrics_get(nlls: str = ""):
+    parsed = [float(x) for x in nlls.split(",") if x.strip()] if nlls.strip() else None
+    return evaluate_suwiki_csv_math_python(parsed)
+
+
+@app.post("/api/py/suwiki-metrics")
+async def py_suwiki_metrics_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    nlls = body.get("nlls") if isinstance(body.get("nlls"), list) else None
+    return evaluate_suwiki_csv_math_python(nlls)
 
 
 @app.get("/api/py/voice-studio")

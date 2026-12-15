@@ -59,13 +59,59 @@ fn handle_score(body: &Value) -> Value {
     })
 }
 
+fn decode_query_param_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = u8::from_str_radix(&raw[i + 1..i + 3], 16) {
+                out.push(hex as char);
+                i += 3;
+                continue;
+            }
+            out.push('%');
+            i += 1;
+        } else {
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+    }
+    out
+}
+
 fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) {
-    let path = raw_path.split('?').next().unwrap_or("/");
-    let payload: Value = if body_str.trim().is_empty() {
+    let mut parts = raw_path.splitn(2, '?');
+    let path = parts.next().unwrap_or("/");
+    let query_str = parts.next().unwrap_or("");
+    let mut payload: Value = if body_str.trim().is_empty() {
         json!({})
     } else {
         serde_json::from_str(body_str).unwrap_or_else(|_| json!({}))
     };
+    if !query_str.is_empty() {
+        if let Some(obj) = payload.as_object_mut() {
+            for pair in query_str.split('&') {
+                if let Some((k, v)) = pair.split_once('=') {
+                    let key = decode_query_param_value(k);
+                    if obj.contains_key(&key) {
+                        continue;
+                    }
+                    let val_str = decode_query_param_value(v);
+                    if let Ok(u) = val_str.parse::<u64>() {
+                        obj.insert(key, json!(u));
+                    } else if let Ok(f) = val_str.parse::<f64>() {
+                        obj.insert(key, json!(f));
+                    } else {
+                        obj.insert(key, json!(val_str));
+                    }
+                }
+            }
+        }
+    }
 
     if path == "/_vercel/ping" || path == "/" || path == "/api/rust/health" {
         return (

@@ -114,6 +114,11 @@ function handleAction(action, rawParams) {
         regressionCheck: 'GET /api/rl?action=regression&algo=ppo&seed=42',
         exportRustData: 'GET /api/rl?action=export_rust_data&algo=world_model_mbpo&seed=42',
         taxonomy: 'GET /api/rl?action=taxonomy&labels=person,ballpoint,apple,cat',
+        suwikiCorpus: 'GET /api/rl?action=suwiki_corpus',
+        suwikiTrainAudio: 'POST /api/rl {"action":"suwiki_train_audio","transcript":"..."}',
+        ntpMtpBatch: 'GET /api/rl?action=continuous_batch_step&concurrentUsers=32',
+        securityAudit: 'GET /api/rl?action=security_audit',
+        privacyPurge: 'GET /api/rl?action=privacy_purge',
       },
       rustCliPipeExample:
         'curl -s "https://<domain>/api/rl?action=export_rust_data&algo=world_model_mbpo" | cargo run -- -',
@@ -631,47 +636,7 @@ export default {
 
     if (request.method === 'GET') {
       const action = url.searchParams.get('action') || 'overview';
-      const params = {
-        seed: url.searchParams.get('seed'),
-        algo: url.searchParams.get('algo'),
-        labels: url.searchParams.get('labels'),
-        budget: url.searchParams.get('budget'),
-        good: url.searchParams.get('good'),
-        bad: url.searchParams.get('bad'),
-        f: url.searchParams.get('f'),
-        polarity: url.searchParams.get('polarity'),
-        score: url.searchParams.get('score'),
-        person: url.searchParams.get('person'),
-        hand: url.searchParams.get('hand'),
-        fruit: url.searchParams.get('fruit'),
-        living: url.searchParams.get('living'),
-        object: url.searchParams.get('object'),
-        motion: url.searchParams.get('motion'),
-        hands: url.searchParams.get('hands'),
-        luma: url.searchParams.get('luma'),
-        std: url.searchParams.get('std'),
-        width: url.searchParams.get('width'),
-        height: url.searchParams.get('height'),
-        epochs: url.searchParams.get('epochs'),
-        episodes: url.searchParams.get('episodes'),
-        text: url.searchParams.get('text'),
-        strict: url.searchParams.get('strict'),
-        locale: url.searchParams.get('locale'),
-        rms: url.searchParams.get('rms'),
-        zcr: url.searchParams.get('zcr'),
-        snrDb: url.searchParams.get('snrDb'),
-        q: url.searchParams.get('q'),
-        query: url.searchParams.get('query'),
-        dataset: url.searchParams.get('dataset'),
-        includeCustom: url.searchParams.get('includeCustom'),
-        noiseAlpha: url.searchParams.get('noiseAlpha'),
-        record: url.searchParams.get('record'),
-        format: url.searchParams.get('format'),
-        concurrentUsers: url.searchParams.get('concurrentUsers'),
-        users: url.searchParams.get('users'),
-        transcript: url.searchParams.get('transcript'),
-        clarityScore: url.searchParams.get('clarityScore'),
-      };
+      const params = Object.fromEntries(url.searchParams.entries());
       if (action === 'humanoid_csv' && params.format === 'csv') {
         const csvText = exportHumanoidTrainingCsv({ limit: 512 });
         return new Response(csvText, {

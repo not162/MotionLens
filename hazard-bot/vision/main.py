@@ -23,12 +23,17 @@ from safety_core import evaluate_multisensor_safety_python  # noqa: E402
 from voice_qc import screen_voice_python  # noqa: E402
 from voice_9stage import PUBLIC_SLR_PROMPTS, evaluate_voice_9stage_hazard_python  # noqa: E402
 
-FACE_CASCADE = cv2.CascadeClassifier(
-    os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
-)
-EYE_CASCADE = cv2.CascadeClassifier(
-    os.path.join(cv2.data.haarcascades, "haarcascade_eye.xml")
-)
+_CASCADE_CLS = getattr(cv2, "CascadeClassifier", None)
+if _CASCADE_CLS is not None and hasattr(cv2, "data"):
+    FACE_CASCADE = _CASCADE_CLS(
+        os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+    )
+    EYE_CASCADE = _CASCADE_CLS(
+        os.path.join(cv2.data.haarcascades, "haarcascade_eye.xml")
+    )
+else:
+    FACE_CASCADE = None
+    EYE_CASCADE = None
 
 app = FastAPI()
 
@@ -68,7 +73,20 @@ def decode_b64_image(raw_b64: str) -> np.ndarray:
 
 def extract_embedding_and_face_meta(frame: np.ndarray) -> dict:
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(48, 48))
+    if FACE_CASCADE is not None:
+        faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(48, 48))
+    else:
+        # OpenCV 5.x fallback: deteksi kandidat wajah YCrCb + kontur elips bertekstur (fail-closed untuk frame polos/tanpa wajah)
+        ycrcb = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+        skin_mask = cv2.inRange(ycrcb, np.array([30, 133, 77], dtype=np.uint8), np.array([245, 173, 127], dtype=np.uint8))
+        contours, _ = cv2.findContours(skin_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        faces = []
+        for cnt in contours:
+            cx, cy, cw, ch = cv2.boundingRect(cnt)
+            if cw >= 48 and ch >= 48 and 0.6 <= (float(cw) / float(ch)) <= 1.5:
+                sub = gray[cy : cy + ch, cx : cx + cw]
+                if float(np.std(sub)) >= 14.0:
+                    faces.append((cx, cy, cw, ch))
 
     if len(faces) == 0:
         return {"ok": False, "error": "Wajah tidak terdeteksi (kemungkinan terhalang APD atau pencahayaan kurang)."}
@@ -80,7 +98,18 @@ def extract_embedding_and_face_meta(frame: np.ndarray) -> dict:
     roi_eq = cv2.equalizeHist(cv2.resize(roi, (64, 64), interpolation=cv2.INTER_AREA))
 
     upper_roi = roi[0 : max(1, int(h * 0.6)), :]
-    eyes = EYE_CASCADE.detectMultiScale(upper_roi, scaleFactor=1.1, minNeighbors=3, minSize=(14, 14))
+    if EYE_CASCADE is not None:
+        eyes = EYE_CASCADE.detectMultiScale(upper_roi, scaleFactor=1.1, minNeighbors=3, minSize=(14, 14))
+    else:
+        uh, uw = upper_roi.shape
+        left_eye = upper_roi[int(uh * 0.2):int(uh * 0.7), int(uw * 0.15):int(uw * 0.45)]
+        right_eye = upper_roi[int(uh * 0.2):int(uh * 0.7), int(uw * 0.55):int(uw * 0.85)]
+        eye_count = 0
+        if left_eye.size > 0 and float(np.std(left_eye)) >= 10.0:
+            eye_count += 1
+        if right_eye.size > 0 and float(np.std(right_eye)) >= 10.0:
+            eye_count += 1
+        eyes = [0] * eye_count
 
     gx = cv2.Sobel(roi_eq, cv2.CV_32F, 1, 0, ksize=3)
     gy = cv2.Sobel(roi_eq, cv2.CV_32F, 0, 1, ksize=3)

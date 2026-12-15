@@ -292,14 +292,11 @@ func handleGoTelemetryIngest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Batas laju telemetri tercapai."})
 		return
 	}
-	raw, _ := io.ReadAll(io.LimitReader(r.Body, 32*1024))
-	var req map[string]interface{}
-	if len(bytes.TrimSpace(raw)) > 0 {
-		_ = json.Unmarshal(raw, &req)
+	raw := []byte{}
+	if r.Method == http.MethodPost {
+		raw, _ = io.ReadAll(io.LimitReader(r.Body, 32*1024))
 	}
-	if req == nil {
-		req = map[string]interface{}{}
-	}
+	req := decodeRequestMap(r, 32*1024, raw)
 
 	// ISO 27701: Pseudonimisasi IP klien + eviksi TTL 45 detik (retensi rendah)
 	ipRaw := r.Header.Get("x-forwarded-for")
@@ -360,6 +357,20 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodGet {
 		q := r.URL.Query()
+		if q.Get("action") == "translate_su" || q.Get("translateSu") != "" {
+			tr := strings.TrimSpace(q.Get("text"))
+			if tr == "" {
+				tr = strings.TrimSpace(q.Get("transcript"))
+			}
+			if tr == "" {
+				tr = strings.TrimSpace(q.Get("translateSu"))
+			}
+			if tr == "" {
+				tr = "Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia."
+			}
+			respondSundaneseTranslate(w, tr, nil)
+			return
+		}
 		if q.Get("action") == "taxonomy" {
 			parts := strings.Split(q.Get("labels"), ",")
 			writeJSON(w, http.StatusOK, classifyTaxonomyList(parts))
@@ -420,6 +431,21 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	var body map[string]interface{}
 	if err := json.Unmarshal(rawBody, &body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Body JSON tidak valid."})
+		return
+	}
+
+	if modeStr, _ := body["mode"].(string); modeStr == "sundanese_voice_translate" || body["action"] == "translate_su" {
+		tr, _ := body["transcript"].(string)
+		if tr == "" {
+			if t2, ok := body["text"].(string); ok {
+				tr = t2
+			}
+		}
+		if strings.TrimSpace(tr) == "" {
+			tr = "Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia."
+		}
+		acM, _ := body["acoustic"].(map[string]interface{})
+		respondSundaneseTranslate(w, tr, acM)
 		return
 	}
 
@@ -592,16 +618,28 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			reqPayload["reasoning_format"] = "parsed"
 		}
 		reqJson, _ := json.Marshal(reqPayload)
-		httpReq, _ := http.NewRequest(http.MethodPost, groqEndpoint, bytes.NewReader(reqJson))
-		httpReq.Header.Set("Content-Type", "application/json")
-		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-
-		resp, err := httpClient.Do(httpReq)
+		var resp *http.Response
+		var respBytes []byte
+		var err error
+		for attempt := 0; attempt < 2; attempt++ {
+			httpReq, _ := http.NewRequest(http.MethodPost, groqEndpoint, bytes.NewReader(reqJson))
+			httpReq.Header.Set("Content-Type", "application/json")
+			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+			resp, err = httpClient.Do(httpReq)
+			if err != nil {
+				break
+			}
+			respBytes, _ = io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusTooManyRequests && attempt == 0 {
+				time.Sleep(1600 * time.Millisecond)
+				continue
+			}
+			break
+		}
 		if err != nil {
 			break
 		}
-		respBytes, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
 
 		if resp.StatusCode != 200 {
 			aiCacheMu.Lock()

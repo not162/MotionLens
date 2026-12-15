@@ -12,9 +12,60 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
+
+func decodeRequestMap(r *http.Request, maxBytes int64, preReadBody []byte) map[string]interface{} {
+	out := map[string]interface{}{}
+	for k, vals := range r.URL.Query() {
+		if len(vals) == 0 {
+			continue
+		}
+		v := vals[0]
+		if f, err := strconv.ParseFloat(v, 64); err == nil && v != "" && !strings.ContainsAny(v, " \t") {
+			out[k] = f
+		} else {
+			out[k] = v
+		}
+	}
+	if r.Method == http.MethodPost {
+		raw := preReadBody
+		if len(raw) == 0 && r.Body != nil {
+			raw, _ = io.ReadAll(io.LimitReader(r.Body, maxBytes))
+		}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			var bodyMap map[string]interface{}
+			if err := json.Unmarshal(raw, &bodyMap); err == nil {
+				for k, v := range bodyMap {
+					out[k] = v
+				}
+			}
+		}
+	}
+	return out
+}
+
+func respondSundaneseTranslate(w http.ResponseWriter, transcript string, acMap map[string]interface{}) {
+	t0 := time.Now()
+	intonRes := classifyIntonationAndTopicGo(transcript, acMap, 0.24, 24.0, 0.16, 0.14)
+	translation, reasoning, degraded, modelUsed := runSundaneseGroqTranslate(transcript, intonRes)
+	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"runtime":            "golang",
+		"model":              modelUsed,
+		"sourceLanguage":     "su",
+		"targetLanguage":     "id",
+		"sundaneseText":      transcript,
+		"translationAndMean": translation,
+		"reasoning":          reasoning,
+		"degradedFallback":   degraded,
+		"intonationTopic":    intonRes,
+		"measuredLatencyMs":  elapsedMs,
+		"securityCompliance": map[string]interface{}{"owaspHeaders": true, "iso27701LowRetention": true, "rawAudioStored": false},
+	})
+}
 
 type SlrPromptItem struct {
 	ID                  string `json:"id"`
@@ -78,11 +129,14 @@ func clampF(v, lo, hi float64) float64 {
 }
 
 func handleGoSlrSearch(w http.ResponseWriter, r *http.Request) {
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	if q == "" {
-		q = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("query")))
+	req := decodeRequestMap(r, 64*1024, nil)
+	qRaw, _ := req["q"].(string)
+	if qRaw == "" {
+		qRaw, _ = req["query"].(string)
 	}
-	ds := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("dataset")))
+	q := strings.ToLower(strings.TrimSpace(qRaw))
+	dsRaw, _ := req["dataset"].(string)
+	ds := strings.ToUpper(strings.TrimSpace(dsRaw))
 	if ds == "" {
 		ds = "ALL"
 	}
@@ -126,14 +180,7 @@ func handleGoSlrSearch(w http.ResponseWriter, r *http.Request) {
 
 func handleGoVoicePipeline(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
-	var req map[string]interface{}
-	if r.Method == http.MethodPost {
-		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		_ = json.Unmarshal(raw, &req)
-	}
-	if req == nil {
-		req = map[string]interface{}{}
-	}
+	req := decodeRequestMap(r, 1<<20, nil)
 
 	ds, _ := req["dataset"].(string)
 	if ds == "" {
@@ -476,19 +523,10 @@ func callRustIntonationBridge(payload map[string]interface{}) (map[string]interf
 
 func handleGoVoiceIntonation(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
-	var req map[string]interface{}
-	if r.Method == http.MethodPost {
-		raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		_ = json.Unmarshal(raw, &req)
-	}
-	if req == nil {
-		req = map[string]interface{}{}
-	}
+	req := decodeRequestMap(r, 1<<20, nil)
 	transcript, _ := req["transcript"].(string)
 	if transcript == "" {
-		if qText := strings.TrimSpace(r.URL.Query().Get("transcript")); qText != "" {
-			transcript = qText
-		} else if t2, ok := req["text"].(string); ok {
+		if t2, ok := req["text"].(string); ok {
 			transcript = t2
 		}
 	}
@@ -628,7 +666,6 @@ func runSundaneseGroqTranslate(text string, intonation map[string]interface{}) (
 }
 
 func handleGoVoiceTranslate(w http.ResponseWriter, r *http.Request) {
-	t0 := time.Now()
 	allowed, rem := checkRateLimit(r, 12)
 	w.Header().Set("X-RateLimit-Limit", "12")
 	w.Header().Set("X-RateLimit-Remaining", fmt.Sprintf("%d", rem))
@@ -637,18 +674,8 @@ func handleGoVoiceTranslate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req map[string]interface{}
-	if r.Method == http.MethodPost {
-		raw, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
-		_ = json.Unmarshal(raw, &req)
-	}
-	if req == nil {
-		req = map[string]interface{}{}
-	}
+	req := decodeRequestMap(r, 64*1024, nil)
 	transcript, _ := req["transcript"].(string)
-	if transcript == "" {
-		transcript = strings.TrimSpace(r.URL.Query().Get("text"))
-	}
 	if transcript == "" {
 		if t2, ok := req["text"].(string); ok {
 			transcript = t2
@@ -659,23 +686,7 @@ func handleGoVoiceTranslate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	acMap, _ := req["acoustic"].(map[string]interface{})
-	intonRes := classifyIntonationAndTopicGo(transcript, acMap, 0.24, 24.0, 0.16, 0.14)
-	translation, reasoning, degraded, modelUsed := runSundaneseGroqTranslate(transcript, intonRes)
-	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"runtime":            "golang",
-		"model":              modelUsed,
-		"sourceLanguage":     "su",
-		"targetLanguage":     "id",
-		"sundaneseText":      transcript,
-		"translationAndMean": translation,
-		"reasoning":          reasoning,
-		"degradedFallback":   degraded,
-		"intonationTopic":    intonRes,
-		"measuredLatencyMs":  elapsedMs,
-		"securityCompliance": map[string]interface{}{"owaspHeaders": true, "iso27701LowRetention": true, "rawAudioStored": false},
-	})
+	respondSundaneseTranslate(w, transcript, acMap)
 }
 
 func buildContinuousBatchMetricsGo(users int, transcript string, clarityBase float64, kvSuite *FullKVSuiteResult, elapsedMs float64) map[string]interface{} {
@@ -749,17 +760,15 @@ func buildContinuousBatchMetricsGo(users int, transcript string, clarityBase flo
 
 func handleGoContinuousBatch(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
-	var req map[string]interface{}
-	if r.Method == http.MethodPost {
-		raw, _ := io.ReadAll(io.LimitReader(r.Body, 64*1024))
-		_ = json.Unmarshal(raw, &req)
-	}
-	if req == nil {
-		req = map[string]interface{}{}
-	}
+	req := decodeRequestMap(r, 64*1024, nil)
 	users := int(numFromMap(req, []string{"concurrentUsers", "users"}, 32))
 	clarity := numFromMap(req, []string{"clarityScore"}, 82.0)
 	transcript, _ := req["transcript"].(string)
+	if transcript == "" {
+		if t2, ok := req["text"].(string); ok {
+			transcript = t2
+		}
+	}
 	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
 	out := buildContinuousBatchMetricsGo(users, transcript, clarity, nil, elapsedMs)
 	writeBandwidthOptimizedJSON(w, r, http.StatusOK, out)

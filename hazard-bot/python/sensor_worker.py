@@ -12,12 +12,17 @@ import sys
 import cv2
 import numpy as np
 
-FACE_CASCADE = cv2.CascadeClassifier(
-    os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
-)
-EYE_CASCADE = cv2.CascadeClassifier(
-    os.path.join(cv2.data.haarcascades, "haarcascade_eye.xml")
-)
+_CASCADE_CLS = getattr(cv2, "CascadeClassifier", None)
+if _CASCADE_CLS is not None and hasattr(cv2, "data"):
+    FACE_CASCADE = _CASCADE_CLS(
+        os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_default.xml")
+    )
+    EYE_CASCADE = _CASCADE_CLS(
+        os.path.join(cv2.data.haarcascades, "haarcascade_eye.xml")
+    )
+else:
+    FACE_CASCADE = None
+    EYE_CASCADE = None
 
 
 def decode_b64_image(raw_b64: str) -> np.ndarray:
@@ -36,12 +41,24 @@ def decode_b64_image(raw_b64: str) -> np.ndarray:
 def extract_embedding_and_face_meta(frame: np.ndarray) -> dict:
     """Mendeteksi tepat satu wajah, mengekstrak vektor embedding ternormalisasi 128-dim dan metrik mata."""
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    faces = FACE_CASCADE.detectMultiScale(
-        gray,
-        scaleFactor=1.1,
-        minNeighbors=4,
-        minSize=(48, 48),
-    )
+    if FACE_CASCADE is not None:
+        faces = FACE_CASCADE.detectMultiScale(
+            gray,
+            scaleFactor=1.1,
+            minNeighbors=4,
+            minSize=(48, 48),
+        )
+    else:
+        ycrcb = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+        skin_mask = cv2.inRange(ycrcb, np.array([30, 133, 77], dtype=np.uint8), np.array([245, 173, 127], dtype=np.uint8))
+        contours, _ = cv2.findContours(skin_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        faces = []
+        for cnt in contours:
+            cx, cy, cw, ch = cv2.boundingRect(cnt)
+            if cw >= 48 and ch >= 48 and 0.6 <= (float(cw) / float(ch)) <= 1.5:
+                sub = gray[cy : cy + ch, cx : cx + cw]
+                if float(np.std(sub)) >= 14.0:
+                    faces.append((cx, cy, cw, ch))
 
     if len(faces) == 0:
         return {"ok": False, "error": "Wajah tidak terdeteksi (kemungkinan terhalang APD atau pencahayaan kurang)."}
@@ -54,7 +71,18 @@ def extract_embedding_and_face_meta(frame: np.ndarray) -> dict:
 
     # Deteksi mata pada bagian atas ROI wajah untuk mendukung pemeriksaan kedip (liveness).
     upper_roi = roi[0 : max(1, int(h * 0.6)), :]
-    eyes = EYE_CASCADE.detectMultiScale(upper_roi, scaleFactor=1.1, minNeighbors=3, minSize=(14, 14))
+    if EYE_CASCADE is not None:
+        eyes = EYE_CASCADE.detectMultiScale(upper_roi, scaleFactor=1.1, minNeighbors=3, minSize=(14, 14))
+    else:
+        uh, uw = upper_roi.shape
+        left_eye = upper_roi[int(uh * 0.2):int(uh * 0.7), int(uw * 0.15):int(uw * 0.45)]
+        right_eye = upper_roi[int(uh * 0.2):int(uh * 0.7), int(uw * 0.55):int(uw * 0.85)]
+        eye_count = 0
+        if left_eye.size > 0 and float(np.std(left_eye)) >= 10.0:
+            eye_count += 1
+        if right_eye.size > 0 and float(np.std(right_eye)) >= 10.0:
+            eye_count += 1
+        eyes = [0] * eye_count
 
     # Fitur intensitas 8x8 + magnitudo gradien Sobel 8x8 -> 128 dimensi, lalu normalisasi L2.
     gx = cv2.Sobel(roi_eq, cv2.CV_32F, 1, 0, ksize=3)
@@ -281,7 +309,7 @@ def dispatch(req: dict) -> dict:
 
 
 def main() -> int:
-    if FACE_CASCADE.empty() or EYE_CASCADE.empty():
+    if (FACE_CASCADE is not None and FACE_CASCADE.empty()) or (EYE_CASCADE is not None and EYE_CASCADE.empty()):
         sys.stderr.write("Kesalahan: gagal memuat classifier Haar OpenCV.\n")
         return 1
 

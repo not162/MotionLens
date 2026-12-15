@@ -245,29 +245,10 @@ export default {
 
     if (request.method === 'GET') {
       const action = String(url.searchParams.get('action') || 'overview').toLowerCase();
+      const queryParams = Object.fromEntries(url.searchParams.entries());
       const result = handleBridgeAction(action, {
-        activity: url.searchParams.get('activity'),
-        smoothness: url.searchParams.get('smoothness'),
-        frames: url.searchParams.get('frames'),
-        mean_flow_magnitude: url.searchParams.get('mean_flow_magnitude'),
-        motion: url.searchParams.get('motion'),
-        diff: url.searchParams.get('diff'),
-        classes: url.searchParams.get('classes'),
-        hands: url.searchParams.get('hands'),
-        hs: url.searchParams.get('hs'),
-        seed: url.searchParams.get('seed'),
-        luma: url.searchParams.get('luma'),
-        std: url.searchParams.get('std'),
-        epochs: url.searchParams.get('epochs'),
-        windowTokensUsed: url.searchParams.get('windowTokensUsed'),
-        upstreamStatus: url.searchParams.get('upstreamStatus'),
-        recent429Count: url.searchParams.get('recent429Count'),
+        ...queryParams,
         forceGc: url.searchParams.get('forceGc') === 'true',
-        q: url.searchParams.get('q'),
-        query: url.searchParams.get('query'),
-        dataset: url.searchParams.get('dataset'),
-        text: url.searchParams.get('text'),
-        transcript: url.searchParams.get('transcript'),
       });
       if (!result) {
         return jsonResponse({ error: `Aksi bridge GET tidak dikenal: ${action}` }, 400);

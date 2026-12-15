@@ -1016,3 +1016,96 @@ test('TEST T: Fitur Text-to-Speech, Voice, Kamera, Penyederhanaan Studio Audio &
   assert.equal(html.includes('min-height: 46px;'), false, 'Default button tidak boleh memiliki min-height 46px');
   assert.equal(html.includes('.hamburger-btn {\n      min-height: 44px;'), false, 'Hamburger button tidak boleh terlalu besar (44px)');
 });
+
+test('TEST U: Fine-Tuning & Pelatihan Audio + Deteksi Objek Real-Time Khusus Build Machine 2 Cores 8 GB RAM', async () => {
+  const { ingestAndFinetune2Core8Gb, compute2Core8GbBudget, resetRealtime2CoreTrainerForTest } = await import('../lib/ml/realtimeTrainer2Core.js');
+  const { default: bridgeHandler } = await import('../api/bridge.js');
+
+  resetRealtime2CoreTrainerForTest();
+
+  // 1. Verifikasi OOM Guard & Anggaran Memori 2 Cores / 8 GB RAM (8192 MB, batas kerja aman 6144 MB)
+  const okBudget = compute2Core8GbBudget({ cpuCores: 2, ramMb: 8192, microBatchSize: 4, imgsz: 320, requestedFullModelParamsM: 0 });
+  assert.equal(okBudget.machineSpec.cpuCores, 2);
+  assert.equal(okBudget.machineSpec.totalRamMb, 8192);
+  assert.equal(okBudget.memoryBudget.safeWorkingBudgetMb, 6144);
+  assert.equal(okBudget.memoryBudget.fits2Core8GbBudget, true);
+  assert.equal(okBudget.memoryBudget.fullBackboneOomGuardTriggered, false);
+  assert.ok(okBudget.memoryBudget.estimatedPeakWorkingMb < 60);
+
+  const blockedLarge = compute2Core8GbBudget({ cpuCores: 2, ramMb: 8192, requestedFullModelParamsM: 3000 });
+  assert.equal(blockedLarge.memoryBudget.fullBackboneOomGuardTriggered, true, 'Model penuh 3B param wajib diblokir OOM guard di mesin 2-core 8 GB');
+
+  // 2. Uji Fine-Tuning Online Node JS (Audio + Deteksi Objek Real-Time) & konvergensi loss
+  const nodeFt = ingestAndFinetune2Core8Gb({
+    audioSamples: [{ transcript: 'penelitian fisika kuantum dan algoritma komputer', rms: 0.23, snrDb: 25, noiseEntropy: 0.25 }],
+    visionSamples: [{ class: 'person', score: 0.9, bbox: [100, 40, 200, 320], motionPct: 16, handNear: 1 }],
+    epochs: 16,
+  });
+  assert.equal(nodeFt.ok, true);
+  assert.ok(nodeFt.audioFinetune.lossAfter < nodeFt.audioFinetune.lossBefore, 'Loss fine-tuning audio Node harus turun');
+  assert.ok(nodeFt.objectDetectionFinetune.lossAfter < nodeFt.objectDetectionFinetune.lossBefore, 'Loss fine-tuning deteksi objek Node harus turun');
+
+  // 3. Uji Python Engine nyata (PyTorch/NumPy 2 threads + SuWiki CSV + AdamW + tracemalloc)
+  const pyOut = JSON.parse(
+    execFileSync(
+      'python',
+      [
+        path.join(ROOT_DIR, 'python', 'finetune_2core_8gb.py'),
+        '--mode',
+        'both',
+        '--epochs',
+        '14',
+        '--batch-size',
+        '4',
+        '--imgsz',
+        '320',
+      ],
+      { encoding: 'utf8', timeout: 60000 }
+    ).trim()
+  );
+  assert.equal(pyOut.ok, true);
+  assert.equal(pyOut.resourceBudget.machineSpec.cpuCores, 2);
+  assert.equal(pyOut.resourceBudget.threadConfig.torchNumThreads, 2);
+  assert.equal(pyOut.resourceBudget.threadConfig.dataLoaderWorkers, 1);
+  assert.equal(pyOut.resourceBudget.memoryBudget.fits2Core8GbBudget, true);
+  assert.ok(pyOut.audioFinetune.lossAfter < pyOut.audioFinetune.lossBefore, 'Loss fine-tuning audio Python wajib turun');
+  assert.ok(pyOut.objectDetectionFinetune.lossAfter < pyOut.objectDetectionFinetune.lossBefore, 'Loss fine-tuning deteksi objek Python wajib turun');
+  assert.ok(pyOut.audioFinetune.peakPythonAllocMb < 128 && pyOut.objectDetectionFinetune.peakPythonAllocMb < 128);
+
+  // 4. Uji Endpoint /api/rl & /api/bridge (GET & POST finetune_2core_8gb)
+  const rlGet = await rlHandler.fetch(new Request('https://localhost/api/rl?action=finetune_2core_8gb&epochs=12'));
+  assert.equal(rlGet.status, 200);
+  const rlGetJson = await rlGet.json();
+  assert.equal(rlGetJson.ok, true);
+  assert.ok(rlGetJson.audioFinetune.lossAfter < rlGetJson.audioFinetune.lossBefore);
+
+  const brPost = await bridgeHandler.fetch(
+    new Request('https://localhost/api/bridge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'finetune_2core_8gb',
+        epochs: 12,
+        audioSamples: [{ transcript: 'undang undang hak sipil warga', rms: 0.2, snrDb: 21 }],
+        visionSamples: [{ class: 'apple', score: 0.82, motionPct: 10, handNear: 1 }],
+      }),
+    })
+  );
+  assert.equal(brPost.status, 200);
+  const brJson = await brPost.json();
+  assert.equal(brJson.rustVerifiedBridge.rustVerified, true);
+
+  // 5. Verifikasi rute Rust, Golang, Python FastAPI & integrasi real-time di index.html
+  const rustOpt = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'optimizer.rs'), 'utf8');
+  const rustMain = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'main.rs'), 'utf8');
+  const goVoice = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'voice_ai.go'), 'utf8');
+  const goMain = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'main.go'), 'utf8');
+  const pyMain = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'main.py'), 'utf8');
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.ok(rustOpt.includes('run_2core_8gb_finetune_guard_rust') && rustMain.includes('/api/rust/finetune-2core'));
+  assert.ok(goVoice.includes('handleGoFinetune2Core') && goMain.includes('/api/go/finetune-2core'));
+  assert.ok(pyMain.includes('/api/py/finetune-2core'));
+  assert.ok(html.includes('run2Core8GbFinetuneSync') && html.includes('id="finetune2CoreBtn"'));
+  const fieldsetIdx = html.indexOf('id="studioResearchFieldset" class="research-fieldset collapsed" disabled');
+  assert.ok(html.indexOf('id="finetune2CoreBtn"') > fieldsetIdx, 'Tombol teknis finetune 2-core 8 GB harus tetap terlipat di dalam studioResearchFieldset');
+});

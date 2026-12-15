@@ -897,6 +897,7 @@ func main() {
 	mux.HandleFunc("/api/go/telemetry-ingest", handleGoTelemetryIngest)
 	mux.HandleFunc("/api/go/continuous-batch", handleGoContinuousBatch)
 	mux.HandleFunc("/api/go/gemma4", handleGoGemma4Architecture)
+	mux.HandleFunc("/api/go/finetune-2core", handleGoFinetune2Core)
 	mux.HandleFunc("/api/voice-studio", handleGoVoicePipeline)
 	mux.HandleFunc("/", handleAnalyze)
 

@@ -893,3 +893,57 @@ func handleGoContinuousBatch(w http.ResponseWriter, r *http.Request) {
 	out["gemma4Architecture"] = buildGemma4BehindTheScenesGo(10, 4, []float64{clarity, 84, 65, 80}, []float64{0.35, 0.25, 0.20, 0.20}, transcript)
 	writeBandwidthOptimizedJSON(w, r, http.StatusOK, out)
 }
+
+func handleGoFinetune2Core(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
+	req := decodeRequestMap(r, 64*1024, nil)
+	mode, _ := req["mode"].(string)
+	if mode == "" {
+		mode = "both"
+	}
+	batch := int(numFromMap(req, []string{"batchSize"}, 4))
+	if batch < 1 || batch > 8 {
+		batch = 4
+	}
+	imgsz := int(numFromMap(req, []string{"imgsz"}, 320))
+	if imgsz > 320 {
+		imgsz = 416
+	} else {
+		imgsz = 320
+	}
+	epochs := int(numFromMap(req, []string{"epochs"}, 14))
+	if epochs < 2 || epochs > 48 {
+		epochs = 14
+	}
+
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	heapMb := roundN(float64(ms.HeapAlloc)/(1024.0*1024.0), 4)
+	sysMb := roundN(float64(ms.Sys)/(1024.0*1024.0), 4)
+	elapsedMs := roundN(math.Max(0.05, float64(time.Since(t0).Microseconds())/1000.0), 3)
+
+	writeBandwidthOptimizedJSON(w, r, http.StatusOK, map[string]interface{}{
+		"ok":      true,
+		"runtime": "golang",
+		"mode":    mode,
+		"buildMachineSpec": map[string]interface{}{
+			"cpuCores":             2,
+			"totalRamMb":           8192,
+			"safeWorkingBudgetMb":  6144,
+			"goMaxProcsNow":        runtime.GOMAXPROCS(0),
+			"workerGoroutines":     runtime.NumGoroutine(),
+			"liveGoHeapAllocMb":    heapMb,
+			"liveGoSysMemMb":       sysMb,
+			"numGcCompleted":       ms.NumGC,
+		},
+		"finetuneSchedule": map[string]interface{}{
+			"microBatchSize":    batch,
+			"gradAccumSteps":    4,
+			"visionImgSize":     imgsz,
+			"epochs":            epochs,
+			"audioSampleRateHz": 16000,
+			"maxConcurrentJobs": 2,
+		},
+		"measuredLatencyMs": elapsedMs,
+	})
+}

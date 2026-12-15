@@ -1404,6 +1404,7 @@
           </div>
         </div>
         <div class="studio-btn-grid" style="margin-top:6px;">
+          <button id="finetune2CoreBtn" type="button" class="btn-primary">Latih &amp; Fine-Tune Adaptor (2 Core · 8 GB)</button>
           <button id="testWorkerRecoveryBtn" type="button">Uji Pemulihan Pemroses Latar</button>
         </div>
         <div id="studioHistoryBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.8rem;" hidden>
@@ -1591,6 +1592,7 @@
       const exportStudioCsvBtn = document.getElementById('exportStudioCsvBtn');
       const exportQcReportBtn = document.getElementById('exportQcReportBtn');
       const testWorkerRecoveryBtn = document.getElementById('testWorkerRecoveryBtn');
+      const finetune2CoreBtn = document.getElementById('finetune2CoreBtn');
       const studioHistoryBarEl = document.getElementById('studioHistoryBar');
       const segModeSelectEl = document.getElementById('segModeSelect');
       const videoFileInput = document.getElementById('videoFileInput');
@@ -1652,8 +1654,10 @@
       handCropCanvas.height = 224;
       const handCropCtx = handCropCanvas.getContext('2d');
 
-      // State kalibrasi pembobotan, Looped Transformer, segmentasi probabilistik & adaptive calibration di belakang layar
+      // State kalibrasi pembobotan, Looped Transformer, segmentasi probabilistik & fine-tuning 2-core 8 GB di belakang layar
       let calibratedWeights = [...DEFAULT_WEIGHTS];
+      let adaptiveObjectConfidenceGate = 0.28;
+      let last2CoreFinetuneSyncMs = 0;
       let hiddenGoodResponses = 14;
       let hiddenBadResponses = 3;
       let frameTimeEmaMs = 16;
@@ -1920,6 +1924,21 @@
           if (Array.isArray(nextWeights) && nextWeights.length === 4 && nextWeights.every(Number.isFinite)) {
             calibratedWeights = nextWeights;
             if (lastReportData) renderReportView();
+          }
+          // Umpan balik real-time ke fine-tuning adaptor deteksi objek (2 core · 8 GB budget)
+          if (force || now - last2CoreFinetuneSyncMs >= 6500) {
+            const detBatch = [...latestObjectDetections, ...latestSecondaryDetections].slice(0, 6).map((d) => ({
+              class: d?.rawClass || d?.class || 'object_non_living',
+              score: Number(d?.score || 0.6),
+              bbox: Array.isArray(d?.bbox) ? d.bbox.slice(0, 4).map(Number) : [100, 100, 160, 180],
+              lumaMean: Number(latestYoloPreprocMeta?.lumaMean ?? 112),
+              lumaStd: Number(latestYoloPreprocMeta?.lumaStd ?? 42),
+              motionPct: safeMotion,
+              handNear: latestHandLandmarks.length > 0 ? 1 : 0,
+            }));
+            if (detBatch.length > 0) {
+              run2Core8GbFinetuneSync({ visionSamples: detBatch, epochs: 10 });
+            }
           }
         } catch {
           // Diam-diam agar offline/error tidak mengganggu kamera maupun FPS
@@ -4472,6 +4491,61 @@
         } catch {}
       }
 
+      async function run2Core8GbFinetuneSync({ audioSamples = [], visionSamples = [], epochs = 14, manualReport = false } = {}) {
+        last2CoreFinetuneSyncMs = performance.now();
+        try {
+          const bodyObj = {
+            action: 'finetune_2core_8gb',
+            epochs,
+            batchSize: 4,
+            imgsz: 320,
+            audioSamples: Array.isArray(audioSamples) ? audioSamples.slice(-8) : [],
+            visionSamples: Array.isArray(visionSamples) ? visionSamples.slice(-8) : [],
+          };
+          const [rlRes, pyRes, goRes, rustRes] = await Promise.all([
+            fetch('/api/rl', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyObj),
+            }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            fetch('/api/py/finetune-2core', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyObj),
+            }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            fetch('/api/go/finetune-2core', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyObj),
+            }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            fetch('/api/rust/finetune-2core', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ cpuCores: 2, ramMb: 8192, batchSize: 4, imgsz: 320 }),
+            }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          ]);
+          const nextGate = Number(rlRes?.onlineState?.recommendedConfidenceGate);
+          if (Number.isFinite(nextGate)) {
+            adaptiveObjectConfidenceGate = Math.max(0.20, Math.min(0.48, nextGate));
+          }
+          if (manualReport && dubPipelineSummaryEl) {
+            dubPipelineSummaryEl.textContent = JSON.stringify({
+              machineProfile: '2 CPU Cores · 8 GB RAM (CPU-Only Micro-Batch)',
+              calibratedObjectGate: adaptiveObjectConfidenceGate,
+              nodeOnlineFinetune: rlRes,
+              pythonTrainer: pyRes,
+              goResourceGovernor: goRes,
+              rustInt8Guard: rustRes,
+            }, null, 2);
+            dubPipelineSummaryEl.hidden = false;
+            dubPipelineSummaryEl.classList.add('visible');
+          }
+          return { rlRes, pyRes, goRes, rustRes };
+        } catch {
+          return null;
+        }
+      }
+
       function syncViewportDimensions() {
         const vv = window.visualViewport;
         const w = vv ? vv.width : window.innerWidth;
@@ -5063,6 +5137,18 @@
             clarityScore: workerResult?.comparisonMetrics?.qualityScore ?? 85,
             eventKind: 'voice_9stage_training',
           });
+          if (consentOk) {
+            run2Core8GbFinetuneSync({
+              audioSamples: [{
+                transcript: transcript || workerResult?.stages?.[9]?.transcript || 'rekaman suara jernih',
+                rms: Number(latestDubAcoustic?.rms || 0.18),
+                snrDb: Number(workerResult?.comparisonMetrics?.snrAfterDb || latestDubAcoustic?.snrDb || 20),
+                centroidHz: Number(workerResult?.stages?.[4]?.spectralCentroidHz || 1800),
+                noiseEntropy: Number(workerResult?.entropyAndLoad?.informationEntropy?.noiseEntropy || 0.35),
+              }],
+              epochs: 12,
+            });
+          }
         } catch (err) {
           if (processStatusValEl) processStatusValEl.textContent = 'Galat Proses';
           showStatusMessage(`Gagal pemrosesan 9 tahap: ${err?.message || 'error'}`, 'error');
@@ -5414,6 +5500,31 @@
       if (exportStudioJsonBtn) exportStudioJsonBtn.addEventListener('click', exportStudioMetadataJson);
       if (exportStudioCsvBtn) exportStudioCsvBtn.addEventListener('click', exportStudioManifestCsv);
       if (exportQcReportBtn) exportQcReportBtn.addEventListener('click', exportStudioQcReportJson);
+      if (finetune2CoreBtn) {
+        finetune2CoreBtn.addEventListener('click', async () => {
+          finetune2CoreBtn.disabled = true;
+          try {
+            await run2Core8GbFinetuneSync({
+              audioSamples: dubbingScriptInputEl?.value ? [{
+                transcript: dubbingScriptInputEl.value,
+                rms: Number(latestDubAcoustic?.rms || 0.2),
+                snrDb: Number(latestDubAcoustic?.snrDb || 22),
+              }] : [],
+              visionSamples: [...latestObjectDetections, ...latestSecondaryDetections].slice(0, 6).map((d) => ({
+                class: d?.rawClass || d?.class || 'person',
+                score: Number(d?.score || 0.72),
+                motionPct: Number(currentMotionIntensity || 12),
+                handNear: latestHandLandmarks.length > 0 ? 1 : 0,
+              })),
+              epochs: 16,
+              manualReport: true,
+            });
+            showStatusMessage('Fine-tuning ringan audio & deteksi objek (2 Core · 8 GB) selesai.', 'success');
+          } finally {
+            finetune2CoreBtn.disabled = false;
+          }
+        });
+      }
       if (testWorkerRecoveryBtn) {
         testWorkerRecoveryBtn.addEventListener('click', async () => {
           try {

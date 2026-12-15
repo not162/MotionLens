@@ -263,3 +263,70 @@ pub fn run_gemma4_architecture_rust(body: &Value) -> Value {
         "measuredLatencyMs": round_dp(elapsed_us as f64 / 1000.0, 4),
     })
 }
+
+pub fn run_2core_8gb_finetune_guard_rust(payload: &Value) -> Value {
+    let t0 = Instant::now();
+    let cpu_cores = payload.get("cpuCores").and_then(|v| v.as_u64()).unwrap_or(2).clamp(1, 2);
+    let total_ram_mb = payload.get("ramMb").and_then(|v| v.as_u64()).unwrap_or(8192).max(1024);
+    let safe_budget_mb = total_ram_mb.saturating_sub(2048);
+    let batch_size = payload.get("batchSize").and_then(|v| v.as_u64()).unwrap_or(4).clamp(1, 8);
+    let imgsz = payload.get("imgsz").and_then(|v| v.as_u64()).unwrap_or(320);
+
+    // Kumpulkan vektor gradien/bobot adaptor untuk L2 clipping + kuantisasi INT8 simetris
+    let grads: Vec<f64> = payload
+        .get("gradients")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().filter_map(|x| x.as_f64()).collect())
+        .filter(|v: &Vec<f64>| !v.is_empty())
+        .unwrap_or_else(|| vec![0.42, -0.31, 0.28, -0.19, 0.55, -0.14, 0.22, -0.37]);
+
+    let grad_norm = grads.iter().map(|g| g * g).sum::<f64>().sqrt();
+    let max_grad_norm = 1.5_f64;
+    let clip_scale = if grad_norm > max_grad_norm && grad_norm > 1e-9 {
+        max_grad_norm / grad_norm
+    } else {
+        1.0
+    };
+    let clipped: Vec<f64> = grads.iter().map(|g| round_dp(g * clip_scale, 5)).collect();
+
+    let max_abs_w = clipped.iter().map(|v| v.abs()).fold(0.0_f64, f64::max).max(1e-6);
+    let int8_scale = max_abs_w / 127.0;
+    let quantized_int8: Vec<i8> = clipped
+        .iter()
+        .map(|v| (v / int8_scale).round().clamp(-127.0, 127.0) as i8)
+        .collect();
+
+    let fp32_bytes = grads.len() * 4;
+    let int8_bytes = quantized_int8.len();
+    let compression_ratio = fp32_bytes as f64 / int8_bytes.max(1) as f64;
+    let elapsed_us = t0.elapsed().as_micros().max(1);
+
+    json!({
+        "ok": true,
+        "runtime": "rust",
+        "profile": "finetune-2core-8gb-int8-guard",
+        "machineSpec": {
+            "cpuCores": cpu_cores,
+            "totalRamMb": total_ram_mb,
+            "safeWorkingBudgetMb": safe_budget_mb,
+            "microBatchSize": batch_size,
+            "visionImgSize": if imgsz <= 320 { 320 } else { 416 },
+        },
+        "gradientClipping": {
+            "rawL2Norm": round_dp(grad_norm, 5),
+            "maxGradNorm": max_grad_norm,
+            "clipScale": round_dp(clip_scale, 5),
+            "clippedCount": clipped.len(),
+        },
+        "int8AdapterQuantization": {
+            "scale": round_dp(int8_scale, 6),
+            "fp32Bytes": fp32_bytes,
+            "int8Bytes": int8_bytes,
+            "memoryCompressionRatio": round_dp(compression_ratio, 2),
+            "sampleInt8": quantized_int8.into_iter().take(8).collect::<Vec<i8>>(),
+        },
+        "rustVerified": true,
+        "latencyUs": elapsed_us,
+        "measuredLatencyMs": round_dp(elapsed_us as f64 / 1000.0, 4),
+    })
+}

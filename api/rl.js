@@ -49,6 +49,10 @@ import {
   runNtpAndMtpPrediction,
 } from '../lib/ml/ntpMtpContinuousBatch.js';
 import { runGemma4BehindTheScenesPass } from '../lib/ml/gemma4Architecture.js';
+import {
+  getRealtime2CoreTrainerStatus,
+  ingestAndFinetune2Core8Gb,
+} from '../lib/ml/realtimeTrainer2Core.js';
 import { SECURITY_HEADERS } from '../lib/security/rateLimiter.js';
 import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
@@ -469,6 +473,27 @@ function handleAction(action, rawParams) {
       singleSample: { ntpMtp: singleNtp, postRl },
       continuousBatching: batch,
     };
+  }
+
+  if (action === 'finetune_2core_8gb' || action === 'finetune_2core') {
+    const epochs = Math.max(2, Math.min(48, Number.parseInt(params.epochs || '14', 10) || 14));
+    const executePython = params.executePythonSubprocess === true || params.executePython === 'true';
+    const requestedFullM = Number(params.requestedFullModelParamsM || 0) || 0;
+    const ft = ingestAndFinetune2Core8Gb({
+      audioSamples: Array.isArray(params.audioSamples) ? params.audioSamples : [],
+      visionSamples: Array.isArray(params.visionSamples) ? params.visionSamples : [],
+      epochs,
+      executePythonSubprocess: executePython,
+      requestedFullModelParamsM: requestedFullM,
+    });
+    return {
+      ...ft,
+      endpoint: '/api/rl?action=finetune_2core_8gb',
+    };
+  }
+
+  if (action === 'finetune_2core_status') {
+    return getRealtime2CoreTrainerStatus();
   }
 
   if (action === 'voice_intonation_topic' || action === 'intonation_topic') {

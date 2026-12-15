@@ -165,6 +165,9 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
         if path == "/api/rust/gemma4" {
             return (200, optimizer::run_gemma4_architecture_rust(&payload).to_string());
         }
+        if path == "/api/rust/finetune-2core" {
+            return (200, optimizer::run_2core_8gb_finetune_guard_rust(&payload).to_string());
+        }
         return (200, handle_score(&payload).to_string());
     }
 
@@ -185,6 +188,9 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
     }
     if path == "/api/rust/gemma4" {
         return (200, optimizer::run_gemma4_architecture_rust(&payload).to_string());
+    }
+    if path == "/api/rust/finetune-2core" {
+        return (200, optimizer::run_2core_8gb_finetune_guard_rust(&payload).to_string());
     }
 
     (

@@ -34,6 +34,7 @@ from voice_9stage_entropy import (  # noqa: E402
     run_voice_9stage_python,
     search_public_slr_datasets_python,
 )
+from finetune_2core_8gb import run_2core_8gb_finetuning_suite  # noqa: E402
 
 app = FastAPI(title="MotionLens Python CV & KV-Cache Service")
 
@@ -200,6 +201,30 @@ def py_ntp_mtp_batch_get(concurrentUsers: int = 32, transcript: str = "", clarit
     }
 
 
+@app.get("/api/py/finetune-2core")
+def py_finetune_2core_get(mode: str = "both", epochs: int = 14, batchSize: int = 4, imgsz: int = 320, requestedFullModelParamsM: float = 0.0):
+    payload = {
+        "mode": mode,
+        "epochs": epochs,
+        "batchSize": batchSize,
+        "imgsz": imgsz,
+        "requestedFullModelParamsM": requestedFullModelParamsM,
+    }
+    res = run_2core_8gb_finetuning_suite(payload)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/finetune-2core", payload)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/finetune-2core", payload)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}
+
+
+@app.post("/api/py/finetune-2core")
+async def py_finetune_2core_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = run_2core_8gb_finetuning_suite(body)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/finetune-2core", body)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/finetune-2core", body)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}
+
+
 @app.get("/api/py/gemma4")
 def py_gemma4_get(numLayers: int = 10, localPerGlobal: int = 4, transcript: str = ""):
     payload = {"numLayers": numLayers, "localPerGlobal": localPerGlobal, "transcript": transcript}
@@ -235,3 +260,27 @@ async def py_ntp_mtp_batch_post(request: Request):
         "rustBindingSync": rust_sync,
         "goBindingSync": go_sync,
     }
+
+
+@app.get("/api/py/finetune-2core")
+def py_finetune_2core_get(mode: str = "both", epochs: int = 14, batchSize: int = 4, imgsz: int = 320, requestedFullModelParamsM: float = 0.0):
+    payload = {
+        "mode": mode,
+        "epochs": epochs,
+        "batchSize": batchSize,
+        "imgsz": imgsz,
+        "requestedFullModelParamsM": requestedFullModelParamsM,
+    }
+    res = run_2core_8gb_finetuning_suite(payload)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/finetune-2core", payload)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/finetune-2core", payload)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}
+
+
+@app.post("/api/py/finetune-2core")
+async def py_finetune_2core_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = run_2core_8gb_finetuning_suite(body)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/finetune-2core", body)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/finetune-2core", body)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}

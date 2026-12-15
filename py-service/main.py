@@ -29,6 +29,7 @@ from kv_cache_suite import (  # noqa: E402
 from voice_9stage_entropy import (  # noqa: E402
     analyze_intonation_and_topic_python,
     evaluate_suwiki_csv_math_python,
+    run_gemma4_architecture_python,
     run_ntp_mtp_rl_continuous_batch_python,
     run_voice_9stage_python,
     search_public_slr_datasets_python,
@@ -197,6 +198,24 @@ def py_ntp_mtp_batch_get(concurrentUsers: int = 32, transcript: str = "", clarit
         "rustBindingSync": rust_sync,
         "goBindingSync": go_sync,
     }
+
+
+@app.get("/api/py/gemma4")
+def py_gemma4_get(numLayers: int = 10, localPerGlobal: int = 4, transcript: str = ""):
+    payload = {"numLayers": numLayers, "localPerGlobal": localPerGlobal, "transcript": transcript}
+    res = run_gemma4_architecture_python(payload)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/gemma4", payload)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/gemma4", payload)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}
+
+
+@app.post("/api/py/gemma4")
+async def py_gemma4_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = run_gemma4_architecture_python(body)
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/gemma4", body)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/gemma4", body)
+    return {**res, "rustBindingSync": rust_sync, "goBindingSync": go_sync}
 
 
 @app.post("/api/py/ntp-mtp-batch")

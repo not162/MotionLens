@@ -764,6 +764,11 @@ self.onmessage = async (event) => {
 
     try {
       if (!bitmap || !frameCtx || !modelsLoaded) {
+        self.postMessage({
+          type: 'FRAME_ERROR',
+          generation: msg.generation,
+          reason: !modelsLoaded ? 'Model Web Worker belum siap.' : 'Bitmap atau konteks tidak tersedia.',
+        });
         return;
       }
 
@@ -814,7 +819,12 @@ self.onmessage = async (event) => {
             msg.handLandmarks || [],
             Boolean(msg.runSecondaryCrop)
           );
-        } catch {} finally {
+        } catch (detectErr) {
+          // Pemulihan otomatis WebGL loss -> CPU backend agar kamera tetap berjalan
+          if (self.tf && self.tf.getBackend && self.tf.getBackend() !== 'cpu') {
+            try { await self.tf.setBackend('cpu'); await self.tf.ready(); cacheStats.backend = 'cpu'; } catch {}
+          }
+        } finally {
           isDetectingObj = false;
         }
       }
@@ -862,6 +872,12 @@ self.onmessage = async (event) => {
         },
         transferables
       );
+    } catch (frameErr) {
+      self.postMessage({
+        type: 'FRAME_ERROR',
+        generation: msg.generation,
+        reason: frameErr?.message || 'Gagal memproses frame di Web Worker',
+      });
     } finally {
       if (bitmap && typeof bitmap.close === 'function') {
         bitmap.close();

@@ -476,7 +476,39 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	})
 
 	feats := []float64{68, 82, 60, 78}
+	if fitMap, ok := body["fitur"].(map[string]interface{}); ok {
+		feats = []float64{
+			numFromMap(fitMap, []string{"aktivitas"}, 68),
+			numFromMap(fitMap, []string{"kehalusan"}, 82),
+			numFromMap(fitMap, []string{"variasi_objek", "variasi"}, 60),
+			numFromMap(fitMap, []string{"aktivitas_tangan", "tangan"}, 78),
+		}
+	}
 	weights := []float64{0.35, 0.25, 0.20, 0.20}
+	if wMap, ok := body["bobot"].(map[string]interface{}); ok {
+		wVec := []float64{
+			numFromMap(wMap, []string{"aktivitas"}, 0.35),
+			numFromMap(wMap, []string{"kehalusan"}, 0.25),
+			numFromMap(wMap, []string{"variasi_objek", "variasi"}, 0.20),
+			numFromMap(wMap, []string{"aktivitas_tangan", "tangan"}, 0.20),
+		}
+		wSum := wVec[0] + wVec[1] + wVec[2] + wVec[3]
+		if wSum > 0 {
+			weights = []float64{wVec[0] / wSum, wVec[1] / wSum, wVec[2] / wSum, wVec[3] / wSum}
+		}
+	} else if wArr, ok := body["bobot"].([]interface{}); ok && len(wArr) == 4 {
+		wVec := make([]float64, 4)
+		wSum := 0.0
+		for i, rawW := range wArr {
+			if f, okF := rawW.(float64); okF && f >= 0 {
+				wVec[i] = f
+				wSum += f
+			}
+		}
+		if wSum > 0 {
+			weights = []float64{wVec[0] / wSum, wVec[1] / wSum, wVec[2] / wSum, wVec[3] / wSum}
+		}
+	}
 	rustDigest := computeFnv1aGo(feats, weights)
 	scoreVal := 0.0
 	for i := 0; i < 4; i++ {
@@ -510,12 +542,28 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		clampF(numFromMap(voiceAc, []string{"zcr"}, 0.14), 0.0, 1.0),
 	)
 	ntpMtpBatchGo := buildContinuousBatchMetricsGo(int(numFromMap(body, []string{"concurrentUsers", "users"}, 24)), voiceTranscript, 84.0, &kvReport, 0.12)
+	gemma4ArchGo := buildGemma4BehindTheScenesGo(10, 4, feats, weights, voiceTranscript)
 
-	// Ringkas konteks menggunakan hasil DMS 8x + KVLink bila payload padat
+	// Ringkas payload aman tanpa memotong JSON di tengah string
+	if tl, ok := body["timeline_gerak"].([]interface{}); ok && len(tl) > 48 {
+		body["timeline_gerak"] = tl[:48]
+	}
 	compactBytes, _ := json.Marshal(body)
 	compactStr := string(compactBytes)
 	if len(compactStr) > 5200 {
-		compactStr = compactStr[:5200]
+		trimmed := map[string]interface{}{
+			"fitur":        body["fitur"],
+			"bobot":        body["bobot"],
+			"skor":         body["skor"],
+			"durasi_detik": body["durasi_detik"],
+			"kelas":        classes,
+			"wajah":        body["wajah"],
+			"tangan":       body["tangan_detail"],
+			"pola":         body["pola_gerakan"],
+			"gemma4":       gemma4ArchGo["interleavingLayers"],
+		}
+		tb, _ := json.Marshal(trimmed)
+		compactStr = string(tb)
 		runtime.GC()
 	}
 
@@ -669,6 +717,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 					"golangResilienceBridge": map[string]interface{}{"interDataBridge": map[string]interface{}{"bridgeVerified": true}, "tokenDegradation": map[string]string{"tier": "DEGRADED_FALLBACK"}},
 					"voiceIntonationTopic":   voiceIntonationTopic,
 					"ntpMtpContinuousBatch":  ntpMtpBatchGo,
+					"gemma4Architecture":     gemma4ArchGo,
 					"validatedWeights":       weights,
 				},
 			})
@@ -787,6 +836,7 @@ func handleAnalyze(w http.ResponseWriter, r *http.Request) {
 			},
 			"voiceIntonationTopic":  voiceIntonationTopic,
 			"ntpMtpContinuousBatch": ntpMtpBatchGo,
+			"gemma4Architecture":    gemma4ArchGo,
 			"validatedWeights":      weights,
 		},
 	})
@@ -846,6 +896,7 @@ func main() {
 	mux.HandleFunc("/api/go/voice-translate", handleGoVoiceTranslate)
 	mux.HandleFunc("/api/go/telemetry-ingest", handleGoTelemetryIngest)
 	mux.HandleFunc("/api/go/continuous-batch", handleGoContinuousBatch)
+	mux.HandleFunc("/api/go/gemma4", handleGoGemma4Architecture)
 	mux.HandleFunc("/api/voice-studio", handleGoVoicePipeline)
 	mux.HandleFunc("/", handleAnalyze)
 

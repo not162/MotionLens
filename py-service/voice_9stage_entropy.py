@@ -484,5 +484,83 @@ def run_ntp_mtp_rl_continuous_batch_python(payload: Optional[Dict[str, Any]] = N
         "welfordLossMean": round(_PY_BATCH_STATE["loss_mean"], 5),
         "welfordLossStd": round(loss_std, 5),
         "dirichletTopicPriors": dir_priors,
+        "gemma4Architecture": run_gemma4_architecture_python({"transcript": transcript, "clarityScore": clarity_base}),
         "measuredLatencyMs": wall_ms,
+    }
+
+
+def run_gemma4_architecture_python(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    data = payload or {}
+    t0 = time.perf_counter()
+    num_layers = max(2, min(36, int(data.get("numLayers", 10) or 10)))
+    local_per_global = max(1, min(8, int(data.get("localPerGlobal", 4) or 4)))
+    cadence = local_per_global + 1
+    dim = 16
+
+    schedule: List[Dict[str, Any]] = []
+    kv_raw_bytes = 0
+    kv_gemma4_bytes = 0
+    for i in range(num_layers):
+        is_last = i == (num_layers - 1)
+        is_global = is_last or ((i + 1) % cadence == 0)
+        kind = "GLOBAL" if is_global else "LOCAL_SLIDING_WINDOW"
+        schedule.append({"layerIndex": i, "kind": kind, "kEqualsV": is_global, "isFinalLayer": is_last})
+        kv_raw_bytes += dim * 2 * 4
+        kv_gemma4_bytes += (dim * 4) if is_global else (dim * 2 * 4)
+
+    # p-RoPE pada Global attention: hanya rotasi fraksi awal 25% (high-freq), pangkas low-freq 75%
+    rot_dims = max(2, int((dim * 0.25) // 2) * 2)
+    pruned_dims = dim - rot_dims
+    vec = np.linspace(0.35, 0.85, dim, dtype=np.float64)
+    rot_vec = vec.copy()
+    pos = max(1, len(str(data.get("transcript") or "motionlens gemma4").split()))
+    for i in range(0, rot_dims, 2):
+        theta = pos * (10000.0 ** (-float(i) / float(max(2, rot_dims))))
+        c, s = math.cos(theta), math.sin(theta)
+        x0, x1 = rot_vec[i], rot_vec[i + 1]
+        rot_vec[i] = x0 * c - x1 * s
+        rot_vec[i + 1] = x0 * s + x1 * c
+
+    k_global = rot_vec
+    v_global = k_global.copy() # K = V khusus global attention
+    kv_cos = float(np.dot(k_global, v_global) / (np.linalg.norm(k_global) * np.linalg.norm(v_global) + 1e-12))
+    kv_diff = float(np.max(np.abs(k_global - v_global)))
+
+    soft_cap = 30.0
+    raw_logits = np.array([22.4, 38.2, 19.6, 28.9], dtype=np.float64)
+    capped = soft_cap * np.tanh(raw_logits / soft_cap)
+    elapsed_ms = round(max(0.1, (time.perf_counter() - t0) * 1000.0), 3)
+
+    return {
+        "runtime": "python-numpy",
+        "architecture": "Gemma4-BehindTheScenes-Unified",
+        "interleavingLayers": {
+            "totalLayers": num_layers,
+            "localSlidingWindowLayers": sum(1 for l in schedule if l["kind"] == "LOCAL_SLIDING_WINDOW"),
+            "globalFullAttentionLayers": sum(1 for l in schedule if l["kind"] == "GLOBAL"),
+            "finalLayerKind": schedule[-1]["kind"],
+            "finalLayerIsAlwaysGlobal": schedule[-1]["kind"] == "GLOBAL",
+            "layerSequence": ["G" if l["kind"] == "GLOBAL" else "L" for l in schedule],
+        },
+        "globalKVSharing": {
+            "enabledOnlyOnGlobalLayers": True,
+            "globalLayerKEqualsV": True,
+            "vProjDisabledOnGlobal": True,
+            "kvCosineSimilarity": round(kv_cos, 6),
+            "maxAbsDiffKV": round(kv_diff, 8),
+            "overallStackKvMemorySavingsPct": round(((kv_raw_bytes - kv_gemma4_bytes) / float(max(1, kv_raw_bytes))) * 100.0, 2),
+        },
+        "proportionalRoPE": {
+            "appliedOnGlobalLayers": True,
+            "globalRotaryFraction": 0.25,
+            "rotatedHighFreqDims": rot_dims,
+            "prunedLowFreqDims": pruned_dims,
+            "normPreservedDiff": round(abs(float(np.linalg.norm(rot_vec)) - float(np.linalg.norm(vec))), 7),
+        },
+        "logitSoftCapping": {
+            "softCapValue": soft_cap,
+            "cappedLogits": [round(float(x), 4) for x in capped],
+            "allBoundedBelowCap": bool(np.all(np.abs(capped) <= soft_cap)),
+        },
+        "measuredLatencyMs": elapsed_ms,
     }

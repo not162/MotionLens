@@ -48,6 +48,7 @@ import {
   runContinuousBatchingCycle,
   runNtpAndMtpPrediction,
 } from '../lib/ml/ntpMtpContinuousBatch.js';
+import { runGemma4BehindTheScenesPass } from '../lib/ml/gemma4Architecture.js';
 import { SECURITY_HEADERS } from '../lib/security/rateLimiter.js';
 import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
@@ -428,6 +429,22 @@ function handleAction(action, rawParams) {
       iso27701Article: 'ISO/IEC 27701 Art. 7.3 Right to Erasure',
       ...purgePimsRecords(params.subjectPseudonym || null),
     };
+  }
+
+  if (action === 'gemma4_arch' || action === 'gemma4_pipeline') {
+    const rawF = Array.isArray(params.f)
+      ? params.f.map(Number)
+      : (params.f ? String(params.f).split(',').map(Number) : [68, 82, 60, 78]);
+    return runGemma4BehindTheScenesPass({
+      transcript: params.transcript || params.text || 'pemantauan gerak dan suara real-time',
+      visionRatios: params.ratiosPct || {},
+      motionIntensity: Number(params.motion ?? 14),
+      acoustic: params.acoustic || { clarityScore: Number(params.clarityScore ?? 84) },
+      features: rawF.length === 4 && rawF.every(Number.isFinite) ? rawF : [68, 82, 60, 78],
+      numLayers: Math.max(2, Math.min(36, Number.parseInt(params.numLayers || '10', 10) || 10)),
+      localPerGlobal: Math.max(1, Math.min(8, Number.parseInt(params.localPerGlobal || '4', 10) || 4)),
+      seed,
+    });
   }
 
   if (action === 'ntp_mtp_rl' || action === 'continuous_batch_step') {

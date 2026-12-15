@@ -26,7 +26,7 @@
       --radius: 14px;
       --app-dvh: 100dvh;
       --stage-max-h: 66dvh;
-      --nav-h: 64px;
+      --nav-h: 52px;
     }
 
     * { box-sizing: border-box; }
@@ -52,8 +52,8 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      box-shadow: 0 2px 12px rgba(17, 28, 21, 0.06);
-      padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+      box-shadow: 0 2px 10px rgba(17, 28, 21, 0.05);
+      padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
     }
 
     .navbar-inner {
@@ -91,16 +91,16 @@
       display: none;
       width: 100%;
       max-width: 1040px;
-      margin: 10px auto 2px;
-      padding: 14px;
+      margin: 8px auto 2px;
+      padding: 12px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       box-shadow: var(--shadow);
-      max-height: calc(var(--app-dvh, 100vh) - 82px);
+      max-height: calc(var(--app-dvh, 100vh) - 68px);
       overflow-y: auto;
       overscroll-behavior: contain;
-      gap: 12px;
+      gap: 10px;
     }
 
     .nav-drawer.open {
@@ -148,15 +148,16 @@
     }
 
     .nav-group-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 8px;
-      align-items: stretch;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
     }
 
     .nav-select-wrap {
-      grid-column: span 2;
-      min-width: 0;
+      flex: 1 1 200px;
+      min-width: 165px;
+      max-width: 280px;
     }
 
     .container {
@@ -223,10 +224,10 @@
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
+      gap: 6px;
+      padding: 4px 10px;
       border-radius: 999px;
-      font-size: 0.88rem;
+      font-size: 0.78rem;
       font-weight: 600;
       background: var(--surface-alt);
       border: 1px solid var(--border);
@@ -256,18 +257,20 @@
     .file-btn {
       appearance: none;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 18px;
-      font-size: 0.96rem;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.83rem;
       font-weight: 600;
+      line-height: 1.25;
       cursor: pointer;
       background: var(--surface-alt);
       color: var(--text);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      min-height: 46px;
+      gap: 6px;
+      min-height: 34px;
+      text-decoration: none;
       transition: transform 0.08s ease, background-color 0.15s ease, border-color 0.15s ease;
     }
 
@@ -304,19 +307,19 @@
     }
 
     .hamburger-btn {
-      min-height: 44px;
-      min-width: 44px;
-      padding: 8px 12px;
-      border-radius: 10px;
+      min-height: 34px;
+      min-width: 34px;
+      padding: 5px 10px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--surface-alt);
       color: var(--text);
       font-weight: 700;
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 5px;
       cursor: pointer;
     }
 
@@ -333,25 +336,26 @@
     }
 
     .hamburger-icon {
-      width: 20px;
-      height: 20px;
+      width: 17px;
+      height: 17px;
       display: block;
       flex-shrink: 0;
     }
 
     .nav-close-btn {
-      min-height: 44px;
-      min-width: 44px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
+      min-height: 30px;
+      min-width: auto;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
     }
 
     .nav-group-grid > button,
     .nav-group-grid > .file-btn {
-      width: 100%;
-      min-height: 44px;
-      padding: 10px 12px;
-      font-size: 0.9rem;
+      width: auto;
+      min-height: 32px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
     }
 
     .nav-drawer .badge {
@@ -718,20 +722,42 @@
       font-size: 0.86rem;
     }
 
+    .quick-toolbar {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .quick-toolbar > button,
+    .quick-toolbar > .file-btn {
+      width: auto;
+      min-height: 32px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+    .tts-panel {
+      padding: 10px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
     .studio-card { display: block; }
     .studio-card.collapsed { display: none; }
-    .studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .studio-btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
-    .studio-btn-grid > button { width: 100%; min-height: 44px; font-size: 0.88rem; padding: 9px 10px; }
+    .studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+    .studio-btn-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .studio-btn-grid > button,
+    .studio-btn-grid > .file-btn { width: auto; min-height: 32px; font-size: 0.8rem; padding: 5px 10px; }
     .studio-textarea {
-      width: 100%; min-height: 68px; padding: 10px 12px; border-radius: 10px;
+      width: 100%; min-height: 52px; padding: 8px 10px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
-      font: inherit; font-size: 0.94rem; resize: vertical;
+      font: inherit; font-size: 0.88rem; resize: vertical;
     }
     .studio-input {
-      width: 100%; padding: 10px 12px; border-radius: 10px;
+      width: 100%; padding: 7px 10px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
-      font: inherit; font-size: 0.94rem;
+      font: inherit; font-size: 0.86rem;
     }
     .studio-pre {
       margin: 10px 0 0; padding: 10px 12px; border-radius: 10px;
@@ -740,16 +766,16 @@
     }
     .studio-pre.visible { display: block; }
     .studio-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      display: flex;
+      flex-wrap: wrap;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .studio-tab-btn {
-      min-height: 40px;
-      padding: 7px 8px;
-      font-size: 0.84rem;
-      border-radius: 9px;
+      min-height: 30px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
       border: 1px solid var(--border);
       background-color: var(--surface-alt);
       color: var(--text);
@@ -779,12 +805,12 @@
     }
     #studioWaveformCanvas {
       width: 100%;
-      height: 76px;
+      height: 52px;
       display: block;
-      border-radius: 10px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--surface-alt);
-      margin-top: 8px;
+      margin-top: 6px;
     }
     .studio-stage-grid {
       display: grid;
@@ -883,7 +909,9 @@
         max-height: min(76vh, 640px);
       }
       .nav-group-grid {
-        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
       }
       .container {
         grid-template-columns: minmax(0, 1fr);
@@ -917,7 +945,7 @@
     @media (min-width: 641px) and (max-width: 1023px) {
       .container { max-width: min(96vw, 880px); gap: 12px; }
       .studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .studio-btn-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .studio-btn-grid { display: flex; flex-wrap: wrap; }
     }
 
     @media (min-width: 1366px) {
@@ -929,12 +957,12 @@
       .card { padding: 12px; border-radius: 12px; }
       h1 { font-size: 1.12rem; }
       .subtitle { display: none; }
-      .hamburger-btn { padding: 8px 10px; font-size: 0.84rem; }
-      .nav-drawer { padding: 11px; gap: 10px; }
-      .nav-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .hamburger-btn { padding: 5px 9px; font-size: 0.78rem; min-height: 32px; }
+      .nav-drawer { padding: 10px; gap: 8px; }
+      .nav-group-grid { display: flex; flex-wrap: wrap; gap: 6px; }
       .nav-group-grid > button,
-      .nav-group-grid > .file-btn { min-height: 44px; padding: 9px 8px; font-size: 0.86rem; text-align: center; }
-      .nav-select-wrap { grid-column: 1 / -1; width: 100%; }
+      .nav-group-grid > .file-btn { width: auto; min-height: 32px; padding: 5px 9px; font-size: 0.79rem; text-align: center; }
+      .nav-select-wrap { flex: 1 1 100%; width: 100%; max-width: none; }
       .video-stage { min-height: 190px; }
       .video-wrapper { width: min(100%, calc(var(--stage-max-h, 50dvh) * var(--video-aspect, 1.7778))); }
       .telemetry-bar { padding: 8px 10px; gap: 6px; }
@@ -943,19 +971,18 @@
       .taxonomy-bar { padding: 8px 10px; font-size: 0.81rem; line-height: 1.45; word-break: break-word; }
       .semantic-legend { padding: 7px 9px; gap: 6px 10px; font-size: 0.77rem; }
       .score-hero { padding: 12px; gap: 10px; }
-      .report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .report-actions > .btn-primary { grid-column: 1 / -1; width: 100%; }
-      .report-actions > button { width: 100%; min-height: 44px; font-size: 0.86rem; padding: 9px 8px; }
+      .report-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+      .report-actions > button { width: auto; min-height: 32px; font-size: 0.79rem; padding: 5px 10px; }
       .studio-grid { grid-template-columns: 1fr; }
-      .studio-btn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .studio-btn-grid { display: flex; flex-wrap: wrap; }
     }
 
     @media (max-width: 390px) {
       .card { padding: 10px; }
-      .navbar-shell { padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
+      .navbar-shell { padding: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left)); }
       .nav-brand { gap: 7px; }
-      h1 { font-size: 0.98rem; }
-      button, .file-btn { font-size: 0.82rem; padding: 8px 7px; }
+      h1 { font-size: 0.96rem; }
+      button, .file-btn { font-size: 0.78rem; padding: 5px 8px; min-height: 30px; }
       .nav-trailing .badge { font-size: 0.72rem; padding: 4px 8px; max-width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .hamburger-label { display: none; }
     }
@@ -1017,43 +1044,37 @@
       </div>
 
       <div class="nav-section">
-        <span class="nav-section-label">Sumber Media &amp; Sesi</span>
+        <span class="nav-section-label">Media &amp; Kamera</span>
         <div class="nav-group-grid">
           <button id="cameraBtn" type="button" class="btn-primary">Kamera</button>
+          <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
+          <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
           <button id="startBtn" type="button" class="btn-primary" disabled>Mulai</button>
           <button id="stopBtn" type="button" class="btn-danger" disabled>Stop</button>
           <label class="file-btn" for="videoFileInput">
-            Pilih Video
+            Video
             <input id="videoFileInput" class="file-input-hidden" type="file" accept="video/*">
           </label>
           <label class="file-btn" for="photoFileInput">
-            Uji Foto
+            Foto
             <input id="photoFileInput" class="file-input-hidden" type="file" accept="image/*">
           </label>
         </div>
       </div>
 
       <div class="nav-section">
-        <span class="nav-section-label">Kamera &amp; Segmentasi</span>
+        <span class="nav-section-label">Suara, TTS &amp; Tampilan</span>
         <div class="nav-group-grid">
-          <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
-          <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
           <button id="voiceMicBtn" type="button">Suara: Mati</button>
+          <button id="voiceStudioToggleBtn" type="button">Suara &amp; Text-to-Speech</button>
+          <a id="studioScreenTestNavLink" class="file-btn" href="/uji-layar.html">Uji Layar</a>
           <div class="field-group nav-select-wrap">
-            <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
+            <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik" style="padding:5px 8px; font-size:0.8rem; min-height:32px;">
               <option value="overlay">Segmentasi Deterministik: Aktif</option>
               <option value="mask_only">Segmentasi Deterministik: Mask Penuh</option>
               <option value="off">Segmentasi Deterministik: Mati</option>
             </select>
           </div>
-        </div>
-      </div>
-
-      <div class="nav-section">
-        <span class="nav-section-label">Studio &amp; Layanan Lainnya</span>
-        <div class="nav-group-grid">
-          <button id="voiceStudioToggleBtn" type="button">Sulih Suara (SLR 36/34)</button>
-          <a id="studioScreenTestNavLink" class="file-btn" href="/uji-layar.html">Studio Uji Layar</a>
         </div>
       </div>
     </nav>
@@ -1065,15 +1086,16 @@
       <div id="statusMessage" class="status-banner" role="status" aria-live="polite"></div>
       <div class="video-stage">
         <div id="videoPlaceholder" class="video-placeholder">
-          <p style="margin:0 0 12px;">
-            <span class="desktop-hint-text">Pilih <strong>Kamera</strong>, unggah <strong>Video</strong>, atau <strong>Uji Foto</strong> pada bilah kontrol di atas atau tombol di bawah.</span>
-            <span class="mobile-hint-text">Buka <strong>Menu (☰)</strong> di navbar atas atau pilih aksi cepat untuk <strong>Kamera</strong>, <strong>Video</strong>, atau <strong>Uji Foto</strong>.</span>
+          <p style="margin:0 0 10px;">
+            <span class="desktop-hint-text">Aktifkan <strong>Kamera</strong>, pilih <strong>Video/Foto</strong>, atau buka <strong>Suara &amp; Text-to-Speech</strong>.</span>
+            <span class="mobile-hint-text">Aktifkan <strong>Kamera</strong>, <strong>Suara</strong>, atau buka <strong>Menu (☰)</strong> di atas.</span>
           </p>
           <div class="stage-quick-actions">
-            <button id="stageQuickCamBtn" type="button" class="btn-primary">Buka Kamera</button>
-            <button id="stageQuickVideoBtn" type="button">Pilih Video</button>
-            <button id="stageQuickPhotoBtn" type="button">Uji Foto</button>
-            <button id="openMenuQuickBtn" type="button">Buka Menu (☰)</button>
+            <button id="stageQuickCamBtn" type="button" class="btn-primary">Kamera</button>
+            <button id="stageQuickVideoBtn" type="button">Video</button>
+            <button id="stageQuickPhotoBtn" type="button">Foto</button>
+            <button id="stageQuickTtsBtn" type="button">Suara &amp; TTS</button>
+            <button id="openMenuQuickBtn" type="button">Menu</button>
           </div>
         </div>
         <div id="videoWrapper" class="video-wrapper">
@@ -1081,6 +1103,15 @@
           <img id="photoEl" alt="Pratinjau foto uji">
           <canvas id="overlayCanvas"></canvas>
         </div>
+      </div>
+
+      <div id="quickToolbar" class="quick-toolbar" aria-label="Kontrol cepat kamera, suara, dan TTS">
+        <button id="quickCamBtn" type="button" class="btn-primary">Kamera</button>
+        <button id="quickFlipBtn" type="button">Balik Kamera</button>
+        <button id="quickStartBtn" type="button" disabled>Mulai</button>
+        <button id="quickStopBtn" type="button" class="btn-danger" disabled>Stop</button>
+        <button id="quickVoiceBtn" type="button">Suara: Mati</button>
+        <button id="quickTtsBtn" type="button">Text-to-Speech</button>
       </div>
 
       <div class="telemetry-bar">
@@ -1136,7 +1167,8 @@
       </div>
 
       <div class="report-actions">
-        <button id="analyzeAiBtn" type="button" class="btn-primary">Analisis AI (Groq Qwen3.8 + Reasoning)</button>
+        <button id="analyzeAiBtn" type="button" class="btn-primary">Analisis AI</button>
+        <button id="speakAiSummaryBtn" type="button">Bacakan Laporan (TTS)</button>
         <button id="exportJsonBtn" type="button">Ekspor JSON</button>
         <button id="exportCsvBtn" type="button">Ekspor CSV</button>
         <button id="exportHumanoidCsvBtn" type="button">Ekspor CSV Humanoid</button>
@@ -1147,13 +1179,37 @@
     </section>
 
     <section id="voiceStudioCard" class="card studio-card collapsed" aria-live="polite">
-      <div class="header-row" style="margin-bottom:10px;">
-        <h2 class="section-title" style="margin:0;">Studio Sulih Suara &amp; Pelatihan Audio 9-Tahap (SLR 36 · SLR 34 · ID · Custom User)</h2>
-        <button id="voiceStudioCloseBtn" type="button" style="min-height:40px; padding:6px 12px;">Sembunyikan Studio</button>
+      <div class="header-row" style="margin-bottom:8px;">
+        <h2 class="section-title" style="margin:0;">Audio, Suara &amp; Text-to-Speech</h2>
+        <button id="voiceStudioCloseBtn" type="button" style="min-height:30px; padding:4px 10px; font-size:0.78rem;">Tutup</button>
+      </div>
+
+      <div class="tts-panel" aria-label="Panel Text-to-Speech">
+        <div class="field-group" style="margin-bottom:6px;">
+          <label for="ttsTextInput">Text-to-Speech (Bacakan Teks ke Suara)</label>
+          <textarea id="ttsTextInput" class="studio-textarea" rows="2" placeholder="Ketik teks di sini untuk dibacakan menjadi suara...">Halo, MotionLens siap menganalisis kamera, gerak, dan suara Anda secara langsung.</textarea>
+        </div>
+        <div class="studio-btn-grid" style="margin-top:4px; align-items:center;">
+          <select id="ttsLangSelect" aria-label="Bahasa Text-to-Speech" style="width:auto; min-height:32px; padding:4px 8px; font-size:0.8rem;">
+            <option value="id-ID">Indonesia (id-ID)</option>
+            <option value="en-US">English (en-US)</option>
+          </select>
+          <select id="ttsRateSelect" aria-label="Kecepatan Text-to-Speech" style="width:auto; min-height:32px; padding:4px 8px; font-size:0.8rem;">
+            <option value="0.9">0.9x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.15">1.15x</option>
+          </select>
+          <button id="ttsSpeakBtn" type="button" class="btn-primary">Putar TTS</button>
+          <button id="ttsStopBtn" type="button" disabled>Stop TTS</button>
+          <button id="ttsFromAsrBtn" type="button">Baca Transkrip</button>
+        </div>
+        <div id="ttsStatusBar" class="taxonomy-bar" style="margin-top:6px; font-size:0.79rem;">
+          <span>Text-to-Speech: Siap membacakan teks Bahasa Indonesia atau Inggris.</span>
+        </div>
       </div>
 
       <div class="studio-tabs" role="tablist" aria-label="Sumber Input Suara">
-        <button id="sourceTabCustomBtn" type="button" class="studio-tab-btn active" role="tab" aria-selected="true" data-voice-source="custom_user_recording">Rekam Mikrofon</button>
+        <button id="sourceTabCustomBtn" type="button" class="studio-tab-btn active" role="tab" aria-selected="true" data-voice-source="custom_user_recording">Rekam Suara</button>
         <button id="sourceTabPublicBtn" type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-voice-source="public_dataset">Dataset Publik</button>
         <button id="sourceTabUploadBtn" type="button" class="studio-tab-btn" role="tab" aria-selected="false" data-voice-source="uploaded_audio">Unggah Audio</button>
       </div>
@@ -1161,38 +1217,38 @@
       <div id="publicDatasetSubpanel" class="studio-subpanel">
         <div class="studio-grid">
           <div class="field-group">
-            <label for="slrDatasetSelect">Sumber Korpus Resmi (OpenSLR, Common Voice, FLEURS)</label>
+            <label for="slrDatasetSelect">Sumber Korpus Suara</label>
             <select id="slrDatasetSelect" aria-label="Pilih korpus suara SLR 36, SLR 34, Common Voice, FLEURS, atau Bahasa Indonesia">
-              <option value="ALL">Semua Korpus Publik Terotorisasi</option>
-              <option value="SLR36">OpenSLR 36 (Sunda ASR -> Padanan Indonesia)</option>
-              <option value="SUWIKI_SU">SuWiki Sunda Publik (Wikipedia Sunda CC BY-SA)</option>
-              <option value="SLR34">OpenSLR 34 (Profil &amp; Leksikon Terpisah)</option>
-              <option value="MOZILLA_CV_ID">Mozilla Common Voice Bahasa Indonesia (CC0)</option>
-              <option value="FLEURS_ID">Google FLEURS Bahasa Indonesia (CC BY 4.0)</option>
-              <option value="ID_PUBLIC">Korpus Suara Bahasa Indonesia Publik</option>
-              <option value="SLR17_NOISE">OpenSLR 17 MUSAN (Profil Noise SLR)</option>
-              <option value="CUSTOM_USER">Rekaman Kustom Pengguna</option>
+              <option value="ALL">Semua Korpus Publik</option>
+              <option value="SLR36">OpenSLR 36</option>
+              <option value="SUWIKI_SU">SuWiki Sunda Publik</option>
+              <option value="SLR34">OpenSLR 34</option>
+              <option value="MOZILLA_CV_ID">Common Voice Indonesia</option>
+              <option value="FLEURS_ID">FLEURS Indonesia</option>
+              <option value="ID_PUBLIC">Suara Indonesia Publik</option>
+              <option value="SLR17_NOISE">OpenSLR 17 Noise</option>
+              <option value="CUSTOM_USER">Rekaman Pengguna</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="slrSearchInput">Pencarian Publik Naskah / Entri Audio</label>
-            <div style="display:flex; gap:8px;">
-              <input id="slrSearchInput" class="studio-input" type="text" placeholder="Cari kata kunci (mis. suara, mesin, bersih)...">
-              <button id="slrSearchBtn" type="button" style="min-height:44px; flex-shrink:0;">Cari</button>
+            <label for="slrSearchInput">Cari Entri Audio</label>
+            <div style="display:flex; gap:6px;">
+              <input id="slrSearchInput" class="studio-input" type="text" placeholder="Cari kata kunci...">
+              <button id="slrSearchBtn" type="button" style="flex-shrink:0;">Cari</button>
             </div>
           </div>
         </div>
-        <div class="field-group" style="margin-bottom:8px;">
-          <label for="slrPromptSelect">Hasil Dataset Publik (Teks Skrip vs Sampel Audio Terverifikasi)</label>
+        <div class="field-group" style="margin-bottom:6px;">
+          <label for="slrPromptSelect">Pilih Sampel Audio</label>
           <select id="slrPromptSelect"></select>
         </div>
-        <div id="publicDatasetProvenanceBar" class="taxonomy-bar" style="margin-top:6px; font-size:0.8rem;">
-          <span>Lisensi &amp; Provenance: Pilih entri dataset untuk melihat lisensi, asal data, dan status audio.</span>
+        <div id="publicDatasetProvenanceBar" class="taxonomy-bar" style="margin-top:6px; font-size:0.79rem;">
+          <span>Lisensi &amp; Provenance: Pilih entri dataset untuk melihat asal data.</span>
         </div>
-        <div class="studio-btn-grid" style="margin-top:8px;">
-          <button id="loadPublicAudioBtn" type="button" class="btn-primary">Muat Sampel Audio Publik</button>
+        <div class="studio-btn-grid" style="margin-top:6px;">
+          <button id="loadPublicAudioBtn" type="button" class="btn-primary">Muat Sampel</button>
           <label class="file-btn" for="publicManifestFileInput">
-            Impor Manifes TSV/Audio Resmi
+            Impor Manifes
             <input id="publicManifestFileInput" class="file-input-hidden" type="file" accept=".tsv,.txt,audio/*,.wav,.flac,.ogg">
           </label>
         </div>
@@ -1200,50 +1256,30 @@
 
       <div id="uploadAudioSubpanel" class="studio-subpanel">
         <div class="field-group">
-          <label for="audioUploadInput">Unggah File Audio Sendiri (WAV, MP3, FLAC, OGG, WebM — Validasi Biner)</label>
+          <label for="audioUploadInput">Unggah Audio (WAV, MP3, FLAC, OGG, WebM)</label>
           <input id="audioUploadInput" class="studio-input" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.webm">
         </div>
-        <div id="uploadValidationStatus" class="taxonomy-bar" style="margin-top:8px; font-size:0.82rem;">
-          <span>Belum ada file audio yang diunggah. Format diperiksa dari header biner asli, bukan ekstensi file saja.</span>
-        </div>
-      </div>
-
-      <div class="studio-grid">
-        <div class="field-group">
-          <label for="slrActiveProfileSelect">Profil Pemrosesan Audio</label>
-          <select id="slrActiveProfileSelect" aria-label="Pilih profil pemrosesan SLR-36 atau SLR-34">
-            <option value="SLR-36">Profil SLR-36 (16 kHz · Frame 512 · Hop 160 · Alpha 1.35)</option>
-            <option value="SLR-34">Profil SLR-34 (16 kHz · Frame 400 · Hop 128 · Alpha 1.10)</option>
-          </select>
-        </div>
-        <div class="field-group">
-          <label for="speakerPseudonymInput">ID Pembicara (Anonim)</label>
-          <input id="speakerPseudonymInput" class="studio-input" type="text" value="pengguna-id-01">
+        <div id="uploadValidationStatus" class="taxonomy-bar" style="margin-top:6px; font-size:0.8rem;">
+          <span>Belum ada file audio yang diunggah.</span>
         </div>
       </div>
 
       <div class="field-group">
-        <label for="dubbingScriptInput">Naskah Sulih Suara / Transkrip Referensi (Bahasa Indonesia)</label>
-        <textarea id="dubbingScriptInput" class="studio-textarea">pemeriksaan suara dilakukan untuk memastikan kualitas rekaman tetap jernih</textarea>
+        <label for="dubbingScriptInput">Naskah / Teks Referensi Suara</label>
+        <textarea id="dubbingScriptInput" class="studio-textarea" rows="2">pemeriksaan suara dilakukan untuk memastikan kualitas rekaman tetap jernih</textarea>
       </div>
 
       <label class="studio-consent-row">
-        <input id="studioConsentCheckbox" type="checkbox" checked style="width:auto; min-height:20px;">
-        <span>Saya menyetujui pemrosesan suara &amp; penyimpanan metadata (wajib dicentang agar QC mengizinkan pelatihan).</span>
+        <input id="studioConsentCheckbox" type="checkbox" checked style="width:auto; min-height:18px;">
+        <span>Saya menyetujui pemrosesan suara di perangkat.</span>
       </label>
 
       <div class="studio-btn-grid">
-        <button id="dubRecordBtn" type="button" class="btn-primary">Rekam Sulih Suara</button>
-        <button id="dubPauseBtn" type="button" disabled>Jeda</button>
-        <button id="dubResumeBtn" type="button" disabled>Lanjutkan</button>
+        <button id="dubRecordBtn" type="button" class="btn-primary">Rekam Suara</button>
         <button id="dubStopRecordBtn" type="button" class="btn-danger" disabled>Stop Rekam</button>
-        <button id="dubPlayCleanBtn" type="button" disabled>Putar Hasil Bersih</button>
-        <button id="dubPlayRawBtn" type="button" disabled>Putar Asli</button>
-        <button id="dubDeleteRecordBtn" type="button" disabled>Hapus</button>
-        <button id="dubRerecordBtn" type="button" disabled>Rekam Ulang</button>
-        <button id="dubDownloadWavBtn" type="button" disabled>Unduh WAV Bersih</button>
-        <button id="dubTrain9StageBtn" type="button" class="btn-primary">Latih 9 Tahap + QC</button>
-        <button id="studioTranslateSuBtn" type="button">Terjemahkan &amp; Pahami (Groq AI)</button>
+        <button id="dubPlayCleanBtn" type="button" disabled>Putar Hasil</button>
+        <button id="dubDownloadWavBtn" type="button" disabled>Unduh WAV</button>
+        <button id="dubTrain9StageBtn" type="button" class="btn-primary">Proses &amp; Uji Suara</button>
       </div>
 
       <div class="studio-meter-track" aria-label="Level Mikrofon Real-Time">
@@ -1251,41 +1287,59 @@
       </div>
       <canvas id="studioWaveformCanvas" aria-label="Waveform Audio Studio"></canvas>
 
-      <div class="studio-info-grid" aria-label="Informasi Audio dan Pemantauan">
-        <div class="studio-info-box"><span>Status Rekam</span><strong id="recStatusVal">Siap</strong></div>
-        <div class="studio-info-box"><span>Durasi / SR / Ch</span><strong id="audioFormatVal">0.00s · N/A</strong></div>
-        <div class="studio-info-box"><span>Peak / RMS / Bit</span><strong id="audioAmpVal">N/A · N/A · N/A</strong></div>
-        <div class="studio-info-box"><span>Buffer &amp; Proses</span><strong id="processStatusVal">Menunggu</strong></div>
-      </div>
-
-      <div id="dubTelemetryBar" class="taxonomy-bar" style="margin-top:10px;">
-        <span>Kejernihan: -- | Kejernihan Sinyal (SNR): -- | Intonasi &amp; Kategori Topik: -- | Waktu Proses: --</span>
-      </div>
-
-      <div id="studioAsrResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.83rem;">
+      <div id="studioAsrResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.81rem;">
         <span>Transkripsi &amp; Topik Suara: Menunggu rekaman atau audio.</span>
       </div>
-      <div id="studioTranslateResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.84rem;" hidden></div>
-
-      <div id="nineStageGrid" class="studio-stage-grid" aria-label="Indikator 9 Tahap Pemrosesan Audio">
-        <div class="studio-stage-chip"><span>1. Koleksi Data</span><strong id="stBadge1">--</strong></div>
-        <div class="studio-stage-chip"><span>2. Peredam Noise</span><strong id="stBadge2">--</strong></div>
-        <div class="studio-stage-chip"><span>3. Normalisasi</span><strong id="stBadge3">--</strong></div>
-        <div class="studio-stage-chip"><span>4. Topik &amp; Intonasi</span><strong id="stBadge4">--</strong></div>
-        <div class="studio-stage-chip"><span>5. Anotasi/Label</span><strong id="stBadge5">--</strong></div>
-        <div class="studio-stage-chip"><span>6. Kemiripan Profil</span><strong id="stBadge6">--</strong></div>
-        <div class="studio-stage-chip"><span>7. Penilaian Alami</span><strong id="stBadge7">--</strong></div>
-        <div class="studio-stage-chip"><span>8. Pemeriksaan Mutu</span><strong id="stBadge8">--</strong></div>
-        <div class="studio-stage-chip"><span>9. ASR &amp; Tingkat Suara</span><strong id="stBadge9">--</strong></div>
-      </div>
+      <div id="studioTranslateResultBar" class="taxonomy-bar" style="margin-top:6px; font-size:0.81rem;" hidden></div>
 
       <label class="research-toggle-label">
-        <input id="studioResearchModeToggle" type="checkbox" style="width:auto; min-height:20px;">
-        <span>Tampilkan Panel Riset &amp; Detail Teknis Lanjutan (opsional untuk peneliti)</span>
+        <input id="studioResearchModeToggle" type="checkbox" style="width:auto; min-height:18px;">
+        <span>Tampilkan Fitur Audio &amp; Pengujian Lanjutan (opsional)</span>
       </label>
 
       <fieldset id="studioResearchFieldset" class="research-fieldset collapsed" disabled>
-        <legend style="font-size:0.84rem; font-weight:700; color:var(--text);">Panel Riset DSP Lanjutan: SLR-34 vs SLR-36, Entropy Beban, RTF &amp; Ekspor Metadata</legend>
+        <legend style="font-size:0.82rem; font-weight:700; color:var(--text);">Fitur Audio Lanjutan: SLR-34 vs SLR-36, 9-Tahap &amp; Ekspor Metadata</legend>
+        <div class="studio-grid">
+          <div class="field-group">
+            <label for="slrActiveProfileSelect">Profil Pemrosesan Audio</label>
+            <select id="slrActiveProfileSelect" aria-label="Pilih profil pemrosesan SLR-36 atau SLR-34">
+              <option value="SLR-36">Profil SLR-36 (16 kHz · Frame 512 · Hop 160 · Alpha 1.35)</option>
+              <option value="SLR-34">Profil SLR-34 (16 kHz · Frame 400 · Hop 128 · Alpha 1.10)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="speakerPseudonymInput">ID Pembicara (Anonim)</label>
+            <input id="speakerPseudonymInput" class="studio-input" type="text" value="pengguna-id-01">
+          </div>
+        </div>
+        <div class="studio-btn-grid" style="margin-bottom:8px;">
+          <button id="dubPauseBtn" type="button" disabled>Jeda</button>
+          <button id="dubResumeBtn" type="button" disabled>Lanjutkan</button>
+          <button id="dubPlayRawBtn" type="button" disabled>Putar Asli</button>
+          <button id="dubDeleteRecordBtn" type="button" disabled>Hapus</button>
+          <button id="dubRerecordBtn" type="button" disabled>Rekam Ulang</button>
+          <button id="studioTranslateSuBtn" type="button">Terjemahkan &amp; Pahami (Groq AI)</button>
+        </div>
+        <div class="studio-info-grid" aria-label="Informasi Audio dan Pemantauan">
+          <div class="studio-info-box"><span>Status Rekam</span><strong id="recStatusVal">Siap</strong></div>
+          <div class="studio-info-box"><span>Durasi / SR / Ch</span><strong id="audioFormatVal">0.00s · N/A</strong></div>
+          <div class="studio-info-box"><span>Peak / RMS / Bit</span><strong id="audioAmpVal">N/A · N/A · N/A</strong></div>
+          <div class="studio-info-box"><span>Buffer &amp; Proses</span><strong id="processStatusVal">Menunggu</strong></div>
+        </div>
+        <div id="dubTelemetryBar" class="taxonomy-bar" style="margin-top:8px;">
+          <span>Kejernihan: -- | Kejernihan Sinyal (SNR): -- | Intonasi &amp; Kategori Topik: -- | Waktu Proses: --</span>
+        </div>
+        <div id="nineStageGrid" class="studio-stage-grid" aria-label="Indikator 9 Tahap Pemrosesan Audio">
+          <div class="studio-stage-chip"><span>1. Koleksi Data</span><strong id="stBadge1">--</strong></div>
+          <div class="studio-stage-chip"><span>2. Peredam Noise</span><strong id="stBadge2">--</strong></div>
+          <div class="studio-stage-chip"><span>3. Normalisasi</span><strong id="stBadge3">--</strong></div>
+          <div class="studio-stage-chip"><span>4. Topik &amp; Intonasi</span><strong id="stBadge4">--</strong></div>
+          <div class="studio-stage-chip"><span>5. Anotasi/Label</span><strong id="stBadge5">--</strong></div>
+          <div class="studio-stage-chip"><span>6. Kemiripan Profil</span><strong id="stBadge6">--</strong></div>
+          <div class="studio-stage-chip"><span>7. Penilaian Alami</span><strong id="stBadge7">--</strong></div>
+          <div class="studio-stage-chip"><span>8. Pemeriksaan Mutu</span><strong id="stBadge8">--</strong></div>
+          <div class="studio-stage-chip"><span>9. ASR &amp; Tingkat Suara</span><strong id="stBadge9">--</strong></div>
+        </div>
         <div class="studio-grid">
           <div class="field-group">
             <label for="slr36FftInput">SLR-36 FFT / Frame / Hop / Alpha</label>
@@ -1476,6 +1530,21 @@
       const voiceStudioToggleBtn = document.getElementById('voiceStudioToggleBtn');
       const voiceStudioCardEl = document.getElementById('voiceStudioCard');
       const voiceStudioCloseBtn = document.getElementById('voiceStudioCloseBtn');
+      const stageQuickTtsBtn = document.getElementById('stageQuickTtsBtn');
+      const quickCamBtn = document.getElementById('quickCamBtn');
+      const quickFlipBtn = document.getElementById('quickFlipBtn');
+      const quickStartBtn = document.getElementById('quickStartBtn');
+      const quickStopBtn = document.getElementById('quickStopBtn');
+      const quickVoiceBtn = document.getElementById('quickVoiceBtn');
+      const quickTtsBtn = document.getElementById('quickTtsBtn');
+      const ttsTextInputEl = document.getElementById('ttsTextInput');
+      const ttsLangSelectEl = document.getElementById('ttsLangSelect');
+      const ttsRateSelectEl = document.getElementById('ttsRateSelect');
+      const ttsSpeakBtn = document.getElementById('ttsSpeakBtn');
+      const ttsStopBtn = document.getElementById('ttsStopBtn');
+      const ttsFromAsrBtn = document.getElementById('ttsFromAsrBtn');
+      const ttsStatusBarEl = document.getElementById('ttsStatusBar');
+      const speakAiSummaryBtn = document.getElementById('speakAiSummaryBtn');
       const slrDatasetSelectEl = document.getElementById('slrDatasetSelect');
       const slrSearchInputEl = document.getElementById('slrSearchInput');
       const slrSearchBtn = document.getElementById('slrSearchBtn');
@@ -1599,6 +1668,10 @@
       let visionWorker = null;
       let inferenceEngine = 'main-thread'; // 'web-worker' | 'main-thread'
       let isWorkerFrameInFlight = false;
+      let workerFrameSentAtMs = 0;
+      let workerFailureCount = 0;
+      let fallbackLoadingPromise = null;
+      let mediapipeSentAtMs = 0;
       let workerCacheStats = { cacheHits: 0, cacheMisses: 0, loadedFromCache: false };
       let pendingPhotoWorkerResolve = null;
 
@@ -1793,6 +1866,20 @@
         objectCounts.uniqueCount = distinctClasses.size;
 
         try {
+          const compactVoice = latestVoiceQcState
+            ? {
+                detectedLanguage: latestVoiceQcState.detectedLanguage,
+                detectedDialect: latestVoiceQcState.detectedDialect,
+                qcStatus: latestVoiceQcState.qcStatus,
+                normalizedIntent: latestVoiceQcState.normalizedIntent,
+                distressScore: Number(latestVoiceQcState.distressScore || 0),
+                transcript: String(latestVoiceQcState.transcript || '').slice(0, 220),
+                acoustic: latestVoiceQcState.signal || latestVoiceQcState.acoustic || undefined,
+                intonationTopic: latestVoiceQcState.intonationTopic || undefined,
+              }
+            : null;
+          const safeMotion = Number.isFinite(Number(currentMotionIntensity)) ? Number(Number(currentMotionIntensity).toFixed(2)) : 0;
+          const safeHandSpeedSec = Number.isFinite(Number(currentHandSpeedPerSec)) ? Number(Number(currentHandSpeedPerSec).toFixed(4)) : 0;
           const res = await fetch('/api/rl', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1800,21 +1887,21 @@
               action: 'camera_capture',
               captureDataset: batch,
               ratiosPct: { ...latestSemanticRatios },
-              motionIntensity: Number((currentMotionIntensity || 0).toFixed(2)),
-              handCount: latestHandLandmarks.length,
+              motionIntensity: safeMotion,
+              handCount: Number(latestHandLandmarks.length || 0),
               objectCounts,
               faceMetrics: { ...latestFaceSummary },
               handMetrics: {
-                handCount: latestHandSummary.handCount,
-                speedNormSec: Number((currentHandSpeedPerSec || 0).toFixed(4)),
-                extendedFingers: latestHandSummary.totalExtendedFingers,
-                totalExtendedFingers: latestHandSummary.totalExtendedFingers,
+                handCount: Number(latestHandSummary.handCount || 0),
+                speedNormSec: safeHandSpeedSec,
+                extendedFingers: Number(latestHandSummary.totalExtendedFingers || 0),
+                totalExtendedFingers: Number(latestHandSummary.totalExtendedFingers || 0),
                 fingerMask: (latestHandAnalyses[0]?.extendedFlags || [false, false, false, false, false]).map((v) => (v ? '1' : '0')).join(''),
                 posture: latestHandSummary.posture,
               },
               gesturePattern: latestGesturePattern,
-              classes: Array.from(distinctClasses),
-              voiceMetrics: latestVoiceQcState,
+              classes: Array.from(distinctClasses).slice(0, 32),
+              voiceMetrics: compactVoice,
               yoloPreprocMeta: latestYoloPreprocMeta,
               yoloSegAnnotations: latestYoloSegAnnotations.slice(0, 8),
               deepPatternStats: latestDeepPatternStats,
@@ -1932,8 +2019,22 @@
               resolve({ ok: false, reason: msg.message || 'Worker gagal memuat model' });
               return;
             }
+            if (msg.type === 'FRAME_ERROR') {
+              isWorkerFrameInFlight = false;
+              workerFailureCount += 1;
+              if (pendingPhotoWorkerResolve) {
+                const r = pendingPhotoWorkerResolve;
+                pendingPhotoWorkerResolve = null;
+                r();
+              }
+              if (workerFailureCount >= 3) {
+                switchWorkerToMainThreadFallback();
+              }
+              return;
+            }
             if (msg.type === 'FRAME_RESULT') {
               isWorkerFrameInFlight = false;
+              workerFailureCount = 0;
               if (msg.generation !== sourceGeneration) {
                 if (pendingPhotoWorkerResolve) {
                   const r = pendingPhotoWorkerResolve;
@@ -1975,17 +2076,64 @@
 
           worker.onerror = () => {
             isWorkerFrameInFlight = false;
+            workerFailureCount += 1;
+            if (pendingPhotoWorkerResolve) {
+              const r = pendingPhotoWorkerResolve;
+              pendingPhotoWorkerResolve = null;
+              r();
+            }
             if (!settled) {
               settled = true;
               clearTimeout(timeoutId);
               try { worker.terminate(); } catch {}
               resolve({ ok: false, reason: 'Worker runtime error' });
+            } else if (workerFailureCount >= 2) {
+              switchWorkerToMainThreadFallback();
             }
           };
         });
       }
 
-      // Memuat MediaPipe Hands di main thread + TF.js (COCO-SSD & MobileNet) di Web Worker dengan caching model
+      async function ensureMainThreadFallbackModels() {
+        if (objectModel && mobileNetModel) return true;
+        if (fallbackLoadingPromise) return fallbackLoadingPromise;
+        fallbackLoadingPromise = (async () => {
+          try {
+            if (!window.tf || !window.cocoSsd) return false;
+            try { await window.tf.setBackend('webgl'); } catch {
+              try { await window.tf.setBackend('cpu'); } catch {}
+            }
+            await window.tf.ready();
+            const [loadedCoco, loadedMobile] = await Promise.all([
+              window.cocoSsd.load({ base: 'lite_mobilenet_v2' }),
+              window.mobilenet ? window.mobilenet.load({ version: 2, alpha: 0.5 }).catch(() => null) : Promise.resolve(null),
+            ]);
+            objectModel = loadedCoco;
+            mobileNetModel = loadedMobile;
+            if (loadedMobile) {
+              try { await loadedMobile.classify(handCropCanvas, 1); } catch {}
+            }
+            return Boolean(objectModel);
+          } catch {
+            return false;
+          } finally {
+            fallbackLoadingPromise = null;
+          }
+        })();
+        return fallbackLoadingPromise;
+      }
+
+      function switchWorkerToMainThreadFallback() {
+        inferenceEngine = 'main-thread';
+        isWorkerFrameInFlight = false;
+        if (visionWorker) {
+          try { visionWorker.terminate(); } catch {}
+          visionWorker = null;
+        }
+        ensureMainThreadFallbackModels().catch(() => {});
+      }
+
+      // Memuat MediaPipe Hands di main thread + TF.js (COCO-SSD & MobileNet) di Web Worker dengan fallback non-blocking
       async function initializeModels() {
         modelStatusEl.textContent = 'Memuat model...';
         modelStatusEl.className = 'badge';
@@ -1994,35 +2142,35 @@
           navigator.serviceWorker.register('/sw.js').catch(() => {});
         }
 
-        if (!window.Hands) {
-          modelStatusEl.textContent = 'Gagal memuat pustaka CDN';
-          modelStatusEl.className = 'badge error';
-          showStatusMessage(
-            'Pustaka pelacakan tangan gagal dimuat dari CDN. Periksa koneksi internet lalu muat ulang halaman.',
-            'error'
-          );
-          return;
-        }
-
         try {
-          const handsInstance = new window.Hands({
-            locateFile: (file) => `${MEDIAPIPE_BASE_URL}${file}`
-          });
-          handsInstance.setOptions({
-            maxNumHands: 2,
-            modelComplexity: 0,
-            minDetectionConfidence: 0.5,
-            minTrackingConfidence: 0.5
-          });
-          handsInstance.onResults(handleHandResults);
+          const handsInitPromise = (async () => {
+            if (!window.Hands) return null;
+            try {
+              const handsInstance = new window.Hands({
+                locateFile: (file) => `${MEDIAPIPE_BASE_URL}${file}`
+              });
+              handsInstance.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 0,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+              });
+              handsInstance.onResults(handleHandResults);
+              await handsInstance.initialize();
+              handsModel = handsInstance;
+              return handsInstance;
+            } catch {
+              handsModel = null;
+              return null;
+            }
+          })();
 
           const [workerRes] = await Promise.all([
             initVisionWorkerAsync(),
-            handsInstance.initialize()
+            handsInitPromise
           ]);
-          handsModel = handsInstance;
 
-          // Inisialisasi MediaPipe FaceMesh secara berurutan setelah Hands untuk melacak mata, hidung & mimik wajah
+          // Inisialisasi MediaPipe FaceMesh non-blocking agar kendala WASM tidak menahan kamera
           if (window.FaceMesh) {
             try {
               const fmInstance = new window.FaceMesh({
@@ -2049,20 +2197,10 @@
             modelStatusEl.textContent = 'Siap';
             modelStatusEl.className = 'badge ready';
           } else {
-            // Fallback diam-diam ke main thread bila browser membatasi OffscreenCanvas pada Web Worker
-            if (!window.tf || !window.cocoSsd || !window.mobilenet) {
+            const fbOk = await ensureMainThreadFallbackModels();
+            if (!fbOk) {
               throw new Error(workerRes.reason || 'Pustaka TF.js fallback tidak tersedia.');
             }
-            try { await window.tf.setBackend('webgl'); } catch {}
-            await window.tf.ready();
-
-            const [loadedCoco, loadedMobile] = await Promise.all([
-              window.cocoSsd.load({ base: 'lite_mobilenet_v2' }),
-              window.mobilenet.load({ version: 2, alpha: 0.5 })
-            ]);
-            objectModel = loadedCoco;
-            mobileNetModel = loadedMobile;
-            try { await loadedMobile.classify(handCropCanvas, 1); } catch {}
             inferenceEngine = 'main-thread';
             updateCacheBadge({ cacheStorageAvailable: typeof caches !== 'undefined', cacheMisses: 1 });
             modelsReady = true;
@@ -2769,8 +2907,12 @@
           const cropInterval = frameTimeEmaMs > 55 ? 9 : HAND_CROP_CLASSIFY_INTERVAL_FRAMES;
 
           if (inferenceEngine === 'web-worker' && visionWorker) {
+            if (isWorkerFrameInFlight && (now - workerFrameSentAtMs > 3500)) {
+              isWorkerFrameInFlight = false;
+            }
             if (!isWorkerFrameInFlight && typeof createImageBitmap === 'function') {
               isWorkerFrameInFlight = true;
+              workerFrameSentAtMs = now;
               const dispatchGen = sourceGeneration;
               const runObj = frameCounter % objInterval === 0;
               const runCrop = frameCounter % cropInterval === 0;
@@ -2800,7 +2942,15 @@
                     [bitmap]
                   );
                 })
-                .catch(() => { isWorkerFrameInFlight = false; });
+                .catch(() => {
+                  isWorkerFrameInFlight = false;
+                  currentMotionIntensity = computeFrameMotionAndSegmentation(
+                    videoEl,
+                    videoEl.videoWidth,
+                    videoEl.videoHeight,
+                    segActive
+                  );
+                });
             }
           } else {
             currentMotionIntensity = computeFrameMotionAndSegmentation(
@@ -2844,13 +2994,17 @@
             }
           }
 
-          // MediaPipe bergantian berurutan (Hands & FaceMesh) dengan lock tunggal agar aman di semua GPU/WASM browser
-          if (!isMediapipeInFlight) {
+          // MediaPipe bergantian berurutan dengan watchdog timeout agar tidak macet saat resolusi berubah
+          if (isMediapipeInFlight && (now - mediapipeSentAtMs > 1800)) {
+            isMediapipeInFlight = false;
+          }
+          if (!isMediapipeInFlight && !videoEl.seeking && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
             const runFaceThisFrame = faceMeshModel && frameCounter % 2 === 0;
             const targetMp = runFaceThisFrame ? faceMeshModel : handsModel;
             if (targetMp) {
               activeHandsGeneration = sourceGeneration;
               isMediapipeInFlight = true;
+              mediapipeSentAtMs = now;
               targetMp
                 .send({ image: videoEl })
                 .catch(() => {})
@@ -2969,28 +3123,50 @@
         const hasVideoSource = sourceType === 'camera' || sourceType === 'file';
         startBtn.disabled = !hasVideoSource || isSessionActive || !modelsReady;
         stopBtn.disabled = !isSessionActive;
+        if (quickStartBtn) quickStartBtn.disabled = startBtn.disabled;
+        if (quickStopBtn) quickStopBtn.disabled = stopBtn.disabled;
+      }
+
+      function syncFlipLabelUi() {
+        const label = cameraFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+        flipCameraBtn.textContent = label;
+        if (quickFlipBtn) quickFlipBtn.textContent = label;
       }
 
       async function acquireCameraStream(facingMode, preferNextDevice = false) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { exact: facingMode } },
+            audio: false,
+          });
+        } catch {}
+
         if (preferNextDevice && navigator.mediaDevices.enumerateDevices) {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-          if (videoInputs.length > 1) {
-            const currIdx = videoInputs.findIndex((d) => d.deviceId === activeCameraDeviceId);
-            const nextDevice = videoInputs[(currIdx + 1) % videoInputs.length];
-            if (nextDevice?.deviceId) {
-              activeCameraDeviceId = nextDevice.deviceId;
-              return navigator.mediaDevices.getUserMedia({
-                video: { deviceId: { exact: nextDevice.deviceId } },
-                audio: false,
-              });
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+            if (videoInputs.length > 1) {
+              const currIdx = videoInputs.findIndex((d) => d.deviceId === activeCameraDeviceId);
+              const nextDevice = videoInputs[(currIdx + 1) % videoInputs.length];
+              if (nextDevice?.deviceId) {
+                activeCameraDeviceId = nextDevice.deviceId;
+                return await navigator.mediaDevices.getUserMedia({
+                  video: { deviceId: { exact: nextDevice.deviceId } },
+                  audio: false,
+                });
+              }
             }
-          }
+          } catch {}
         }
-        return navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false,
-        });
+
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facingMode } },
+            audio: false,
+          });
+        } catch {
+          return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
       }
 
       async function activateCamera({ preserveSession = false, preferNextDevice = false } = {}) {
@@ -3007,32 +3183,56 @@
           if (!preserveSession) {
             if (isSessionActive) stopSession({ autoStopped: false, skipReport: true });
             cleanupVideoSource();
-          } else if (activeMediaStream) {
-            for (const track of activeMediaStream.getTracks()) track.stop();
-            activeMediaStream = null;
+          } else {
+            if (activeMediaStream) {
+              for (const track of activeMediaStream.getTracks()) track.stop();
+              activeMediaStream = null;
+            }
+            videoEl.pause();
+            videoEl.srcObject = null;
           }
 
-          const stream = await acquireCameraStream(cameraFacingMode, preferNextDevice);
+          const requestedFacing = cameraFacingMode;
+          const stream = await acquireCameraStream(requestedFacing, preferNextDevice);
           activeMediaStream = stream;
           sourceType = 'camera';
 
           const trackSettings = stream.getVideoTracks()[0]?.getSettings?.() || {};
           if (trackSettings.deviceId) activeCameraDeviceId = trackSettings.deviceId;
-          if (trackSettings.facingMode === 'user' || trackSettings.facingMode === 'environment') {
+          if (!preferNextDevice && (trackSettings.facingMode === 'user' || trackSettings.facingMode === 'environment')) {
             cameraFacingMode = trackSettings.facingMode;
           }
           flipCameraBtn.textContent = cameraFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+          syncFlipLabelUi();
           if (preserveSession && cameraFacingMode === 'user') {
             isViewMirrored = true;
           }
           applyMirrorViewState();
 
           videoEl.controls = false;
+          videoEl.onloadedmetadata = () => {
+            if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+              syncOverlaySize(videoEl.videoWidth, videoEl.videoHeight);
+              syncViewportDimensions();
+            }
+          };
           videoEl.srcObject = stream;
-          await videoEl.play();
+          try {
+            await videoEl.play();
+          } catch {
+            await new Promise((res) => {
+              const t = setTimeout(res, 600);
+              videoEl.addEventListener('canplay', () => { clearTimeout(t); res(); }, { once: true });
+            });
+            await videoEl.play().catch(() => {});
+          }
+          if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+            syncOverlaySize(videoEl.videoWidth, videoEl.videoHeight);
+          }
 
           videoPlaceholderEl.style.display = 'none';
           videoWrapperEl.classList.add('active');
+          syncViewportDimensions();
 
           syncActionButtons();
           startProcessingLoop();
@@ -3056,6 +3256,7 @@
       async function flipCameraFacingMode() {
         cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
         flipCameraBtn.textContent = cameraFacingMode === 'user' ? 'Kamera: Depan' : 'Kamera: Belakang';
+        syncFlipLabelUi();
         if (cameraFacingMode === 'user') {
           isViewMirrored = true;
         } else {
@@ -3475,6 +3676,19 @@
           return;
         }
 
+        const compactVoiceAi = latestVoiceQcState
+          ? {
+              detectedLanguage: latestVoiceQcState.detectedLanguage,
+              detectedDialect: latestVoiceQcState.detectedDialect,
+              qcStatus: latestVoiceQcState.qcStatus,
+              normalizedIntent: latestVoiceQcState.normalizedIntent,
+              transcript: String(latestVoiceQcState.transcript || '').slice(0, 260),
+              acoustic: latestVoiceQcState.signal || latestVoiceQcState.acoustic || latestDubAcoustic,
+            }
+          : (dubbingScriptInputEl?.value?.trim()
+              ? { transcript: dubbingScriptInputEl.value.trim().slice(0, 260), acoustic: latestDubAcoustic }
+              : null);
+
         const payload = {
           fitur: {
             aktivitas: Number(lastReportData.features[0].toFixed(2)),
@@ -3490,20 +3704,20 @@
           },
           skor: Number(score.toFixed(1)),
           durasi_detik: lastReportData.durationSeconds,
-          kelas: lastReportData.classes,
+          kelas: Array.isArray(lastReportData.classes) ? lastReportData.classes.slice(0, 40) : [],
           kecepatan_tangan: {
             rata_rata_norm_per_frame: lastReportData.meanHandSpeedPerFrame || 0,
             rata_rata_norm_per_detik: lastReportData.meanHandSpeedPerSec || 0,
           },
           wajah: { ...latestFaceSummary },
-          ekspresi_terdeteksi: lastReportData.faceExpressions || [],
+          ekspresi_terdeteksi: (lastReportData.faceExpressions || []).slice(0, 12),
           tangan_detail: { ...latestHandSummary },
           pola_gerakan: (lastReportData.gesturePatterns && lastReportData.gesturePatterns[lastReportData.gesturePatterns.length - 1]) || latestGesturePattern,
-          timeline_gerak: lastReportData.timelinePerSecond,
+          timeline_gerak: Array.isArray(lastReportData.timelinePerSecond) ? lastReportData.timelinePerSecond.slice(0, 60) : [],
           segRatios: { ...latestSemanticRatios },
           deepPatternStats: latestDeepPatternStats,
           yoloPreprocMeta: latestYoloPreprocMeta,
-          suara: latestVoiceQcState || (dubbingScriptInputEl?.value?.trim() ? { transcript: dubbingScriptInputEl.value.trim(), acoustic: latestDubAcoustic } : null),
+          suara: compactVoiceAi,
           deviceProfile: probeClientDeviceCapabilities()
         };
 
@@ -4096,6 +4310,7 @@
           if (voiceMediaStream) { voiceMediaStream.getTracks().forEach((t) => t.stop()); voiceMediaStream = null; }
           if (voiceAudioCtx) { try { await voiceAudioCtx.close(); } catch {} voiceAudioCtx = null; }
           if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Mati';
+          if (quickVoiceBtn) quickVoiceBtn.textContent = 'Suara: Mati';
           showStatusMessage('Deteksi suara dinonaktifkan.', 'info');
           return;
         }
@@ -4170,10 +4385,12 @@
           }, 650);
 
           if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Aktif (EN/ID)';
+          if (quickVoiceBtn) quickVoiceBtn.textContent = 'Suara: Aktif';
           showStatusMessage('Deteksi suara aktif (Bahasa Indonesia & Inggris dengan penyaring dialek daerah).', 'success');
         } catch (err) {
           voiceMicActive = false;
           if (voiceMicBtn) voiceMicBtn.textContent = 'Suara: Mati';
+          if (quickVoiceBtn) quickVoiceBtn.textContent = 'Suara: Mati';
           showStatusMessage(`Gagal mengakses mikrofon: ${err?.message || 'izin ditolak'}.`, 'error');
         }
       }
@@ -4272,10 +4489,7 @@
           root.style.setProperty('--stage-max-h', `${Math.round(Math.min(stageMaxPx, w * 0.78))}px`);
         }
         if (navDrawerEl) {
-          const isDesktop = w >= 1024;
-          if (isDesktop) navDrawerEl.classList.remove('open');
-          if (isDesktop && navBackdropEl) navBackdropEl.classList.remove('open');
-          navDrawerEl.setAttribute('aria-hidden', (isDesktop || navDrawerEl.classList.contains('open')) ? 'false' : 'true');
+          navDrawerEl.setAttribute('aria-hidden', navDrawerEl.classList.contains('open') ? 'false' : 'true');
         }
       }
 
@@ -4285,6 +4499,13 @@
       if (stageQuickCamBtn) stageQuickCamBtn.addEventListener('click', () => cameraBtn?.click());
       if (stageQuickVideoBtn) stageQuickVideoBtn.addEventListener('click', () => videoFileInput?.click());
       if (stageQuickPhotoBtn) stageQuickPhotoBtn.addEventListener('click', () => photoFileInput?.click());
+      if (stageQuickTtsBtn) stageQuickTtsBtn.addEventListener('click', () => openAudioAndTtsPanel({ focusTts: true }));
+      if (quickCamBtn) quickCamBtn.addEventListener('click', () => cameraBtn?.click());
+      if (quickFlipBtn) quickFlipBtn.addEventListener('click', () => flipCameraBtn?.click());
+      if (quickStartBtn) quickStartBtn.addEventListener('click', () => startBtn?.click());
+      if (quickStopBtn) quickStopBtn.addEventListener('click', () => stopBtn?.click());
+      if (quickVoiceBtn) quickVoiceBtn.addEventListener('click', () => voiceMicBtn?.click());
+      if (quickTtsBtn) quickTtsBtn.addEventListener('click', () => openAudioAndTtsPanel({ toggleIfOpen: true, focusTts: true }));
 
       if (hamburgerBtn) {
         hamburgerBtn.addEventListener('click', () => {
@@ -4308,6 +4529,7 @@
 
       cameraBtn.addEventListener('click', () => {
         setNavMenuOpen(false);
+        dispatchBehindTheScenesNtpBatch({ eventKind: 'camera_click' });
         activateCamera({ preserveSession: false });
       });
       flipCameraBtn.addEventListener('click', flipCameraFacingMode);
@@ -4371,11 +4593,11 @@
           currentCleanFloatSamples = cMerged;
         }
         if (recStatusValEl) recStatusValEl.textContent = 'Selesai Rekam';
-        if (processStatusValEl) processStatusValEl.textContent = 'Siap 9-Tahap';
-        if (dubRecordBtn) dubRecordBtn.textContent = 'Rekam Sulih Suara';
+        if (processStatusValEl) processStatusValEl.textContent = 'Siap Diproses';
+        if (dubRecordBtn) dubRecordBtn.textContent = 'Rekam Suara';
         syncAudioControlStates();
         if (currentRawFloatSamples && currentRawFloatSamples.length >= 160) {
-          showStatusMessage(`Rekaman selesai (${(currentRawFloatSamples.length / 16000).toFixed(2)} dtk). Menjalankan pipeline 9 tahap...`, 'success');
+          showStatusMessage(`Rekaman selesai (${(currentRawFloatSamples.length / 16000).toFixed(2)} dtk). Memproses kejernihan suara...`, 'success');
           await runNineStageCustomTraining();
         }
       }
@@ -4502,7 +4724,8 @@
           dubRecorderActive = true;
           if (recStatusValEl) recStatusValEl.textContent = 'Sedang Merekam';
           if (processStatusValEl) processStatusValEl.textContent = 'Memproses Suara Langsung';
-          if (dubRecordBtn) dubRecordBtn.textContent = 'Sedang Merekam...';
+          if (dubRecordBtn) dubRecordBtn.textContent = 'Merekam...';
+          if (studioAsrResultBarEl) studioAsrResultBarEl.textContent = 'Status Suara: Sedang merekam dari mikrofon...';
           syncAudioControlStates();
           showStatusMessage('Merekam suara secara langsung di perangkat Anda...', 'success');
         } catch (err) {
@@ -4911,24 +5134,136 @@
         triggerDownloadBlob(`motionlens-qc-report-${Date.now()}.json`, JSON.stringify(payload, null, 2), 'application/json');
       }
 
-      if (voiceMicBtn) voiceMicBtn.addEventListener('click', toggleVoiceMic);
-      if (voiceStudioToggleBtn) {
-        voiceStudioToggleBtn.addEventListener('click', () => {
-          setNavMenuOpen(false);
-          if (voiceStudioCardEl) {
-            const wasCollapsed = voiceStudioCardEl.classList.contains('collapsed');
-            if (wasCollapsed) {
-              voiceStudioCardEl.classList.remove('collapsed');
-              document.querySelector('main.container')?.classList.add('studio-open');
-              searchSlrPublicCatalog();
-              dispatchBehindTheScenesNtpBatch({ eventKind: 'studio_open' });
-              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            } else {
-              voiceStudioCardEl.classList.add('collapsed');
-              document.querySelector('main.container')?.classList.remove('studio-open');
-            }
+      function stopTtsPlayback() {
+        try {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
           }
+        } catch {}
+        if (ttsSpeakBtn) ttsSpeakBtn.disabled = false;
+        if (ttsStopBtn) ttsStopBtn.disabled = true;
+        if (ttsStatusBarEl) ttsStatusBarEl.textContent = 'Text-to-Speech: Dihentikan / siap membacakan teks.';
+      }
+
+      async function speakTextWithTts(rawText, opts = {}) {
+        const text = String(rawText || ttsTextInputEl?.value || '').trim();
+        if (!text) {
+          showStatusMessage('Ketik atau pilih teks terlebih dahulu sebelum memutar Text-to-Speech.', 'warn');
+          return;
+        }
+        const targetLang = String(opts.lang || ttsLangSelectEl?.value || 'id-ID');
+        const targetRate = Number(opts.rate || ttsRateSelectEl?.value || 1) || 1;
+        stopTtsPlayback();
+
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+          try {
+            const synth = window.speechSynthesis;
+            const utter = new SpeechSynthesisUtterance(text.slice(0, 1800));
+            const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+            const langPrefix = targetLang.split('-')[0].toLowerCase();
+            const matchedVoice = voices.find((v) => String(v.lang || '').toLowerCase() === targetLang.toLowerCase())
+              || voices.find((v) => String(v.lang || '').toLowerCase().startsWith(langPrefix))
+              || null;
+            if (matchedVoice) utter.voice = matchedVoice;
+            utter.lang = matchedVoice?.lang || targetLang;
+            utter.rate = Math.max(0.6, Math.min(1.6, targetRate));
+            utter.pitch = 1.0;
+
+            utter.onstart = () => {
+              if (ttsSpeakBtn) ttsSpeakBtn.disabled = true;
+              if (ttsStopBtn) ttsStopBtn.disabled = false;
+              if (ttsStatusBarEl) {
+                ttsStatusBarEl.textContent = `Text-to-Speech aktif (${utter.lang}): membacakan ${text.length} karakter...`;
+              }
+            };
+            utter.onend = () => {
+              if (ttsSpeakBtn) ttsSpeakBtn.disabled = false;
+              if (ttsStopBtn) ttsStopBtn.disabled = true;
+              if (ttsStatusBarEl) {
+                ttsStatusBarEl.textContent = 'Text-to-Speech: Selesai dibacakan.';
+              }
+            };
+            utter.onerror = () => {
+              if (ttsSpeakBtn) ttsSpeakBtn.disabled = false;
+              if (ttsStopBtn) ttsStopBtn.disabled = true;
+              if (ttsStatusBarEl) {
+                ttsStatusBarEl.textContent = 'Text-to-Speech tidak dapat memutar suara di perangkat ini.';
+              }
+            };
+            if (ttsSpeakBtn) ttsSpeakBtn.disabled = true;
+            if (ttsStopBtn) ttsStopBtn.disabled = false;
+            synth.speak(utter);
+            dispatchBehindTheScenesNtpBatch({ transcript: text, clarityScore: 86, eventKind: 'tts_playback' });
+            return;
+          } catch {}
+        }
+
+        // Fallback jujur bila SpeechSynthesis tidak tersedia: bunyikan nada panduan singkat Web Audio
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, ctx.currentTime);
+            osc.frequency.setValueAtTime(554.37, ctx.currentTime + 0.14);
+            gain.gain.setValueAtTime(0.06, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.32);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.33);
+            setTimeout(() => { try { ctx.close(); } catch {} }, 450);
+          }
+        } catch {}
+        if (ttsStatusBarEl) {
+          ttsStatusBarEl.textContent = 'Mesin suara Web Speech tidak tersedia di browser ini; teks siap dibaca manual.';
+        }
+      }
+
+      function openAudioAndTtsPanel({ toggleIfOpen = false, focusTts = false } = {}) {
+        setNavMenuOpen(false);
+        if (!voiceStudioCardEl) return;
+        const wasCollapsed = voiceStudioCardEl.classList.contains('collapsed');
+        if (wasCollapsed) {
+          voiceStudioCardEl.classList.remove('collapsed');
+          document.querySelector('main.container')?.classList.add('studio-open');
+          searchSlrPublicCatalog();
+          dispatchBehindTheScenesNtpBatch({ eventKind: 'studio_open' });
+          voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          if (focusTts && ttsTextInputEl) setTimeout(() => ttsTextInputEl.focus(), 120);
+        } else if (toggleIfOpen) {
+          voiceStudioCardEl.classList.add('collapsed');
+          document.querySelector('main.container')?.classList.remove('studio-open');
+        } else {
+          voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          if (focusTts && ttsTextInputEl) setTimeout(() => ttsTextInputEl.focus(), 120);
+        }
+      }
+
+      if (voiceMicBtn) voiceMicBtn.addEventListener('click', toggleVoiceMic);
+      if (ttsSpeakBtn) ttsSpeakBtn.addEventListener('click', () => speakTextWithTts(ttsTextInputEl?.value || ''));
+      if (ttsStopBtn) ttsStopBtn.addEventListener('click', stopTtsPlayback);
+      if (ttsFromAsrBtn) {
+        ttsFromAsrBtn.addEventListener('click', () => {
+          const fallbackSrc = (latestAiAnalysisText || dubbingScriptInputEl?.value || '').trim();
+          const asrClean = (studioAsrResultBarEl?.textContent || '').replace(/^.*?Teks:\s*"|"$|^Status Suara:.*$/g, '').trim();
+          const candidate = asrClean && !asrClean.includes('Menunggu rekaman') ? asrClean : fallbackSrc;
+          if (ttsTextInputEl && candidate) ttsTextInputEl.value = candidate;
+          speakTextWithTts(candidate);
         });
+      }
+      if (speakAiSummaryBtn) {
+        speakAiSummaryBtn.addEventListener('click', () => {
+          const textToRead = (latestAiAnalysisText || aiAnalysisResultEl?.textContent || '').trim()
+            || `${scoreHeadlineEl?.textContent || ''}. ${scoreInterpretationEl?.textContent || ''}`.trim();
+          if (ttsTextInputEl && textToRead) ttsTextInputEl.value = textToRead.slice(0, 1200);
+          speakTextWithTts(textToRead);
+        });
+      }
+      if (voiceStudioToggleBtn) {
+        voiceStudioToggleBtn.addEventListener('click', () => openAudioAndTtsPanel({ toggleIfOpen: true, focusTts: false }));
       }
       if (voiceStudioCloseBtn) {
         voiceStudioCloseBtn.addEventListener('click', () => {
@@ -5144,7 +5479,12 @@
       });
 
       syncViewportDimensions();
+      syncActionButtons();
+      syncFlipLabelUi();
       applyMirrorViewState();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.speechSynthesis.getVoices === 'function') {
+        try { window.speechSynthesis.getVoices(); } catch {}
+      }
       searchSlrPublicCatalog();
       initializeModels();
     })();

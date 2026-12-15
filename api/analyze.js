@@ -29,6 +29,7 @@ import {
   runContinuousBatchingCycle,
   runNtpAndMtpPrediction,
 } from '../lib/ml/ntpMtpContinuousBatch.js';
+import { runGemma4BehindTheScenesPass } from '../lib/ml/gemma4Architecture.js';
 import { buildComplianceAttestation, sanitizeJsonPayload } from '../lib/security/complianceEngine.js';
 import { getHumanoidCsvStats, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import {
@@ -589,6 +590,14 @@ async function runGroqAnalysis(rawMetricsBody) {
         concurrentUsers: Number(metricsBody.concurrentUsers || 24),
         transcript: voiceMetricsInput?.transcript || metricsBody.transcript || '',
         acoustic: voiceAc,
+      }),
+      gemma4Architecture: runGemma4BehindTheScenesPass({
+        transcript: voiceMetricsInput?.transcript || metricsBody.transcript || '',
+        visionRatios: metricsBody.segRatios || {},
+        motionIntensity: Number(metricsBody.fitur?.aktivitas ?? 0) / 5,
+        acoustic: voiceAc,
+        features: featureVec || initialFeatureVec,
+        weights: validatedWeights,
       }),
       humanoidCsvStats: getHumanoidCsvStats(),
       inference: loopedEval,

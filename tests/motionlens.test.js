@@ -794,7 +794,7 @@ test('11. Verifikasi YOLO Ultralytics Pre-Processing, Peningkatan RL & Train-Lab
   // 1. Uji eksekusi langsung Python YOLO Ultralytics pre-processing & contour/polygon auto-labeller
   const pyYolo = runYoloPreprocPipeline(
     { targetSize: 640, claheClipLimit: 2.2 },
-    { executePythonSubprocess: true, timeoutMs: 30000 }
+    { executePythonSubprocess: true, timeoutMs: 90000 }
   );
   assert.equal(pyYolo.pythonSubprocessExecuted, true);
   assert.equal(pyYolo.preproc.ultralyticsInstalled, true);

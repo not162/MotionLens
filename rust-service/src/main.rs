@@ -162,6 +162,9 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
         if path == "/api/rust/ntp-mtp-batch" {
             return (200, optimizer::run_ntp_mtp_continuous_batch_rust(&payload).to_string());
         }
+        if path == "/api/rust/gemma4" {
+            return (200, optimizer::run_gemma4_architecture_rust(&payload).to_string());
+        }
         return (200, handle_score(&payload).to_string());
     }
 
@@ -179,6 +182,9 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
     }
     if path == "/api/rust/ntp-mtp-batch" {
         return (200, optimizer::run_ntp_mtp_continuous_batch_rust(&payload).to_string());
+    }
+    if path == "/api/rust/gemma4" {
+        return (200, optimizer::run_gemma4_architecture_rust(&payload).to_string());
     }
 
     (

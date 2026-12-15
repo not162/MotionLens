@@ -67,6 +67,13 @@ import {
   runContinuousBatchingCycle,
   resetContinuousBatchStateForTest,
 } from '../lib/ml/ntpMtpContinuousBatch.js';
+import {
+  applyGemma4GlobalKVSharing,
+  applyGemma4LogitSoftCap,
+  applyProportionalRoPE,
+  buildInterleavingSchedule,
+  runGemma4BehindTheScenesPass,
+} from '../lib/ml/gemma4Architecture.js';
 
 test('TEST A: Ingest dataset audio publik Indonesia & pemisahan tegas hasil pencarian teks vs rekaman audio', async () => {
   resetCustomVoiceRecordsForTest();
@@ -879,4 +886,133 @@ test('TEST R: Pipeline Belakang Layar NTP + MTP + Post-Train RL + KV Cache + Con
   assert.ok(rustCargo.includes('1.0.157'), 'serde_json Cargo harus dipin >= 1.0.157');
   const pyReqs = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'requirements.txt'), 'utf8');
   assert.ok(pyReqs.includes('fastapi>=0.168.0') && pyReqs.includes('anyio>=4.16.0') && pyReqs.includes('numpy>=2.5.5'));
+});
+
+test('TEST S: Arsitektur Gemma 4 Belakang Layar (Interleaving + Global Terakhir + K=V + p-RoPE + PLE + MoE + SoftCap) & Perbaikan Kamera/UI/Payload', async () => {
+  // 1. Interleaving Layers: Local Sliding Window + Global Attention (lapisan terakhir SELALU Global)
+  const sched10 = buildInterleavingSchedule(10, 4, 512);
+  assert.equal(sched10.length, 10);
+  assert.equal(sched10[sched10.length - 1].kind, 'GLOBAL', 'Lapisan terakhir wajib Global attention');
+  const schedOdd = buildInterleavingSchedule(11, 4, 512);
+  assert.equal(schedOdd[schedOdd.length - 1].kind, 'GLOBAL', 'Meskipun 11 layer, lapisan terakhir tetap Global');
+
+  // 2. K=V hanya untuk Global attention
+  const kVec = [0.8, -0.4, 0.3, 0.9, -0.2, 0.5, 0.1, -0.7];
+  const vOther = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
+  const localKv = applyGemma4GlobalKVSharing(kVec, vOther, { isGlobal: false });
+  assert.equal(localKv.kEqualsV, false);
+  const globalKv = applyGemma4GlobalKVSharing(kVec, vOther, { isGlobal: true });
+  assert.equal(globalKv.kEqualsV, true);
+  assert.equal(globalKv.vProjDisabled, true);
+  assert.equal(globalKv.kvCosineSimilarity, 1);
+  assert.equal(globalKv.maxAbsDiffKV, 0);
+
+  // 3. p-RoPE: rotasi sebagian frekuensi tinggi, pangkas frekuensi rendah, norm terjaga
+  const sample16 = Array.from({ length: 16 }, (_, i) => Number((0.4 + i * 0.03).toFixed(4)));
+  const pRope = applyProportionalRoPE(sample16, 7, { isGlobal: true, rotaryFraction: 0.25 });
+  assert.equal(pRope.mode, 'p-RoPE');
+  assert.equal(pRope.rotatedDims, 4);
+  assert.equal(pRope.prunedLowFreqDims, 12);
+  assert.ok(pRope.normPreservedDiff < 1e-4);
+  for (let idx = 4; idx < 16; idx += 1) {
+    assert.equal(pRope.rotated[idx], sample16[idx], `Dimensi frekuensi rendah ke-${idx} harus dipangkas rotasinya`);
+  }
+
+  // 4. Soft-capping numerik + full Gemma 4 behind-the-scenes pass
+  const capped = applyGemma4LogitSoftCap([5, -90, 140], 30.0);
+  assert.ok(capped.every((x) => Math.abs(x) <= 30.0));
+  const g4 = runGemma4BehindTheScenesPass({
+    transcript: 'pantau kamera dan suara secara langsung',
+    visionRatios: { person: 25, hand: 10, object: 15, motion: 12 },
+    features: [72, 88, 60, 80],
+    weights: [0.35, 0.25, 0.2, 0.2],
+  });
+  assert.equal(g4.interleavingLayers.finalLayerIsAlwaysGlobal, true);
+  assert.equal(g4.globalKVSharing.globalLayerKEqualsV, true);
+  assert.equal(g4.proportionalRoPE.appliedOnGlobalLayers, true);
+  assert.equal(g4.perLayerEmbeddings.enabled, true);
+  assert.equal(g4.logitSoftCapping.allBoundedBelowCap, true);
+  assert.ok(g4.sparseMoE.activeRoutedExperts === 8 && g4.sparseMoE.totalExperts === 128);
+
+  // 5. Endpoint /api/rl?action=gemma4_arch + continuous_batch_step menyertakan gemma4Architecture
+  const rlG4 = await rlHandler.fetch(new Request('https://localhost/api/rl?action=gemma4_arch&numLayers=12'));
+  assert.equal(rlG4.status, 200);
+  const rlG4Json = await rlG4.json();
+  assert.equal(rlG4Json.interleavingLayers.finalLayerKind, 'GLOBAL');
+  assert.equal(rlG4Json.globalKVSharing.globalLayerKEqualsV, true);
+
+  // 6. Perbaikan double-counting objectCounts pada camera_capture payload
+  const capRes = await rlHandler.fetch(
+    new Request('https://localhost/api/rl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'camera_capture',
+        objectCounts: { uniqueCount: 2, person: 1, fruit: 1, livingOther: 0, nonLiving: 0 },
+        motionIntensity: 10,
+      }),
+    })
+  );
+  assert.equal(capRes.status, 200);
+  const capJson = await capRes.json();
+  assert.equal(capJson.humanoidLatestRow.object_count, 2, 'object_count tidak boleh menggandakan uniqueCount');
+
+  // 7. Paritas Python NumPy, Rust, dan Go untuk Gemma 4
+  const pyG4 = JSON.parse(
+    execFileSync(
+      'python',
+      ['-c', "import json, sys; sys.path.insert(0, 'python'); from voice_9stage_entropy import run_gemma4_architecture_python; print(json.dumps(run_gemma4_architecture_python({'numLayers': 10})))"],
+      { encoding: 'utf8', timeout: 20000 }
+    ).trim()
+  );
+  assert.equal(pyG4.interleavingLayers.finalLayerIsAlwaysGlobal, true);
+  assert.equal(pyG4.globalKVSharing.globalLayerKEqualsV, true);
+  assert.equal(pyG4.proportionalRoPE.prunedLowFreqDims, 12);
+
+  const rustOptSrc = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'optimizer.rs'), 'utf8');
+  const rustMainSrc = await fs.readFile(path.join(ROOT_DIR, 'rust-service', 'src', 'main.rs'), 'utf8');
+  const goVoiceSrc = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'voice_ai.go'), 'utf8');
+  const goMainSrc = await fs.readFile(path.join(ROOT_DIR, 'go-ai', 'main.go'), 'utf8');
+  const pyMainSrc = await fs.readFile(path.join(ROOT_DIR, 'py-service', 'main.py'), 'utf8');
+  assert.ok(rustOptSrc.includes('run_gemma4_architecture_rust') && rustMainSrc.includes('/api/rust/gemma4'));
+  assert.ok(goVoiceSrc.includes('buildGemma4BehindTheScenesGo') && goMainSrc.includes('/api/go/gemma4'));
+  assert.ok(pyMainSrc.includes('/api/py/gemma4'));
+  assert.equal(goMainSrc.includes('compactStr = compactStr[:5200]'), false, 'Golang /api/analyze dilarang memotong JSON di tengah');
+
+  // 8. Verifikasi perbaikan UI desktop hamburger, kamera real-time, worker recovery & CSP
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  const workerJs = await fs.readFile(path.join(ROOT_DIR, 'worker', 'vision-worker.js'), 'utf8');
+  assert.equal(html.includes('if (isDesktop) navDrawerEl.classList.remove(\'open\')'), false, 'syncViewportDimensions tidak boleh menutup menu desktop saat ResizeObserver aktif');
+  assert.ok(html.includes('switchWorkerToMainThreadFallback') && html.includes('workerFrameSentAtMs'));
+  assert.ok(html.includes("facingMode: { exact: facingMode }"), 'Switch kamera Depan/Belakang wajib coba exact facingMode dulu');
+  assert.ok(workerJs.includes("type: 'FRAME_ERROR'"), 'Web Worker wajib melaporkan FRAME_ERROR agar frame lock tidak deadlock');
+  assert.ok(HTML_CSP_POLICY.includes('data: blob:'), 'CSP connect-src wajib mendukung data: blob: untuk WASM/MediaPipe');
+});
+
+test('TEST T: Fitur Text-to-Speech, Voice, Kamera, Penyederhanaan Studio Audio & Tombol Navigasi Kompak', async () => {
+  const html = await fs.readFile(path.join(ROOT_DIR, 'index.html'), 'utf8');
+
+  // 1. Text-to-Speech lengkap (Web Speech Synthesis + pilihan bahasa ID/EN + baca laporan/transkrip + fallback audio)
+  assert.ok(html.includes('id="ttsTextInput"') && html.includes('id="ttsSpeakBtn"') && html.includes('id="ttsStopBtn"'));
+  assert.ok(html.includes('id="ttsFromAsrBtn"') && html.includes('id="speakAiSummaryBtn"'));
+  assert.ok(html.includes('SpeechSynthesisUtterance') && html.includes('window.speechSynthesis'));
+  assert.ok(html.includes('speakTextWithTts') && html.includes('stopTtsPlayback'));
+
+  // 2. Akses cepat Kamera, Voice & TTS selalu tersedia dalam bilah kontrol ringkas
+  assert.ok(html.includes('id="quickToolbar" class="quick-toolbar"'));
+  assert.ok(html.includes('id="quickCamBtn"') && html.includes('id="quickFlipBtn"') && html.includes('id="quickVoiceBtn"') && html.includes('id="quickTtsBtn"'));
+  assert.ok(html.includes('id="stageQuickTtsBtn"'));
+
+  // 3. Studio fitur audio dikurangi & disederhanakan: tombol teknis & grid 9 tahap berada di dalam fieldset riset collapsed
+  const fieldsetIdx = html.indexOf('id="studioResearchFieldset" class="research-fieldset collapsed" disabled');
+  assert.ok(fieldsetIdx > 0);
+  const fieldsetChunk = html.slice(fieldsetIdx, html.indexOf('</fieldset>', fieldsetIdx));
+  for (const movedId of ['id="dubPauseBtn"', 'id="dubResumeBtn"', 'id="dubPlayRawBtn"', 'id="dubDeleteRecordBtn"', 'id="dubRerecordBtn"', 'id="nineStageGrid"', 'id="dubTelemetryBar"', 'id="slrActiveProfileSelect"']) {
+    assert.ok(fieldsetChunk.includes(movedId), `Kontrol studio teknis ${movedId} harus disembunyikan di dalam studioResearchFieldset`);
+  }
+
+  // 4. Tombol & navigasi dibuat kompak (tidak terlalu besar: min-height <= 34px, tanpa tombol raksasa 46px/44px penuh)
+  assert.ok(html.includes('min-height: 34px;') && html.includes('min-height: 32px;'));
+  assert.equal(html.includes('min-height: 46px;'), false, 'Default button tidak boleh memiliki min-height 46px');
+  assert.equal(html.includes('.hamburger-btn {\n      min-height: 44px;'), false, 'Hamburger button tidak boleh terlalu besar (44px)');
 });

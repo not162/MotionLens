@@ -872,68 +872,28 @@
       gap: 8px;
     }
 
-    /* Tata letak otomatis Desktop & Smart Display (>= 1024px): kontrol navbar inline + grid 2 kolom agar Video & Studio Sulih Suara terlihat langsung */
+    /* Tata letak otomatis Desktop & Smart Display (>= 1024px): menu & studio berada di navbar hamburger agar halaman depan bersih */
     @media (min-width: 1024px) {
       .navbar-inner,
       .container {
-        max-width: min(96vw, 1380px);
-      }
-      .hamburger-btn,
-      .nav-backdrop,
-      .nav-drawer-head,
-      .nav-section-label,
-      #openMenuQuickBtn {
-        display: none;
+        max-width: min(96vw, 1080px);
       }
       .nav-drawer {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px 14px;
-        width: 100%;
-        max-width: min(96vw, 1380px);
-        margin: 8px auto 0;
-        padding: 8px 0 2px;
-        background: transparent;
-        border: 0;
-        border-top: 1px solid var(--border);
-        border-radius: 0;
-        box-shadow: none;
-        max-height: none;
-        overflow: visible;
-      }
-      .nav-section {
-        display: flex;
-        align-items: center;
+        max-width: min(96vw, 1080px);
+        max-height: min(76vh, 640px);
       }
       .nav-group-grid {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-      }
-      .nav-group-grid > button,
-      .nav-group-grid > .file-btn {
-        width: auto;
-        min-height: 38px;
-        padding: 7px 12px;
-        font-size: 0.84rem;
-      }
-      .nav-select-wrap {
-        grid-column: auto;
-        width: auto;
-        min-width: 220px;
-      }
-      .nav-select-wrap select {
-        min-height: 38px;
-        padding: 6px 10px;
-        font-size: 0.84rem;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       }
       .container {
-        grid-template-columns: minmax(0, 1.28fr) minmax(370px, 0.96fr);
+        grid-template-columns: minmax(0, 1fr);
         align-items: start;
         gap: 16px;
+      }
+      .container.studio-open,
+      .container:has(#voiceStudioCard:not(.collapsed)) {
+        max-width: min(96vw, 1380px);
+        grid-template-columns: minmax(0, 1.28fr) minmax(370px, 0.96fr);
       }
       .report-card {
         grid-column: 1 / -1;
@@ -952,6 +912,16 @@
       .container { max-width: 100%; padding: 10px max(10px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
       .video-wrapper { width: min(100%, calc(var(--stage-max-h, 58dvh) * var(--video-aspect, 1.7778))); }
       .nav-select-wrap { grid-column: 1 / -1; }
+    }
+
+    @media (min-width: 641px) and (max-width: 1023px) {
+      .container { max-width: min(96vw, 880px); gap: 12px; }
+      .studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .studio-btn-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 1366px) {
+      .container { max-width: min(96vw, 1440px); }
     }
 
     @media (max-width: 640px) {
@@ -1064,12 +1034,11 @@
       </div>
 
       <div class="nav-section">
-        <span class="nav-section-label">Kamera, Suara &amp; Segmentasi</span>
+        <span class="nav-section-label">Kamera &amp; Segmentasi</span>
         <div class="nav-group-grid">
           <button id="flipCameraBtn" type="button">Kamera: Belakang</button>
           <button id="mirrorViewBtn" type="button">Mirror: Mati</button>
           <button id="voiceMicBtn" type="button">Suara: Mati</button>
-          <button id="voiceStudioToggleBtn" type="button">Sulih Suara (SLR 36/34)</button>
           <div class="field-group nav-select-wrap">
             <select id="segModeSelect" aria-label="Mode segmentasi semantik deterministik">
               <option value="overlay">Segmentasi Deterministik: Aktif</option>
@@ -1077,6 +1046,14 @@
               <option value="off">Segmentasi Deterministik: Mati</option>
             </select>
           </div>
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <span class="nav-section-label">Studio &amp; Layanan Lainnya</span>
+        <div class="nav-group-grid">
+          <button id="voiceStudioToggleBtn" type="button">Sulih Suara (SLR 36/34)</button>
+          <a id="studioScreenTestNavLink" class="file-btn" href="/uji-layar.html">Studio Uji Layar</a>
         </div>
       </div>
     </nav>
@@ -1169,7 +1146,7 @@
       <div id="aiAnalysisResult" class="ai-output" role="region" aria-label="Hasil Analisis AI"></div>
     </section>
 
-    <section id="voiceStudioCard" class="card studio-card" aria-live="polite">
+    <section id="voiceStudioCard" class="card studio-card collapsed" aria-live="polite">
       <div class="header-row" style="margin-bottom:10px;">
         <h2 class="section-title" style="margin:0;">Studio Sulih Suara &amp; Pelatihan Audio 9-Tahap (SLR 36 · SLR 34 · ID · Custom User)</h2>
         <button id="voiceStudioCloseBtn" type="button" style="min-height:40px; padding:6px 12px;">Sembunyikan Studio</button>
@@ -1188,6 +1165,7 @@
             <select id="slrDatasetSelect" aria-label="Pilih korpus suara SLR 36, SLR 34, Common Voice, FLEURS, atau Bahasa Indonesia">
               <option value="ALL">Semua Korpus Publik Terotorisasi</option>
               <option value="SLR36">OpenSLR 36 (Sunda ASR -> Padanan Indonesia)</option>
+              <option value="SUWIKI_SU">SuWiki Sunda Publik (Wikipedia Sunda CC BY-SA)</option>
               <option value="SLR34">OpenSLR 34 (Profil &amp; Leksikon Terpisah)</option>
               <option value="MOZILLA_CV_ID">Mozilla Common Voice Bahasa Indonesia (CC0)</option>
               <option value="FLEURS_ID">Google FLEURS Bahasa Indonesia (CC BY 4.0)</option>
@@ -1265,6 +1243,7 @@
         <button id="dubRerecordBtn" type="button" disabled>Rekam Ulang</button>
         <button id="dubDownloadWavBtn" type="button" disabled>Unduh WAV Bersih</button>
         <button id="dubTrain9StageBtn" type="button" class="btn-primary">Latih 9 Tahap + QC</button>
+        <button id="studioTranslateSuBtn" type="button">Terjemahkan &amp; Pahami (Groq AI)</button>
       </div>
 
       <div class="studio-meter-track" aria-label="Level Mikrofon Real-Time">
@@ -1286,6 +1265,7 @@
       <div id="studioAsrResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.83rem;">
         <span>Transkripsi &amp; Topik Suara: Menunggu rekaman atau audio.</span>
       </div>
+      <div id="studioTranslateResultBar" class="taxonomy-bar" style="margin-top:8px; font-size:0.84rem;" hidden></div>
 
       <div id="nineStageGrid" class="studio-stage-grid" aria-label="Indikator 9 Tahap Pemrosesan Audio">
         <div class="studio-stage-chip"><span>1. Koleksi Data</span><strong id="stBadge1">--</strong></div>
@@ -1511,6 +1491,8 @@
       const dubRerecordBtn = document.getElementById('dubRerecordBtn');
       const dubDownloadWavBtn = document.getElementById('dubDownloadWavBtn');
       const dubTrain9StageBtn = document.getElementById('dubTrain9StageBtn');
+      const studioTranslateSuBtn = document.getElementById('studioTranslateSuBtn');
+      const studioTranslateResultBarEl = document.getElementById('studioTranslateResultBar');
       const dubTelemetryBarEl = document.getElementById('dubTelemetryBar');
       const dubPipelineSummaryEl = document.getElementById('dubPipelineSummary');
       const sourceTabBtns = Array.from(document.querySelectorAll('[data-voice-source]'));
@@ -2567,15 +2549,14 @@
         for (const prediction of allDetections) {
           const [rawX, y, boxW, boxH] = prediction.bbox;
           const x = isViewMirrored ? (width - rawX - boxW) : rawX;
-          const confidencePct = Math.round((prediction.score || 0) * 100);
+          const confidencePct = ((prediction.score || 0) * 100).toFixed(1);
           const tax = classifyObjectTaxonomy(prediction.rawClass || prediction.class);
-          const trackPart = prediction.trackId ? ` #${prediction.trackId}` : '';
-          const patternPart = prediction.patternTag ? ` · ${prediction.patternTag}` : '';
-          const labelText = `${prediction.class}${trackPart} [${tax.categoryLabel} · ${tax.livingLabel}${patternPart}] ${confidencePct}%`;
+          const boxColor = tax?.color || '#16a34a';
+          const labelText = `${prediction.class} ${confidencePct}%`;
 
           overlayCtx.save();
           if (prediction.recoveredByPattern) overlayCtx.setLineDash([6, 4]);
-          overlayCtx.strokeStyle = tax.color;
+          overlayCtx.strokeStyle = boxColor;
           overlayCtx.strokeRect(x, y, boxW, boxH);
           overlayCtx.restore();
 
@@ -2584,7 +2565,7 @@
           const labelHeight = Math.max(20, Math.round(width / 30));
           const labelY = y > labelHeight + 4 ? y - labelHeight : y;
 
-          overlayCtx.fillStyle = tax.color;
+          overlayCtx.fillStyle = boxColor;
           overlayCtx.fillRect(x, labelY, Math.min(width - x, textMetrics.width + padX * 2), labelHeight);
 
           overlayCtx.fillStyle = '#ffffff';
@@ -2757,8 +2738,7 @@
           for (const className of sessionUniqueClasses) {
             const chip = document.createElement('span');
             chip.className = 'class-chip';
-            const tax = classifyObjectTaxonomy(className);
-            chip.textContent = `${className} (${tax.livingLabel})`;
+            chip.textContent = `${className}`;
             liveClassesRowEl.appendChild(chip);
           }
         }
@@ -4226,11 +4206,10 @@
       }
 
       function setNavMenuOpen(open) {
-        const isDesktop = window.innerWidth >= 1024;
-        const isOpen = Boolean(open) && !isDesktop;
+        const isOpen = Boolean(open);
         if (navDrawerEl) {
           navDrawerEl.classList.toggle('open', isOpen);
-          navDrawerEl.setAttribute('aria-hidden', (isDesktop || isOpen) ? 'false' : 'true');
+          navDrawerEl.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
         }
         if (navBackdropEl) {
           navBackdropEl.classList.toggle('open', isOpen);
@@ -4240,6 +4219,42 @@
         }
       }
 
+      // Pipeline belakang layar: NTP + MTP (K=4) -> Post-Train KL-SFT + RL GRPO -> KV Cache + Continuous Batching (20-50 user konkuren)
+      let hiddenBatchSequence = 0;
+      function dispatchBehindTheScenesNtpBatch({ transcript = '', clarityScore = 84, eventKind = 'realtime_interaction' } = {}) {
+        try {
+          hiddenBatchSequence += 1;
+          const estimatedConcurrent = 20 + ((hiddenBatchSequence * 7 + (Date.now() % 11)) % 31); // rentang 20-50 user
+          const cleanText = String(transcript || dubbingScriptInputEl?.value || 'pemantauan gerak dan suara langsung').trim().slice(0, 180);
+          const payload = {
+            action: 'continuous_batch_step',
+            concurrentUsers: estimatedConcurrent,
+            transcript: cleanText,
+            acoustic: {
+              clarityScore: Number(clarityScore) || 84,
+              handSpeed: Number(latestHandSummary?.speed || 0),
+              eventKind,
+            },
+          };
+          fetch('/api/rl', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            keepalive: true,
+          }).catch(() => {});
+          fetch('/api/go/continuous-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              concurrentUsers: estimatedConcurrent,
+              transcript: cleanText,
+              clarityScore: Number(clarityScore) || 84,
+            }),
+            keepalive: true,
+          }).catch(() => {});
+        } catch {}
+      }
+
       function syncViewportDimensions() {
         const vv = window.visualViewport;
         const w = vv ? vv.width : window.innerWidth;
@@ -4247,8 +4262,15 @@
         const root = document.documentElement;
         root.style.setProperty('--app-dvh', `${Math.max(320, Math.round(h))}px`);
         const isLandscapeCompact = h <= 520 && w > h;
-        const maxStageRatio = isLandscapeCompact ? 0.64 : w <= 640 ? 0.50 : w <= 1023 ? 0.56 : 0.56;
-        root.style.setProperty('--stage-max-h', `${Math.max(160, Math.round(h * maxStageRatio))}px`);
+        const isNarrowPhone = w <= 390;
+        const isTablet = w >= 641 && w < 1024;
+        const maxStageRatio = isLandscapeCompact ? 0.64 : isNarrowPhone ? 0.44 : w <= 640 ? 0.50 : isTablet ? 0.54 : 0.58;
+        const stageMaxPx = Math.max(160, Math.round(h * maxStageRatio));
+        root.style.setProperty('--stage-max-h', `${stageMaxPx}px`);
+        const currentRatio = parseFloat(root.style.getPropertyValue('--video-aspect')) || 1.7778;
+        if (w < 640 && currentRatio > 1.3 && h > w * 1.45) {
+          root.style.setProperty('--stage-max-h', `${Math.round(Math.min(stageMaxPx, w * 0.78))}px`);
+        }
         if (navDrawerEl) {
           const isDesktop = w >= 1024;
           if (isDesktop) navDrawerEl.classList.remove('open');
@@ -4743,11 +4765,12 @@
 
           let apiData = null;
           try {
+            const rlAction = dataset === 'SUWIKI_SU' ? 'suwiki_train_audio' : (consentOk ? 'voice_custom_record' : 'voice_9stage');
             const res = await fetch('/api/rl', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                action: consentOk ? 'voice_custom_record' : 'voice_9stage',
+                action: rlAction,
                 transcript: transcript || 'rekaman audio studio',
                 dataset,
                 sourceType: activeVoiceSource,
@@ -4758,6 +4781,17 @@
               }),
             });
             apiData = await res.json();
+            // Kirim telemetri ringkas hemat bandwidth + retensi rendah (45 detik TTL) ke Golang
+            fetch('/api/go/telemetry-ingest', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                m: Number((currentMotionIntensity || 0).toFixed(1)),
+                o: sessionUniqueClasses.size,
+                voiceTopicClass: workerResult?.stages?.[4]?.voiceTopicClass || null,
+              }),
+              keepalive: true,
+            }).catch(() => {});
           } catch {}
 
           const displayObj = workerResult
@@ -4801,6 +4835,11 @@
             const doneTopic = workerResult?.stages?.[4]?.voiceTopicLabel;
             showStatusMessage(doneTopic ? `Pemrosesan suara selesai. Kategori lafal terdeteksi: ${doneTopic}.` : 'Pemrosesan suara dan pemeriksaan mutu selesai.', 'success');
           }
+          dispatchBehindTheScenesNtpBatch({
+            transcript: transcript || workerResult?.stages?.[9]?.transcript || '',
+            clarityScore: workerResult?.comparisonMetrics?.qualityScore ?? 85,
+            eventKind: 'voice_9stage_training',
+          });
         } catch (err) {
           if (processStatusValEl) processStatusValEl.textContent = 'Galat Proses';
           showStatusMessage(`Gagal pemrosesan 9 tahap: ${err?.message || 'error'}`, 'error');
@@ -4880,19 +4919,22 @@
             const wasCollapsed = voiceStudioCardEl.classList.contains('collapsed');
             if (wasCollapsed) {
               voiceStudioCardEl.classList.remove('collapsed');
+              document.querySelector('main.container')?.classList.add('studio-open');
               searchSlrPublicCatalog();
+              dispatchBehindTheScenesNtpBatch({ eventKind: 'studio_open' });
               voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            } else if (window.innerWidth >= 1024) {
-              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              if (slrSearchInputEl) slrSearchInputEl.focus();
             } else {
-              voiceStudioCardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              voiceStudioCardEl.classList.add('collapsed');
+              document.querySelector('main.container')?.classList.remove('studio-open');
             }
           }
         });
       }
       if (voiceStudioCloseBtn) {
-        voiceStudioCloseBtn.addEventListener('click', () => voiceStudioCardEl?.classList.add('collapsed'));
+        voiceStudioCloseBtn.addEventListener('click', () => {
+          voiceStudioCardEl?.classList.add('collapsed');
+          document.querySelector('main.container')?.classList.remove('studio-open');
+        });
       }
       for (const tabBtn of sourceTabBtns) {
         tabBtn.addEventListener('click', () => setVoiceSourceTab(tabBtn.dataset.voiceSource || 'custom_user_recording'));
@@ -4967,6 +5009,53 @@
       if (dubPlayRawBtn) dubPlayRawBtn.addEventListener('click', () => playPcmBuffer(currentRawFloatSamples, currentAudioSampleRate));
       if (dubDownloadWavBtn) dubDownloadWavBtn.addEventListener('click', downloadCleanDubbingWav);
       if (dubTrain9StageBtn) dubTrain9StageBtn.addEventListener('click', runNineStageCustomTraining);
+      if (studioTranslateSuBtn) {
+        studioTranslateSuBtn.addEventListener('click', async () => {
+          const text = (dubbingScriptInputEl?.value || '').trim();
+          if (!text) {
+            showStatusMessage('Isi naskah atau muat sampel Bahasa Sunda terlebih dahulu.', 'warn');
+            return;
+          }
+          studioTranslateSuBtn.disabled = true;
+          studioTranslateSuBtn.textContent = 'Menerjemahkan...';
+          if (studioTranslateResultBarEl) {
+            studioTranslateResultBarEl.hidden = false;
+            studioTranslateResultBarEl.textContent = 'Menghubungi Groq Qwen3.8 untuk terjemahan & analisis intonasi Bahasa Sunda...';
+          }
+          try {
+            let res = await fetch('/api/go/voice-translate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ transcript: text, acoustic: latestDubAcoustic || {} }),
+            }).catch(() => null);
+            let data = res && res.ok ? await res.json().catch(() => null) : null;
+            if (!data || !data.translationAndMean) {
+              res = await fetch('/api/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'sundanese_voice_translate', transcript: text, acoustic: latestDubAcoustic || {} }),
+              });
+              data = await res.json();
+            }
+            const topicLabel = data?.intonationTopic?.topicLabel || data?.intonationTopic?.predictedTopicLabel || data?.prosody?.intonationTopic?.predictedTopicLabel || 'Berita & Umum';
+            const reasonShort = data?.reasoning ? ` · Alasan AI: ${String(data.reasoning).slice(0, 260)}` : '';
+            if (studioTranslateResultBarEl) {
+              studioTranslateResultBarEl.hidden = false;
+              studioTranslateResultBarEl.textContent = `Terjemahan & Makna (Groq ${data?.model || 'qwen3.8'}): ${data?.translationAndMean || '-'} | Topik: ${topicLabel}${reasonShort}`;
+            }
+            dispatchBehindTheScenesNtpBatch({ transcript: text, clarityScore: 86, eventKind: 'groq_translate_su' });
+            showStatusMessage('Terjemahan & pemahaman suara Bahasa Sunda selesai.', 'success');
+          } catch (err) {
+            if (studioTranslateResultBarEl) {
+              studioTranslateResultBarEl.hidden = false;
+              studioTranslateResultBarEl.textContent = `Gagal menerjemahkan suara: ${err?.message || 'error'}`;
+            }
+          } finally {
+            studioTranslateSuBtn.disabled = false;
+            studioTranslateSuBtn.textContent = 'Terjemahkan & Pahami (Groq AI)';
+          }
+        });
+      }
       if (studioResearchModeToggleEl && studioResearchFieldsetEl) {
         const techMetaEl = document.getElementById('technicalTelemetryMeta');
         const techGroupEl = document.getElementById('technicalTelemetryGroup');
@@ -5003,14 +5092,17 @@
       segModeSelectEl.addEventListener('change', () => drawOverlay());
       videoFileInput.addEventListener('change', (e) => {
         setNavMenuOpen(false);
+        dispatchBehindTheScenesNtpBatch({ eventKind: 'video_select' });
         handleVideoFileSelected(e);
       });
       photoFileInput.addEventListener('change', (e) => {
         setNavMenuOpen(false);
+        dispatchBehindTheScenesNtpBatch({ eventKind: 'photo_test' });
         handlePhotoFileSelected(e);
       });
       startBtn.addEventListener('click', () => {
         setNavMenuOpen(false);
+        dispatchBehindTheScenesNtpBatch({ eventKind: 'session_start' });
         startSession();
       });
       stopBtn.addEventListener('click', () => {
@@ -5036,6 +5128,13 @@
       });
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', syncViewportDimensions);
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        const stageEl = document.querySelector('.video-stage');
+        if (stageEl) {
+          const ro = new ResizeObserver(() => syncViewportDimensions());
+          ro.observe(stageEl);
+        }
       }
       window.addEventListener('orientationchange', () => {
         setTimeout(() => {

@@ -30,6 +30,25 @@ import {
 } from '../lib/voice/slrPublicCatalog.js';
 import { runVoiceNineStagePipeline } from '../lib/voice/voiceNineStageEngine.js';
 import { classifyIntonationAndVoiceTopic, VOICE_TOPIC_CLASSES } from '../lib/voice/audioDspCore.js';
+import {
+  analyzeSundaneseProsodyAndIntonation,
+  computeSuwikiMathMetrics,
+  loadSuwikiCorpusRows,
+  trainAudioWithSundaneseCorpus,
+} from '../lib/voice/sundanesePublicCsv.js';
+import {
+  buildComplianceAttestation,
+  purgePimsRecords,
+  sanitizeJsonPayload,
+  storeLowRetentionComplianceRecord,
+  verifyAndOpenPqcEnvelope,
+} from '../lib/security/complianceEngine.js';
+import {
+  applyPostTrainAndRlStep,
+  runContinuousBatchingCycle,
+  runNtpAndMtpPrediction,
+} from '../lib/ml/ntpMtpContinuousBatch.js';
+import { SECURITY_HEADERS } from '../lib/security/rateLimiter.js';
 import { exportHumanoidTrainingCsv, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import { runYoloPreprocPipeline } from '../lib/cv/yoloPreproc.js';
 import { ingestSegmentationLabelSamples } from '../lib/ml/segLabelTrainer.js';
@@ -42,7 +61,7 @@ import { summarizeTaxonomyList } from '../lib/taxonomy.js';
 function jsonResponse(payload, status = 200) {
   return Response.json(payload, {
     status,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: { ...SECURITY_HEADERS },
   });
 }
 
@@ -59,7 +78,8 @@ function getBaselineEval(seed) {
   return evaluatePolicyOnSuite(baselinePolicy, { seed: seed + 500 });
 }
 
-function handleAction(action, params) {
+function handleAction(action, rawParams) {
+  const params = sanitizeJsonPayload(rawParams || {});
   const seed = Number.parseInt(params.seed || '42', 10) || 42;
   const algo = String(params.algo || 'world_model_mbpo').toLowerCase();
 
@@ -327,6 +347,108 @@ function handleAction(action, params) {
     });
   }
 
+  if (action === 'suwiki_corpus' || action === 'suwiki_math') {
+    const mathStats = computeSuwikiMathMetrics();
+    const sampleRows = loadSuwikiCorpusRows().slice(0, 15);
+    const prosodyPreview = analyzeSundaneseProsodyAndIntonation(
+      params.text || params.transcript || sampleRows[0]?.text || ''
+    );
+    return {
+      runtime: 'nodejs',
+      corpus: 'SUWIKI_SU (CC BY-SA 4.0)',
+      mathMetrics: mathStats,
+      prosodyPreview,
+      sampleRecords: sampleRows,
+    };
+  }
+
+  if (action === 'suwiki_train_audio' || action === 'qz_train_audio') {
+    const res = trainAudioWithSundaneseCorpus({
+      suwikiId: params.suwikiId || params.id,
+      transcript: params.transcript || params.text,
+      consentStatus: params.consentStatus || 'RESEARCH_OPEN_LICENSE',
+      profile: params.profile || 'SLR-36',
+      pcmSamples: Array.isArray(params.pcmSamples) ? params.pcmSamples : null,
+      noiseAlpha: params.noiseAlpha,
+      speakerId: params.speakerId,
+    });
+    const complianceReceipt = storeLowRetentionComplianceRecord({
+      rawSubject: params.speakerId || 'suwiki-trainer',
+      purpose: 'sundanese_suwiki_audio_training_qz_qc',
+      consentGranted: res.qzWorkerScreen?.consentOk,
+      summaryPayload: {
+        corpus: res.corpus,
+        qzVerdict: res.qzWorkerScreen?.verdict,
+        nllAfterAdapted: res.audioTrainingResult?.nllAfterAdapted,
+        clarityScore: res.audioTrainingResult?.clarityScore,
+      },
+    });
+    return {
+      ...res,
+      complianceReceipt,
+    };
+  }
+
+  if (action === 'security_audit' || action === 'pqc_seal') {
+    const attest = buildComplianceAttestation({
+      rawClientIp: params.clientIp || 'session-client',
+      consentGranted: params.consent !== 'false',
+      purpose: params.purpose || 'motionlens_security_audit',
+    });
+    const stored = storeLowRetentionComplianceRecord({
+      rawSubject: params.clientIp || 'session-client',
+      purpose: 'pqc_mlkem768_mldsa65_audit',
+      consentGranted: true,
+      summaryPayload: { sampleMetric: params.text || 'ok', ts: Date.now() },
+    });
+    const reopened = verifyAndOpenPqcEnvelope(stored.pqcEnvelope);
+    return {
+      ok: true,
+      complianceAttestation: attest,
+      sealedEnvelopeMeta: {
+        recordId: stored.recordId,
+        suite: stored.pqcEnvelope.suite,
+        pqcActive: stored.pqcEnvelope.pqcActive,
+        sha3Digest32: stored.pqcEnvelope.sha3Digest32,
+        ttlSeconds: stored.ttlSeconds,
+      },
+      envelopeVerifiedAndOpened: reopened.verified,
+      decryptedPayload: reopened.payload,
+    };
+  }
+
+  if (action === 'privacy_purge') {
+    return {
+      ok: true,
+      iso27701Article: 'ISO/IEC 27701 Art. 7.3 Right to Erasure',
+      ...purgePimsRecords(params.subjectPseudonym || null),
+    };
+  }
+
+  if (action === 'ntp_mtp_rl' || action === 'continuous_batch_step') {
+    const nUsers = Math.max(1, Math.min(64, Number.parseInt(params.concurrentUsers || params.users || '32', 10) || 32));
+    const singleNtp = runNtpAndMtpPrediction({
+      transcript: params.transcript || params.text || 'Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia.',
+      acoustic: params.acoustic || { clarityScore: params.clarityScore ?? 82 },
+    });
+    const postRl = applyPostTrainAndRlStep({
+      ntpMtpResult: singleNtp,
+      clarityScore: params.clarityScore ?? 82,
+      intonStability: params.intonStability ?? 84,
+    });
+    const batch = runContinuousBatchingCycle({
+      concurrentUsers: nUsers,
+      transcript: params.transcript || params.text || '',
+      acoustic: params.acoustic || { clarityScore: params.clarityScore ?? 82 },
+    });
+    return {
+      ok: true,
+      ...batch,
+      singleSample: { ntpMtp: singleNtp, postRl },
+      continuousBatching: batch,
+    };
+  }
+
   if (action === 'voice_intonation_topic' || action === 'intonation_topic') {
     const tr = String(params.transcript || params.text || '').trim();
     let f0Series = Array.isArray(params.f0Series) ? params.f0Series.map(Number) : [];
@@ -545,6 +667,10 @@ export default {
         noiseAlpha: url.searchParams.get('noiseAlpha'),
         record: url.searchParams.get('record'),
         format: url.searchParams.get('format'),
+        concurrentUsers: url.searchParams.get('concurrentUsers'),
+        users: url.searchParams.get('users'),
+        transcript: url.searchParams.get('transcript'),
+        clarityScore: url.searchParams.get('clarityScore'),
       };
       if (action === 'humanoid_csv' && params.format === 'csv') {
         const csvText = exportHumanoidTrainingCsv({ limit: 512 });

@@ -1,0 +1,49 @@
+model,mode,awalan,lanjutan
+sebelum,greedy_polos,Para misionaris Amérika,
+sebelum,greedy_polos,Gunung Gedé nyaéta,.
+sebelum,greedy_polos,Sisindiran téh wangunna,.
+sebelum,greedy_polos,Kipas geus aya,di bakukan.
+sebelum,greedy_polos,Basa Kiri-Kiri nyaéta,.
+sebelum,greedy_polos,Ieu supa mimiti,satat satat.
+sebelum,greedy_polos,Ieu pelabuhan nyaéta,.
+sebelum,greedy_polos,Artikel ieu ngeunaan,bandung sarta.
+sebelum,greedy_antiloop,Para misionaris Amérika,
+sebelum,greedy_antiloop,Gunung Gedé nyaéta,.
+sebelum,greedy_antiloop,Sisindiran téh wangunna,.
+sebelum,greedy_antiloop,Kipas geus aya,di bakukan.
+sebelum,greedy_antiloop,Basa Kiri-Kiri nyaéta,.
+sebelum,greedy_antiloop,Ieu supa mimiti,sates.
+sebelum,greedy_antiloop,Ieu pelabuhan nyaéta,.
+sebelum,greedy_antiloop,Artikel ieu ngeunaan,bandung sarta.
+sebelum,top_p_antiloop,Para misionaris Amérika,ngayakeun.
+sebelum,top_p_antiloop,Gunung Gedé nyaéta,
+sebelum,top_p_antiloop,Sisindiran téh wangunna,tina Jama.
+sebelum,top_p_antiloop,Kipas geus aya,dina koran poe Jumaah
+sebelum,top_p_antiloop,Basa Kiri-Kiri nyaéta,.
+sebelum,top_p_antiloop,Ieu supa mimiti,.
+sebelum,top_p_antiloop,Ieu pelabuhan nyaéta,.
+sebelum,top_p_antiloop,Artikel ieu ngeunaan,jamater milah nu dieu.
+sesudah_finetune,greedy_polos,Para misionaris Amérika,ieu manan.
+sesudah_finetune,greedy_polos,Gunung Gedé nyaéta,salah sahiji wewengkon anu aya di Indon
+sesudah_finetune,greedy_polos,Sisindiran téh wangunna,diasupanan.
+sesudah_finetune,greedy_polos,Kipas geus aya,di Kosta Rika
+sesudah_finetune,greedy_polos,Basa Kiri-Kiri nyaéta,basa wewengkon anu aya di Indonésia.
+sesudah_finetune,greedy_polos,Ieu supa mimiti,anu manukan mantéh.
+sesudah_finetune,greedy_polos,Ieu pelabuhan nyaéta,satéta sat.
+sesudah_finetune,greedy_polos,Artikel ieu ngeunaan,éhahkeun dilahkeun ku én
+sesudah_finetune,greedy_antiloop,Para misionaris Amérika,ieu manéh.
+sesudah_finetune,greedy_antiloop,Gunung Gedé nyaéta,salah dina utah anu aya di Indon.
+sesudah_finetune,greedy_antiloop,Sisindiran téh wangunna,diasupan.
+sesudah_finetune,greedy_antiloop,Kipas geus aya,di Kosta Rika
+sesudah_finetune,greedy_antiloop,Basa Kiri-Kiri nyaéta,basa wewengkon anu aya di Indonésia.
+sesudah_finetune,greedy_antiloop,Ieu supa mimiti,anu dilang.
+sesudah_finetune,greedy_antiloop,Ieu pelabuhan nyaéta,sateunna dingan.
+sesudah_finetune,greedy_antiloop,Artikel ieu ngeunaan,éhahkeun dilang.
+sesudah_finetune,top_p_antiloop,Para misionaris Amérika,M.
+sesudah_finetune,top_p_antiloop,Gunung Gedé nyaéta,cancolon nu dijong.
+sesudah_finetune,top_p_antiloop,Sisindiran téh wangunna,tÉna.
+sesudah_finetune,top_p_antiloop,Kipas geus aya,dikar
+sesudah_finetune,top_p_antiloop,Basa Kiri-Kiri nyaéta,basa Nana.
+sesudah_finetune,top_p_antiloop,Ieu supa mimiti,cara diliahup betna.
+sesudah_finetune,top_p_antiloop,Ieu pelabuhan nyaéta,"cara kali, anu saeutik paku dian."
+sesudah_finetune,top_p_antiloop,Artikel ieu ngeunaan,kueran.

@@ -27,7 +27,7 @@
       "entrypoint": "api/web.js",
       "functions": {
         "api/web.js": {
-          "includeFiles": "{index.html,uji-layar.html,sw.js,worker/**,lib/**}",
+          "includeFiles": "{index.html,uji-layar.html,sw.js,worker/**,lib/**,data/**}",
           "excludeFiles": "{go-ai/**,rust-service/**,py-service/**,hazard-bot/**,tests/**,go/**,rust/**,python/**}"
         }
       },

@@ -28,6 +28,7 @@ from kv_cache_suite import (  # noqa: E402
 )
 from voice_9stage_entropy import (  # noqa: E402
     analyze_intonation_and_topic_python,
+    run_ntp_mtp_rl_continuous_batch_python,
     run_voice_9stage_python,
     search_public_slr_datasets_python,
 )
@@ -146,6 +147,44 @@ async def py_voice_intonation_post(request: Request):
     go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/voice-intonation", body)
     return {
         **res,
+        "rustBindingSync": rust_sync,
+        "goBindingSync": go_sync,
+    }
+
+
+@app.get("/api/py/ntp-mtp-batch")
+def py_ntp_mtp_batch_get(concurrentUsers: int = 32, transcript: str = "", clarityScore: float = 82.0):
+    payload = {"concurrentUsers": concurrentUsers, "transcript": transcript, "clarityScore": clarityScore}
+    res = run_ntp_mtp_rl_continuous_batch_python(payload)
+    kv_res = run_full_kv_cache_suite({"taskSummary": f"py-batch:{concurrentUsers}", "totalBudget": min(2048, concurrentUsers * 24)})
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/ntp-mtp-batch", payload)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/continuous-batch", payload)
+    return {
+        **res,
+        "kvCacheBridge": {
+            "adaKv": kv_res.get("adaKv", {}).get("lossBoundReductionPct"),
+            "dms": kv_res.get("dms", {}).get("achievedCompressionRatio"),
+            "simLlmReuse": kv_res.get("simLlmReuse", {}).get("cacheHit"),
+        },
+        "rustBindingSync": rust_sync,
+        "goBindingSync": go_sync,
+    }
+
+
+@app.post("/api/py/ntp-mtp-batch")
+async def py_ntp_mtp_batch_post(request: Request):
+    body = await request.json() if (await request.body()) else {}
+    res = run_ntp_mtp_rl_continuous_batch_python(body)
+    kv_res = run_full_kv_cache_suite({"taskSummary": f"py-batch:{res['concurrentUsers']}", "totalBudget": min(2048, res["concurrentUsers"] * 24)})
+    rust_sync = call_bound_service("RUST_CORE_INTERNAL_URL", "/api/rust/ntp-mtp-batch", body)
+    go_sync = call_bound_service("GO_AI_INTERNAL_URL", "/api/go/continuous-batch", body)
+    return {
+        **res,
+        "kvCacheBridge": {
+            "adaKv": kv_res.get("adaKv", {}).get("lossBoundReductionPct"),
+            "dms": kv_res.get("dms", {}).get("achievedCompressionRatio"),
+            "simLlmReuse": kv_res.get("simLlmReuse", {}).get("cacheHit"),
+        },
         "rustBindingSync": rust_sync,
         "goBindingSync": go_sync,
     }

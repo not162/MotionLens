@@ -1,5 +1,6 @@
 // Standalone Rust HTTP Service untuk MotionLens (Vercel Native Rust Runtime + 5 Metode KV Cache + FNV-1a Bridge + Voice Entropy)
 mod kv_cache;
+mod optimizer;
 mod voice_entropy;
 
 use serde_json::{json, Value};
@@ -106,6 +107,15 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
         if path == "/api/rust/voice-intonation" {
             return (200, voice_entropy::analyze_intonation_and_topic_rust(&payload).to_string());
         }
+        if path == "/api/rust/optimize" {
+            return (200, optimizer::optimize_low_bandwidth_payload(&payload).to_string());
+        }
+        if path == "/api/rust/suwiki-metrics" {
+            return (200, optimizer::evaluate_suwiki_metrics_rust(&payload).to_string());
+        }
+        if path == "/api/rust/ntp-mtp-batch" {
+            return (200, optimizer::run_ntp_mtp_continuous_batch_rust(&payload).to_string());
+        }
         return (200, handle_score(&payload).to_string());
     }
 
@@ -114,6 +124,15 @@ fn route_request(method: &str, raw_path: &str, body_str: &str) -> (u16, String) 
     }
     if path == "/api/rust/voice-intonation" {
         return (200, voice_entropy::analyze_intonation_and_topic_rust(&payload).to_string());
+    }
+    if path == "/api/rust/optimize" {
+        return (200, optimizer::optimize_low_bandwidth_payload(&payload).to_string());
+    }
+    if path == "/api/rust/suwiki-metrics" {
+        return (200, optimizer::evaluate_suwiki_metrics_rust(&payload).to_string());
+    }
+    if path == "/api/rust/ntp-mtp-batch" {
+        return (200, optimizer::run_ntp_mtp_continuous_batch_rust(&payload).to_string());
     }
 
     (
@@ -164,7 +183,7 @@ fn handle_client(mut stream: TcpStream) {
     let (status, json_body) = route_request(method, raw_path, &body_str);
     let reason = if status == 200 { "OK" } else { "Error" };
     let resp = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nX-Security-Standards: OWASP-ASVS,ISO-27701,PQC\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
         json_body.len()
     );
     let _ = stream.write_all(resp.as_bytes());

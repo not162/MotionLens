@@ -1,0 +1,622 @@
+id,split,text,judul,nll_model_lama,flag_review
+suwiki_760aacac823b,train,SMA Kristen Kasih Kemuliaan nyaéta Sakola Menengah Atas Swasta anu aya di Kota Jakarta Barat.,SMA Kristen Kasih Kemuliaan,8.265,True
+suwiki_c975a4203895,train,Ngaran Singhasari nu ngaran ibukota tuluy malah hadé dipikawanoh ti ngaran Tumapel.,Karajaan Singasari,6.287,False
+suwiki_56c54b57290c,train,Ken Arok ogé pamajikan ka nikah tunggul Ametung ngaranna Ken Dedes .,Karajaan Singasari,6.387,False
+suwiki_ddfa82fd06db,train,Aya béda antara Pararaton jeung Nagarakretagama dina urutan nyabit raja Singhasari.,Karajaan Singasari,7.28,False
+suwiki_7e8daed10f6f,train,Dina Pararaton disebutkeun ngaran aslina Narasingamurti nyaéta Mahisa Campaka.,Karajaan Singasari,8.463,True
+suwiki_4cee9c838231,train,"Runtagna Singhasari, Jayakatwang jadi raja sarta ngawangun hiji ibukota anyar dina Karajaan Kadiri.",Karajaan Singasari,7.067,False
+suwiki_73144a267752,train,maranéhna dipaké Raden Wijaya ngéléhkeun Jayakatwang di Kadiri gedé.,Karajaan Singasari,7.766,False
+suwiki_849116ab261a,train,Indonesian Sajarah Nasional Jilid II.,Karajaan Singasari,6.587,False
+suwiki_10e37969aef6,train,Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia.,Basa Wamesa,6.472,False
+suwiki_920486cd96e2,train,Anjeunna mangrupikeun turunan ti Nabi Sulaiman as.,Nabi Zakaria,5.443,False
+suwiki_6ea0d875b320,train,mangrupikeun turunan ti suku Yuda bin Ya'qub.,Nabi Zakaria,6.778,False
+suwiki_3954430ad220,train,Hal ieu anu nambihan kaimanan sarta sumanget Nabi Zakaria pikeun ngadoa nyuhunkeun katurunan.,Nabi Zakaria,6.008,False
+suwiki_6b1e5203fc27,train,"Dicaritakeun dina perkawinanna jeung Santo Yoakhim, ti mimiti maranéhna kawin can kungsi boga anak.",Anna,6.746,False
+suwiki_2e331659c077,train,"Tungtungna, Gusti ngabulkeun panyuhunan maranéhna sarta maranéhna meunang anak awéwé anu dingaranan Maria.",Anna,7.758,False
+suwiki_83d0e027f037,train,Santa Anna jeung Santo Yoakhim hirup di wewengkon Yudea.,Anna,5.237,False
+suwiki_1d1c28a53992,train,Ngeunaan kahirupan sapopoé maranéhna mah teu loba anu nyaho.,Anna,5.968,False
+suwiki_75032ad50aba,train,"Dina tradisi Katolik, Santa Anna dipikahormat minangka palindung para indung.",Anna,6.921,False
+suwiki_8a3dfad8022e,train,"Dicaritakeun yén Hannah jeung salakina, Imran, geus lila pisan ngarep-ngarep boga anak.",Anna,7.522,False
+suwiki_cac0ed947005,train,Parasétamol kasebarkeun kalayan gampang dina sakabéh jaringan awak.,Parasetamol,6.551,False
+suwiki_cf1cfe7ed322,train,Marzuki Alie nyaéta Ketua Dewan Perwakilan Rahayat nu ayeuna keur ngajabat.,Marzuki Alie,7.621,False
+suwiki_a69b7158ae98,train,Saterusna dina basa Latin hurup éta nyokot wangun C dina alfabét Latin klasik.,C,6.978,False
+suwiki_a3287d69f061,train,Generasi saméméhna ogé nulis sence pikeun kecap sense.,C,7.746,False
+suwiki_d003e45b0ef8,train,"Tilu personil Garasi ieu diusulkeun ku musisi Indra Lesmana ka lanceukna, Mira Lesmana.",Garasi (grup musik),8.285,True
+suwiki_1d41feb4a99e,train,Albeum munggaranana diédarkeun bareng jeung kaluarna pilem Garasi.,Garasi (grup musik),5.939,False
+suwiki_6ee52e14b68f,train,"Salian ti éta dina taun nu sarua, Garasi ogé ngeusian soundtrack pilem Laskar Pelangi.",Garasi (grup musik),8.427,True
+suwiki_0850fcc751df,train,"Biasana dijual dina gorobag, nu bisa kapanggih sapanjang jalan di kota Bogor.",Bir kocok,5.662,False
+suwiki_3f18d7639702,train,Asupkeun gula beureum nepi ka gula leyur.,Bir kocok,4.84,False
+suwiki_8ae4da113185,train,Karéta ieu ngagentikeun Karéta api Pandanwangi anu geus lila henteu dipaké.,Karéta api Kalijaga,7.502,False
+suwiki_b5aefa896a54,train,Basa Woria nyaéta basa wewengkon anu aya di Indonésia.,Basa Woria,6.596,False
+suwiki_ab35e6d4c7b6,train,Joule dilambangkeun ku aksara J.,Joule,6.18,False
+suwiki_25edb8a885be,train,Istilah ieu mimiti diwanohkeun ku Dr.,Joule,4.629,False
+suwiki_b281fc61bb41,train,Louise Goodman nyaéta panumbu catur acara TV asal Inggris anu gawe di stasiun TV ITV.,Louise Goodman,7.318,False
+suwiki_5922c1ae3e76,train,Anjeunna mingpin grup Kiai Kanjeng nu hambalan drama sarta pintonan musik dina téma agama.,Emha Ainun Nadjib,5.491,False
+suwiki_831e6d504283,train,"Anjeunna engké dipindahkeun ka Yogyakarta, di mana anjeunna kuliah di Muhammadiyah I SMUN.",Emha Ainun Nadjib,6.23,False
+suwiki_9b564d3b2261,train,"Anjeunna dihadiran program ékonomi di Universitas Gadjah Mada tapi teu lulus, ninggalkeun sanggeus hiji semester.",Emha Ainun Nadjib,6.308,False
+suwiki_9d6259d2acc2,train,Anjeunna engké digambarkeun pangalaman salaku juncture kritis dina hirupna.,Emha Ainun Nadjib,5.287,False
+suwiki_020dee99ca24,train,Bagian anu di teukteuk nyaéta antara bagian anu kadua jeung nu katilu.,Adat ngurus orok,6.112,False
+suwiki_62b82f68504d,train,"Loba pisan nu mikaresep kadaharan ieu, komo budak leutik mah.",Cibay,5.452,False
+suwiki_f3088a4b3fe6,train,geus kitu ieu adonan aci sampeu anu geus asak.,Cibay,4.775,False
+suwiki_d9929de06d6f,train,The victories kahontal ngaliwatan exertion angkatan laut ditanya Roma pikeun narajang Afrika Kalér.,Perang Punik I,6.81,False
+suwiki_a864d6758ead,train,Kumpulan tulisanna ngawengku buku manual ngeunaan taktik militér anu geus teu aya.,Perang Punik I,6.139,False
+suwiki_9208bd0540f2,train,Sapuluh helm parunggu jeung ratusan amphoras ogé geus kapanggih.,Perang Punik I,6.663,False
+suwiki_67e70b0b94b4,train,Unggal rammer dipercaya geus napel dina kapal karam nalika eta tilelep ka dasar laut.,Perang Punik I,5.35,False
+suwiki_889eeac0dbd8,train,kapanggih ngarojong informasi ieu.,Perang Punik I,4.78,False
+suwiki_e0f60abff2d4,train,"Kalayan wewengkon daulat anu lega, Carthage jadi sajenis kakaisaran militér jeung dagang.",Perang Punik I,6.324,False
+suwiki_6cde59ffa455,train,"Hubungan antara Roma jeung Carthage éta alus, sarta hubungan dagang antara dua nagara éta mulus.",Perang Punik I,7.355,False
+suwiki_fd399a0238fa,train,Sumber anu aya henteu ngajelaskeun naha.,Perang Punik I,5.268,False
+suwiki_4440eacfb291,train,Carthage ogé ngagunakeun gajah perang.,Perang Punik I,6.071,False
+suwiki_ec24aaa6fe60,train,Ieu naha angkatan laut Romawi mimiti teu cocog jeung Carthaginian ngalaman.,Perang Punik I,6.382,False
+suwiki_06a8033175b6,train,Bangsa Romawi boga kabiasaan nunjuk dua jenderal unggal taun pikeun mingpin pasukan pakarang nagara maranéhanana.,Perang Punik I,6.216,False
+suwiki_d66d0bf1e209,train,"Sanggeus Syracuse sisi Roma, sababaraha kota leutik arah Carthage ogé sided jeung Roma.",Perang Punik I,7.101,False
+suwiki_11bee1c7914d,train,Pangalaman ieu dijadikeun palajaran pikeun kadua pihak pikeun ngaronjatkeun kaparigelan.,Perang Punik I,4.928,False
+suwiki_8fbe91c72224,train,Sigana mah Hamilcar ngan ukur sababaraha léngkah pikeun ngawasa sakabéh Sisilia.,Perang Punik I,6.506,False
+suwiki_2015f7ac0e99,train,"Taun saterusna, pasukan Romawi ngarebut deui kota Enna sarta ahirna junun nalukkeun Mytistraton.",Perang Punik I,6.506,False
+suwiki_b05e221233c0,train,jeung SDM pikeun ngajaga jeung ngagedéan kakuatan tempur angkatan laut maranéhanana.,Perang Punik I,7.744,False
+suwiki_472010222055,train,Dua konsul éta rencanana rék balayar ka Afrika jeung narajang wewengkon nu kiwari disebut Tunisia.,Perang Punik I,6.465,False
+suwiki_adbec265617a,train,"Ti Tunis, pasukan Romawi nyerang jeung ngancurkeun wewengkon sabudeureun dayeuh Carthage.",Perang Punik I,6.066,False
+suwiki_99398d9e5295,train,"Kota Panormus dikepung sareng diblokade, mesin pengepungan dipasang pikeun ngalanggar témbokna.",Perang Punik I,6.64,False
+suwiki_dcd852cd135d,train,Wewengkon puseur dayeuh buru-buru pasrah.,Perang Punik I,3.969,False
+suwiki_ac42a4b24c78,train,Républik Romawi ngawangun deui armadana.,Perang Punik I,6.628,False
+suwiki_c8e9d8fdc3e7,train,Anjeunna mingpin tentara Carthaginian nuju Panormus sarta ngancurkeun désa sabudeureunana.,Perang Punik I,6.583,False
+suwiki_8e70c05c58f9,train,Prajurit Romawi anu ditugaskeun pikeun ngumpulkeun panén langsung ngungsi ka kota Panormus.,Perang Punik I,6.301,False
+suwiki_113072bb0bba,train,Kameunangan di Drepana nyaéta nu panggedéna pikeun armada Carthaginian dina mangsa Perang Punic Kahiji.,Perang Punik I,8.807,True
+suwiki_dc385c12b5d7,train,"Alatan kas kaayaan ieu thinning, déwan sesepuh narékahan pikeun pangadilan jalma beunghar di Roma.",Perang Punik I,8.035,True
+suwiki_a839e9786f30,train,Unggal jalma jegud dipénta pikeun ngabiayaan pangwangunan hiji kapal.,Perang Punik I,5.888,False
+suwiki_788b685de180,train,nuturkeun conto selop blokade kualitas alus teuing anu aranjeunna junun ngarebut ti Carthaginians.,Perang Punik I,6.293,False
+suwiki_ca40924b17c6,train,Aranjeunna malah maréntahkeun Hamilcar pikeun milarian rundingan damai sareng Roma.,Perang Punik I,6.316,False
+suwiki_a32edd354a2a,train,kira-kira sarua jeung dina jero sapuluh taun.,Perang Punik I,5.497,False
+suwiki_2586586fbefd,train,di sakuliah wewengkon Mediterania .,Perang Punik I,6.05,False
+suwiki_0df7e42d4ad9,train,Tatakrama pamingpin Sunda nyaéta tatakrama atawa étika anu kudu dipiboga ku para pamingpin Sunda.,Tatakrama pamingpin Sunda,6.36,False
+suwiki_e67738165541,train,Palanggeran tatakrama ieu téh masih bisa dipaké tuduh jalan tatakrama hirup pikeun jaman ayeuna.,Tatakrama pamingpin Sunda,6.932,False
+suwiki_4705a8fd1506,train,Ayana rasa asih ti pamingpinna bakal numuwuhkeun rasa asih jeung ajrih.,Tatakrama pamingpin Sunda,4.82,False
+suwiki_72b3eac532c0,train,Pamingpin anu daréhdéh jeung béréhan salawasna bakal dipikatineung ku bawahanana.,Tatakrama pamingpin Sunda,8.056,True
+suwiki_444ee342fb73,train,Carana nyaéta dibéré perhatian anu wajar saperti akuan jeung soméah.,Tatakrama pamingpin Sunda,7.661,False
+suwiki_f2647f1c9064,train,Keur bawahan mah dipiconggah ku pamingpin téh ngarasa jadi kareueus jeung kabagjaan anu pohara.,Tatakrama pamingpin Sunda,6.079,False
+suwiki_76ad80081949,train,Duanana ogé kaasup tatakrama nu hadé.,Tatakrama pamingpin Sunda,5.774,False
+suwiki_1a4b1dc4bc81,train,Henteu sieun ku kasulitan.,Tatakrama pamingpin Sunda,4.602,False
+suwiki_6cb6c30beb5d,train,Wani mancegkeun bener jeung adil.,Tatakrama pamingpin Sunda,5.832,False
+suwiki_2a20bca03819,train,Gedé rasa tulung tinulungna.,Tatakrama pamingpin Sunda,6.114,False
+suwiki_4390312fb26c,train,Rébuan urang geus diungsikeun jeung pangungsian terus lumangsung.,Caah Afrika bagian kidul 2010—2011,6.531,False
+suwiki_e1700477c3a6,train,"Di Mozambik, pangélingan bahya dibéwarakeun sapanjang walungan nagara étu sabab aranjeunna ngadeukeutan tahap caah.",Caah Afrika bagian kidul 2010—2011,7.78,False
+suwiki_bad6984b3b54,train,Awak boneka ogé dibéré pakéan anu luyu jeung perana.,Bunraku,7.878,False
+suwiki_b932d2555828,train,Ékonomi mikro mangrupa kagiatan pikeun maluruh sikep konsumén jeung perusahaan.,Ékonomi Mikro,6.99,False
+suwiki_81bdcc6af456,train,Kagiatan dina ékonomi mikro di antarana nangtukeun harga barang di pasar jeung kuantitas faktor input.,Ékonomi Mikro,6.995,False
+suwiki_fcb4cef37cdb,train,Padagang jeung nu meuli biasana nyieun kesepakatan harga dina interaksi pasar barang.,Ékonomi Mikro,4.771,False
+suwiki_9a2c81326017,train,Kabiasaan anu dagang jeung nu meuli.,Ékonomi Mikro,4.445,False
+suwiki_598743f390f7,train,Udagan konsumén dina kagiatan ékonomi kudu nyumponan pangabutuh anu luyu jeung kamampuhna.,Ékonomi Mikro,7.749,False
+suwiki_a87c7848f41c,train,Ékonomi mikro mangrupa pondasi pikeun nyieun kawijakan keur ngatur harga jeung bati.,Ékonomi Mikro,6.424,False
+suwiki_42bdce18876b,train,Ieu manuk mangrupa sato éndémik Pulo Jawa anu hirup di daérah pagunungan.,Luntur gunung,6.636,False
+suwiki_855b6387c708,train,Mindeng katingal nangkring dina dahan anu iuh bari nunggu mangsa.,Luntur gunung,5.277,False
+suwiki_883ca9d79879,train,"Basa Polandia henteu ngagunakeun hurup V, kitu ogé Q sarta X.",V,5.939,False
+suwiki_e5733bc0f07d,train,Romanisasi mangrupa kaidah anu loba dipigawé pikeun mengetik basa Tionghoa sacara fonétik.,V,7.483,False
+suwiki_05131f57ba7b,train,Hurup V ogé dipaké minangka lambang dina élmu pasti.,V,6.998,False
+suwiki_22090105f368,train,"Salmun mangrupa salah sahiji sastrawan Sunda, anu miboga ngaran lengkep Mas Ace Salmun Raksadikaria.",M.A. Salmun,6.538,False
+suwiki_0243be31b20f,train,"Lian ti jadi sastrawan Sunda, anjeunna ogé mangrupa salah sahiji ahli basa Indonésia.",M.A. Salmun,7.116,False
+suwiki_3d358c175755,train,"Indungna ahli basa Sunda, Jawa, Kawi, jeung lancar ngagunakeun basa Malayu.",M.A. Salmun,7.138,False
+suwiki_d43f9862ab3a,train,Salapan urang lianna anu milu jueng manéhna milu diisolasi.,Pandémi koronavirus 2019 di Singapura,6.441,False
+suwiki_113ca737aa25,train,Hal ieu anu nyababkeun Singapura dianggap kabobolan dina nanganan virus korona.,Pandémi koronavirus 2019 di Singapura,5.438,False
+suwiki_28f831040a58,train,Di ieu basisir aya patilasan nu dipercaya mangrupa tapak sajarah Panembahan Sénopati.,Basisir Parangkusumo,5.994,False
+suwiki_27766386cbcb,train,Di masarakat Yogyakarta aya carita rahayat ngeunaan papanggihna Panembahan Sénopati jeung Kanjeng Ratu Kidul.,Basisir Parangkusumo,7.482,False
+suwiki_daaee95a8224,train,Bisa ogé dihontal ku cara leumpang ti terminal Parangtritis.,Basisir Parangkusumo,6.305,False
+suwiki_78db7487d6ee,train,Tamiang bisa ogé dipaké pikeun bahan nyieun sumpitan atawa paranti nyumpit .,Awi tamiang,6.561,False
+suwiki_10bb373e181a,train,Urang NTT ngamangpaatkeun awi tamiang pikeun songsong mangsa mirun seuneu anu katelahna hulo angi.,Awi tamiang,5.982,False
+suwiki_cc76ae8377d8,train,Basa Mamasa nyaéta basa wewengkon anu aya di Indonésia.,Basa Mamasa,6.158,False
+suwiki_062e8ec2f038,train,Kalimantan Kidul nyaéta salah sahiji propinsi di Indonésia nu aya di pulo Kalimantan.,Kalimantan Kidul,6.352,False
+suwiki_d2ac4750b2bd,train,Ieu masjid téh kaasup salah sahiji masjid pangkolotna jeung panggedéna di Jawa Kulon.,Masjid Agung Cianjur,5.667,False
+suwiki_4bd36a8d63af,train,Masjid Agung Cianjur anu ngadeg dina taneuh wakaf R.,Masjid Agung Cianjur,5.624,False
+suwiki_d1a6d033cec1,train,"Hoessein anu leuwih kawentar ku nénéh Juragan Guru Waas, anu dibantuan ku masarakat Cianjur.",Masjid Agung Cianjur,7.19,False
+suwiki_5682a8c08c79,train,Nepika aya urang Banten anu hayang mireng muadzin Masjid Agung Cianjur.,Masjid Agung Cianjur,5.516,False
+suwiki_532542ed17a3,train,Harita nu kungsi jadi Imam di Masjid Agung di antarana KRH.,Masjid Agung Cianjur,6.46,False
+suwiki_2c6cbb44f347,train,Gunung ieu ogé mangrupa totondén wates Kalér nalika jaman Joseon Séoul.,Bukhansan,8.133,True
+suwiki_99e2830338b8,train,Séoul masih tumuluy jadi ibu kota Koréa nalika Dinasti Joseon.,Seoul,7.072,False
+suwiki_5ed24b423ee0,train,Séoul boga loba ngaran tangtu aya alesanana.,Seoul,5.982,False
+suwiki_23deb1e9181f,train,Aya sababaraha pinding dayeuh nu nyésa di ieu wewengkon nu nuduhkeun tanggal harita.,Seoul,5.566,False
+suwiki_ee519368e966,train,"Ti saprak harita, Séoul jadi hiji panganjrekan nu beuki leuwih lega.",Seoul,7.015,False
+suwiki_f6bd1d1f0659,train,lolobana kamekaran Séoul nyaéta alatan perdagangan jeung nagara deungeun kayaning Perancis katut Amérika Sarikat.,Seoul,7.728,False
+suwiki_d13e093a6634,train,Jalan diubinan sarta wangunan gaya Kulon diwangun.,Seoul,4.264,False
+suwiki_33e5510b95a7,train,Ieu dayeuh diliberalisasi dina mangsa ahir Perang Dunya II.,Seoul,5.671,False
+suwiki_a7d4420b98b0,train,Ieu walungan katut wewengkon sabudeureunana boga pancén nu kacida pentingna dina sajarah Koréa.,Seoul,6.285,False
+suwiki_e157476ac478,train,Pamaréntahan unggal gu nyekel loba fungsi nu dicekel ogé ku pamaréntahan kota di yurisdiksi lianna.,Seoul,6.955,False
+suwiki_a8a32e6e4543,train,Pasar loak Hwanghak-dong katut Pasar antik Janganpyéong ogé nawarkeun barang antik.,Seoul,7.487,False
+suwiki_4e23a0ed2fb2,train,"Sababaraha toko keur parancang lokal geus dibuka di Samcheong-dong, tempat perenahna sababaraha galeri seni laleutik.",Seoul,6.487,False
+suwiki_4c7ccf6989b9,train,Itaéwon utamana sadia keur turis deungeun katut soldadu Amérika nu boga basis di ieu dayeuh.,Seoul,7.234,False
+suwiki_40278d9f85c8,train,Pasar Éléktronik Yongsan mangrupa pasar éléktronik panggedéna di Asia.,Seoul,7.748,False
+suwiki_e8af73a1a320,train,Éta loncéng nyirénan wanci nu béda-béda sapanjang poé tur ngaadalikeun opat gapura ka ieu dayeuh.,Seoul,8.187,True
+suwiki_44be661af05a,train,Bénténg Seoul diwangun dina mangsa Dinasti Joséon munggaran keur ngajaga ieu dayeuh.,Seoul,7.375,False
+suwiki_b08e61d9ffac,train,Munmyo katut Dongmyo diwangun dina mangsa nu sarua.,Seoul,6.015,False
+suwiki_af0fd2739e97,train,Ieu garéja mangrupa lambang Katolik di Koréa.,Seoul,5.413,False
+suwiki_2935e2e931b9,train,Puseur pelesir lianna nyaéta stadion Olimpiade jeung Piala Dunya katut alun-alun balé kota.,Seoul,7.552,False
+suwiki_5272087f83d0,train,Séoul boga loba terminal antar kota atawa beus gancang nu galedé.,Seoul,6.665,False
+suwiki_49dfa343e978,train,Ieu beus ngahubungkeun Séoul jeung kota-kota di Koréa Kidul.,Seoul,6.32,False
+suwiki_6a505ba7f2ca,train,"Bandara doméstik lianna ogé diwangun nalika ieu perang, kaasup Yeouido.",Seoul,8.033,True
+suwiki_439edbc48c99,train,Beus ogé mawa panumpang antara bandara Inchéon jeung Gimpo.,Seoul,6.67,False
+suwiki_170cb40df37b,train,SMK Al Islam Nurussalam Cidolog nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Ciamis.,SMK Al Islam Nurussalam Cidolog,8.261,True
+suwiki_46062240e5f0,train,"Dina Olimpiade ieu, ngan opat nomer anu ditandingkeun tina rarancang mimitina genep nomer.",Ngojay,6.81,False
+suwiki_c95073949853,train,"Gerakan ngojay anu dipigawé kalayan antaré sarta lalaunan, sanggup ngaronjatkeun hormon endorfin dina uteuk.",Ngojay,7.615,False
+suwiki_6fe86192e247,train,"Cisanggarung mangrupa salah sahiji walungan nu ngalir di Propinsi Jawa Barat, Indonésia.",Cisanggarung,6.447,False
+suwiki_a398df0e78eb,train,"Dibagéan hilir, walungan lumayan loba asup parahu pikeun para pamayang.",Cisanggarung,6.19,False
+suwiki_57678f69e3fd,train,"Aya dua waduk di daérah ieu aliran walungan, nya éta Waduk Darma jeung Waduk Cileuweung.",Cisanggarung,7.27,False
+suwiki_89b56422e389,train,Ngawangun kota Baghdad di antara walungan Eufrat jeung Tigris kalayan rupa-rupa gedong anu megah.,Harun Ar-Rasyid,6.434,False
+suwiki_ac11d210a44e,train,Loba wewengkon Romawi anu mayar jizyah sareng ngaku kakawasaan Abbasiyah.,Harun Ar-Rasyid,5.668,False
+suwiki_2d079877c86a,train,Parobahan ieu mimiti karasa dina jaman Dinasti Umayyah tur beuki écés dina jaman Dinasti Abbasiyah.,Harun Ar-Rasyid,7.122,False
+suwiki_beb8c588c95f,train,Manéhna sering ngurilingan Baghdad pikeun méré kaadilan jeung mantuan rahayat anu nalangsara.,Harun Ar-Rasyid,7.719,False
+suwiki_4bc02f4b6c48,train,Manéhna henteu éra nyanghareupan kasusah dina ngalaksanakeun tugas pamaréntahan.,Harun Ar-Rasyid,7.028,False
+suwiki_9e6958ac1514,train,Kuéh cubit mangrupa kadaharan nu kasohor di Indonésia.,Kuéh cubit,5.823,False
+suwiki_f6f8ee274198,train,Kuéh cubit ngagunakeun campuran susu jeung tarigu minangka komponén utamana.,Kuéh cubit,6.038,False
+suwiki_d9e4f24350f6,train,"Tapi, nepi ka sabulan kanjeng Rosul henteu ngéngingkeun warta ngeunaan kaayaan pasukan kasebut.",Surah Al 'Adiyat,6.419,False
+suwiki_25e6daa7c533,train,"Pikeun nagara anu dipikawanoh jeung sebutan China atawa RRC, tempo Républik Rahayat Tiongkok.",Tiongkok (istilah),6.505,False
+suwiki_57ca2f2734a3,train,Saterusna sataun tuluy balik deui ka Inggris ku ayana janji pasini Westminster .,New York (nagara bagéan),5.277,False
+suwiki_45f309a83363,train,"Ningali kaayaan anu kaancam tumpur, perlu ayana usaha ngokolakeun nyingkahan sangkan henteu pinanggih tumpur.",Kokolécéran,5.912,False
+suwiki_e2dec23ca84f,train,Ékah pikeun budak lalaki nyaéta dua embé sarta anak awéwé hiji embé.,Ékah,7.404,False
+suwiki_0d33f56d255b,train,Larutan anu ngandung komponén anu katahan disebut konséntrat jeung larutan anu ngalir disebut perméat.,Mémbran,6.585,False
+suwiki_b8f5d5f300d5,train,Kawijakan ieu ngajadikeun stasion ieu minangka titik angkatna tur dongkapna panumpang kadua di Kota Bandung.,Stasion Kiaracondong,5.921,False
+suwiki_389c5d8bbf45,train,SMKS Maritim Cirebon nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Cirebon.,SMKS Maritim Cirebon,8.385,True
+suwiki_cc5872f23f45,train,Rokét nyaéta pakakas nu jadi jembatan antara rohang jomantara jeung bumi sarta banda-banda langit.,Rokét,6.928,False
+suwiki_78bfefeb792c,train,Pakakas ieu geus dipaké ku urang Cina dina perang saprak abad XIII.,Rokét,6.587,False
+suwiki_794a17a1c91d,train,Ieu téh peluncuran kahiji ti rokét jeung bahan beuleum éncér dina sajarah.,Rokét,7.139,False
+suwiki_a38f75f6e7b7,train,Pikeun sawatara nagara rokét ogé mangrupa bagian anu penting dina sistem persenjataan.,Rokét,6.074,False
+suwiki_dd0b7b1769b3,train,"Nepi ka ayeuna, jenis anu loba di paké nyaéta rokét kalayan bahan beuleum éncér.",Rokét,7.881,False
+suwiki_3b23e863081d,train,Rokét jeung bahan beuleum mundel biasana pikeun kaperluan persenjataan militér.,Rokét,6.768,False
+suwiki_447206187b22,train,Di mangsa datang meureun waé roket jenis ieu baris leuwih mindeng dipaké.,Rokét,6.527,False
+suwiki_6cb047ae989f,train,Tapi ngan aya hiji irung rokét dina roket kawas ieu.,Rokét,5.462,False
+suwiki_dec7be45b266,train,Bagian tanki bahan beuleum nyaéta bagian anu paling badag.,Rokét,5.844,False
+suwiki_44ccd125b416,train,"Ngan aya hiji tanki bahan beuleum anu dipaké, anu dijieun ti bahan waja anu kuat.",Rokét,6.038,False
+suwiki_f7b4fd671c0a,train,Tanki ieu ngeusi karét sintétis anu geus dicampur bahan beuleum kimia anu loba ngandung oksigén.,Rokét,6.542,False
+suwiki_465f0dc33564,train,Pakakas pangseuneuan ieu diwangun kana kawat listrik anu dikurilingan kalayan bubuk mesiu baris hurung.,Rokét,5.74,False
+suwiki_6f839da7f424,train,"Tanda Titik dipaké dina loba konteks jeung basa, umumna minangka pamisah antar kalimah.",Titik,7.067,False
+suwiki_c738b3919b45,train,Namung kiwari mah tanda titik téh minagka ciciri yén tulisan nu dibaca téh kudu eureun.,Titik,5.922,False
+suwiki_72df7a82df62,train,Tanda Titik dipaké pikeun misahkeun subdomain jeung domainna dina ngaran url.,Titik,6.539,False
+suwiki_6c2d86b2ba8b,train,SMKS Farmasi LPK nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kota Jakarta Selatan.,SMKS Farmasi LPK,8.118,True
+suwiki_70100463f4bc,train,Walungan Cimandiri nyaéta salah sahiji walungan anu aya di Sukabumi.,Walungan Cimandiri,6.656,False
+suwiki_9772d16cadbd,train,Ieu walungan ngabogaan ciri has lamun ditingali tina jenis caina.,Walungan Cimandiri,4.552,False
+suwiki_c551416aa141,train,Walungan Cimandiri mangrupa habitat kangge rupa-rupa lauk jeung udang.,Walungan Cimandiri,5.657,False
+suwiki_2b50fd3377b9,train,Hasil campuran caina ngabogaan gaya hidrolik cai walungan jeung pasang surut cai laut.,Walungan Cimandiri,5.086,False
+suwiki_9209c7048946,train,Ieu pakarang téh kasebatkeun dina naskah Sunda kuna Sanghyang Siksa Kanda ng Karesian.,Bajra,6.197,False
+suwiki_08604af0920f,train,Pinyaram nyaéta salah sahiji kadaharan has nu asalna ti Sumatra Kulon.,Pinyaram,5.748,False
+suwiki_63cb5e58186a,train,Ieu kadaharan umumna mah disuguhkeun dina wangun kadaharan atawa kuéh.,Pinyaram,4.698,False
+suwiki_5db88462e590,train,Pinyaram biasana dijieun pikeun nyambut poé raya jeung raraméan tinangtu kayaning lebaran jeung hajatan nikah.,Pinyaram,6.466,False
+suwiki_cbfc4bc8f2e3,train,"Pikeun hajatan mah biasana dijieun dina ukuran nu badag pisan sagedé piring, tuluy dipotongan.",Pinyaram,6.131,False
+suwiki_2e63132c5239,train,Nguatkeun kapasitas kalembagaan jeung SDM dina raraga ngoptimalkeun program dina ngahontal tujuan.,Badan Penasihatan Pembinaan dan Pelestarian Perkawinan,6.227,False
+suwiki_bba7af287cfa,train,Basa Kalabra nyaéta basa wewengkon anu aya di Indonésia.,Basa Kalabra,6.453,False
+suwiki_c9ec3f7e4f82,train,Lini dilantarankeun ku énérgi salila kajadian ngagésér nu gancang dina sapanjang widang sésar.,Sésar,7.789,False
+suwiki_5aba31088c5d,train,Lamun sésar kajadian di sagara mangka boga potensi ayana sunami.,Sésar,5.812,False
+suwiki_e726722fa1da,train,Éta gagang fungsina minangka pangait sarta ngagampangkeun nalika dijingjing.,Rantang,5.475,False
+suwiki_9464fbca7a7c,train,"Surah ieu kaasup surah Miun, nyaéta surah dina Al-Quran anu panjangna leuwih ti saratus ayat.",Surah Yusuf,6.967,False
+suwiki_af1894dbc3d8,train,Tradisi ieu lumangsung salila tilu nepi ka genep bulan.,Mane'e,5.731,False
+suwiki_b5d77693c893,train,Kandungan kadua zat ieu henteu jida dina cabé anu boga warna konéng sarta héjo.,Cabé beureum,5.761,False
+suwiki_4fdd356f403f,train,Panalungtikan panganyarna nétélakeun yén capsaicin bisa nurunkeun beurat awak dina jelema anu nalangsara obesitas.,Cabé beureum,6.972,False
+suwiki_c19df196eef2,train,Kadaharan anu ngandung cabé beureum bisa nyingkahan prosés lumangsungna mamala panyakit kardiovaskular.,Cabé beureum,6.804,False
+suwiki_785bfe4d90df,train,Didieu heulang bondol loba kapanggih hirup.,Heulang bondol,4.797,False
+suwiki_30913637f1f6,train,Ieu manuk aya ogé kapanggih di pasawahan jeung rawa-rawa .,Heulang bondol,6.003,False
+suwiki_b56be53aba49,train,Penurunan GMBB ieu baris jadi saeutik leuwih rumit dibandingkeun dina kasus GMB di luhur.,Gerak muter,5.647,False
+suwiki_2bd798438503,train,Basa Batanta nyaéta basa wewengkon anu aya di Indonésia.,Basa Batanta,6.706,False
+suwiki_10ed78b4810f,train,Rancanganna ayeuna geus miboga sababaraha modifikasi.,Lambang Bahrain,4.027,False
+suwiki_f0964f4473e9,train,Bangsa Yunani Kuna geus saprak lila ngimeutan ayana jumplukan-jumplukan béntang di langit bagian kalér.,Rasi Béntang,6.403,False
+suwiki_d70ac9c96816,train,Pinuji dina saban urusan taya cawadeunana.,Surah Al-Kahf,4.737,False
+suwiki_74a1f96fee96,train,Nya salah sahijina ku ayana sasatoan anu méré totondén siga kieu téa.,Kila-kila,6.35,False
+suwiki_c663a5da972c,train,"Ieu bahan alus pisan salaku inhibitor konvéktif, sabab udara teu bisa asup kana kisina.",Aérojél,6.481,False
+suwiki_ba08d771bde5,train,"Jalma nu nyepeng aérojél hadéna mah maké sarung leungeun, ngarah kulit leungeunna teu garing.",Aérojél,7.164,False
+suwiki_b62369de4210,train,SMAS Santo Léo nyaéta Sakola Menengah Atas Swasta anu aya di Kota Jakarta Barat.,SMAS Santo Leo,7.457,False
+suwiki_6c38ef9bcec0,train,Henteu ngan saukur ngirim tatapi ogé narima.,Panyora ceuli,5.625,False
+suwiki_a4f989376a27,train,Para vazal ieu wajib mayar upeti ka dunungan maranéhanana.,Féodalisme,5.529,False
+suwiki_9728ba0af65c,train,Sedengkeun para vazal ieu ogé miboga anak buah sorangan anu nyébakeun upeti ka maranéhanana.,Féodalisme,6.114,False
+suwiki_349cb1fa19a3,train,Harti ieu geus méngpar tina harti pulitikna.,Féodalisme,5.322,False
+suwiki_4ac8e2ad0727,train,Karangan dihartikeun ogé ku hasil runtuyan pamikiran atawa ungkapan perasaan kana wangun tulisan anu teratur.,Karangan,6.357,False
+suwiki_08f809c7a683,train,SMKS Graha Nusantara nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMKS Graha Nusantara,8.705,True
+suwiki_8e1a7a2b6f93,train,Kiwari mineng dipaké ku saurang atawa rombongan pikeun ibadah.,Situs Joglo jeung Guha Saronggé,5.327,False
+suwiki_a21e79ac4942,train,Télékomunikasi ayeuna geus jadi kaperluan hirup anu disajajarkeun jeung hak asasi manusa.,BRTI,7.326,False
+suwiki_31da31d317fa,train,Tujuh taun ka tukang télékomunikasi Indonésia asup kana lambaran sajarah anyar.,BRTI,8.139,True
+suwiki_8ac1f4844c19,train,Para pamaén anyar ogé diondang pikeun jadi operator jaringan atawa jasa di sektor ieu.,BRTI,7.062,False
+suwiki_f324f0d000fc,train,BRTI nyaéta tarjamahan tina IRB vérsi pamaréntah anu diharepkeun jadi hiji Badan Régulasi anu idéal.,BRTI,7.731,False
+suwiki_c1a25adee1ba,train,Ngawaskeun pasaingan usaha panyadiaan jasa jeung jaringan télékomunikasi.,BRTI,6.138,False
+suwiki_891146889e56,train,Ngawaskeun pamakéan pakakas nu dipaké dina panyadiaan jasa jeung jaringan télékomunikasi.,BRTI,7.108,False
+suwiki_21b1c54afa5d,train,Sakapeung mah sok dipaké ogé pikeun kadaharan anu dikulub.,Sésérok,5.978,False
+suwiki_f7ff2bba7d1c,train,Geus ilahar ieu sésérok téh diteundeunna deukeut jeung katél.,Sésérok,7.013,False
+suwiki_0ac1af443b39,train,"Sésérok nu dijieun tina anyaman awi, biasana mah wangunna juru tilu kawas kolécér.",Sésérok,8.054,True
+suwiki_7d5e606a6b2f,train,Kiwari geus langka pisan manggihanana boh di pasar boh di warung.,Sésérok,5.065,False
+suwiki_9d2059903d63,train,Di bagéan puhu atawa panyekelanna leutik wangunna kawas iteuk.,Sésérok,5.611,False
+suwiki_f7a7197b5b7a,train,Ngan loba ogé nu panyekelna dijieun tina logam.,Sésérok,5.113,False
+suwiki_f5c00e75fb5c,train,Sésérok badag mah sok dipakéna ku tukang dagang goréngan atawa ku candoli di pilemburan.,Sésérok,7.395,False
+suwiki_d9583d223ca5,train,Ampir langsung anjeunna nyanghareupan kasusah finansial salajengna.,Sir Robert McAlpine,5.146,False
+suwiki_e9f97dd4b34f,train,Genep pusat régional dipotong jadi opat.,Sir Robert McAlpine,7.876,False
+suwiki_9fffd202c13a,train,Ieu kitab mangrupa kitab standar nu jadi dadasar pangajaran basa Arab.,Jurumiyah,5.37,False
+suwiki_142aea5cd30d,train,Integer positip n mangrupa angka tingkat kabebasan.,Sebaran Wishart,6.924,False
+suwiki_50e7bb5f7af0,train,Stasion anu pererahana di Jalan Kendal No.,Stasion Sudirman,5.511,False
+suwiki_bf2c97bdb5e6,train,Nazaret ogé mangrupa ibukota jeung kota panggedéna di Distrik Kalér Israél.,Nazarét,7.322,False
+suwiki_45991f1cbcf5,train,Lolobana anjeunna nyieun wangunan ibadat.,Wolff Schoemaker,3.495,False
+suwiki_97b946e15fc8,train,"Salila hirupna, anjeunna sok ngarancang sababaraha wangunan di Dayeuh Bandung.",Wolff Schoemaker,5.26,False
+suwiki_0e469c992bd2,train,Soekarno dina ngarancang sababaraha wangunan nu dijadikeun imah dumuk di Dayeuh Bandung.,Wolff Schoemaker,5.388,False
+suwiki_5a99bfa56fb4,train,Interiorna dihias ku lampu antik nu dijieun ti bahan logam konéng.,Wolff Schoemaker,5.774,False
+suwiki_7d6b005ddc05,train,Anu Ngadegkeun Anggadibrata.,Wolff Schoemaker,5.789,False
+suwiki_c1dc82ac23f5,train,Charles Prosper Wolff Schoemaker tilar dunya dina interniran Jepang di Bandung.,Wolff Schoemaker,8.118,True
+suwiki_6d8215212f63,train,Tapi di manana anjeunna teu apal di mana.,Wolff Schoemaker,4.048,False
+suwiki_1426ab12693d,train,Sakanyahona mah akina loba ngarancang wangunan di dayeuh Bandung.,Wolff Schoemaker,5.29,False
+suwiki_9b7221f86928,train,Geus ilahar pisan obat ieu disalah gunakeun dikalangan rumaja ogé kolot.,Alprazolam,5.727,False
+suwiki_d6711b55a639,train,Kukituna kudu dipastikeun yén anjeun henteu keur hamil saacan ngonsumsi obat ieu.,Alprazolam,5.216,False
+suwiki_378c6eacfe0e,train,Biasana kendi osok ditendeun dina luhureun méja paranti dahar.,Kendi,5.273,False
+suwiki_066ced45b73a,train,Nalan nyaéta salah saurang pangarang Sunda.,Arthur S. Nalan,5.704,False
+suwiki_4614f18e0b0a,train,Kiwari mancén gawé minangka dosén di Institut Seni Budaya Indonésia Bandung.,Arthur S. Nalan,7.987,True
+suwiki_69bea3fbf6ff,train,SMA KP Cicalengka nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bandung.,SMA KP Cicalengka,7.682,False
+suwiki_6df4d6973918,train,Ieu lauk hirup kalayan nyebar di wewengkon Indocina jeung kapuloan Sunda.,Ampa,4.877,False
+suwiki_ff1bd14c3c4e,train,Ieu corong téh gunana pikeun ngajaga sayang tina serangan musuh kawas sireum atawa cakcak.,Teuweul,6.232,False
+suwiki_22df35d4c7e5,train,Dina basa Indonésia disebut Ular derik.,Oray deudeuk,6.473,False
+suwiki_8c417b76dcdf,train,Ieu lumangsung dina réspirasi nu kapanggih boh di sasatoan ataaw tutuwuhan.,Potosintésis,6.889,False
+suwiki_85731d42c583,train,"Nanging, panonpoé ngaluarkeun cahaya konéng jeung héjo anu leuwih loba batan cahaya beureum atawa wungu.",Potosintésis,7.064,False
+suwiki_b14e9b1d6c26,train,Di Indonésia gambir umumna dipaké dina nyeupah.,Gambir,6.729,False
+suwiki_0b5cb9fabcd4,train,Pamakéan anu leuwih penting nyaéta minangka bahan pawarna.,Gambir,6.171,False
+suwiki_3e33abb6db50,train,SMK Cibening nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Kuningan.,SMK Cibening,8.02,True
+suwiki_7031785a4fdf,train,Rukun-rukun haji salah sahijina Thawaf anu ngurilingan kabah tujuh kali ngalawan arah jarum jam.,Kabah,6.086,False
+suwiki_ae6f33e313b3,train,Mata-Utu mangrupa ibu kota jeung kota panggedéna.,Wallis jeung Futuna,6.311,False
+suwiki_e33054ade130,train,Téritorina kajieun ti tilu pulo tropis vulkanis jeung aya ogé sababaraha pulo leutik.,Wallis jeung Futuna,6.529,False
+suwiki_cfadff7841a3,train,Ibu kota nagara ieu nyaéta Port Louis.,Mauritius,5.753,False
+suwiki_932b3cbdc4d0,train,Koran jeung program télévisi biasana dina Basa Perancis.,Mauritius,5.988,False
+suwiki_e7661dba7156,train,Kréol Rodrigués nyaéta hiji basa minoritas jeung dipaké di sababaraha bagian nagara.,Mauritius,8.565,True
+suwiki_b1ec8ba130a8,train,"Rahayat nagara ieu diwangun ku sababaraha étnis, kaasup India, Afrika, Tionghoa, jeung Perancis.",Mauritius,7.599,False
+suwiki_0b9396063eeb,train,Ibukotana nyaéta Kota Pasuruan.,Kabupatén Pasuruan,8.54,True
+suwiki_12c198d0245f,train,Capung asup ka Java Jive ngagantikeun Micko nu pindah ka grup musik protomena.,Java Jive,5.432,False
+suwiki_5e5e273ab426,train,Fatur aktip dina proyék solona jeung duétna bareng Nadila.,Java Jive,6.995,False
+suwiki_391083587d47,train,Sato laut ieu biasana diala nalika peuting maké lampu patromaks salaku alat pikeun ngirutna.,Cumi-cumi,5.409,False
+suwiki_8e9c599528e9,train,Sato ieu umuna resep kana cahaya nalika peuting.,Cumi-cumi,4.442,False
+suwiki_3ff526b450ad,train,Ari kandungan asam amino nonesensial anu dominan nyaéta asam glutamat jeung asam aspartat.,Cumi-cumi,6.478,False
+suwiki_f411d9a33a56,train,Dua asam amino éta méré kontribusi anu ngabalukarkeun ayana rasa ngeunah jeung gurih.,Cumi-cumi,6.77,False
+suwiki_6c3f7c4ca522,train,TMAO anu loba ieu méré rasa anu has kana daging cumi-cumi.,Cumi-cumi,6.879,False
+suwiki_9ad7c1cba98b,train,Daging cumi-cumi ogé loba ngandung monoamino nitrogen anu ngabalukarkeun cumi-cumi miboga rasa amis.,Cumi-cumi,6.73,False
+suwiki_4b6f2d6e6653,train,Melanin ieu meungkeut protéin ngaliwatan asam amino anu ngandung sulfur nyaéta sistein.,Cumi-cumi,6.464,False
+suwiki_f5ef42102aeb,train,Mekanisme ieu ngabalukarkeun cumi-cumi jadi robah warnana lamun meunang rangsangan ti luar.,Cumi-cumi,6.036,False
+suwiki_e43d66b93c2c,train,Sistem parobahan warna ieu dipaké ogé jadi alat komunikasi.,Cumi-cumi,6.177,False
+suwiki_d25dfcc5e2b3,train,Puncak anu pangluhurna ti gunung kasebut dipikawanoh sabagé Puncak Adam.,Karajaan Aléngka,6.155,False
+suwiki_fa90f307607a,train,Ibukota Karajaan Aléngka dina jaman bihari kungsi dibeuleum ku Hanoman.,Karajaan Aléngka,7.122,False
+suwiki_3a91fa3c35b5,train,Stasion Tasikmalaya geus ngagunakeun sistem pasinyalan éléktrik.,Stasion Tasikmalaya,5.649,False
+suwiki_a9b7c7ffcaaf,train,Tuluy karéta kelas éksekutip jeung bisnis ogé eureun di stasion ieu pikeun naék-turunkeun panumpang.,Stasion Tasikmalaya,7.481,False
+suwiki_5ac9e2dc0d6f,train,Jalur ieu miboga karakteristik pungkal-péngkol ngaliwatan pagunungan dibarengan ku médan anu éksrim.,Stasion Tasikmalaya,6.169,False
+suwiki_654a11df94a2,train,Basa Wombon nyaéta basa wewengkon anu aya di Indonésia.,Basa Wombon,6.39,False
+suwiki_de90fd4de932,train,Bau nyale nyaéta salah sahiji kabeungharan budaya anu paling ditanti-anti di Pulo Lombok.,Bau nyale,7.096,False
+suwiki_85e509d33334,train,Wangenan lain tina babasah nyaéta lendir anu mimiti kaluar nalika rék ngababarkeun orok.,Babasah,6.201,False
+suwiki_1f7f472b74f1,train,Permén henteu sarua jeung kuéh atawa roti nu ilahar dipotongan heula saméméh suguhkeun atawa dibagi-bagikeun.,Permén,7.238,False
+suwiki_8f627ba54a18,train,Permén mah biasana dijieun dina wujud anu mangrupa potongan-potongan leuwih leutik.,Permén,5.193,False
+suwiki_2c0c32038a19,train,Permén ogé dina ilaharna didahar dina wanci keur nyalsé.,Permén,6.998,False
+suwiki_55d8b926a4ba,train,"Saméméh kapanggih ieu gula, permén dijieun tina madu .",Permén,8.13,True
+suwiki_da2705d9c42c,train,kaasup di jerona bisa waé disebut permén coklat jeung coklat truffle .,Permén,7.148,False
+suwiki_1fcc3238cc85,train,Kerkhoven kaasup minangka salah saurang Preanger Planter.,Rudolf Eduard Kerkhoven,4.654,False
+suwiki_aa907f998361,train,Minangkana mah pikeun ngalalana narohkeun nasib sangkan leuwih hadé.,Rudolf Eduard Kerkhoven,6.334,False
+suwiki_ff338e9e030e,train,Kerkhoven suksés jadi saurang pangusaha pakebonan entéh di Gambung.,Rudolf Eduard Kerkhoven,6.9,False
+suwiki_c4b40488318d,train,SMKS Walisongo Jakarta nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kota Jakarta Selatan.,SMKS Walisongo Jakarta,7.484,False
+suwiki_92f3b52dc40b,train,Potamarcha congener nyaéta salah sahiji spésiés papatong tina kulawarga Libellulidae.,Potamarcha congener,7.509,False
+suwiki_7e33617a95ad,train,Sawatara spésiés mangrupa panghasil kai anu penting.,Campaka,5.946,False
+suwiki_e68f93367a68,train,Asalna ti pagunungan Himalaya wétan jeung leuweung subtropis Meghalya.,Campaka,6.654,False
+suwiki_4cd30dbebf6b,train,Kembangna boga warna bodas krém.,Campaka,4.439,False
+suwiki_4b072ff0111b,train,Juru tilu sarua suku nyaéta juru tilu anu dua tina tilu sisina sarua panjang.,Juru tilu,7.381,False
+suwiki_7570e6c2a6bc,train,Juru tilu ieu mibanda dua juru anu sarua lega.,Juru tilu,4.905,False
+suwiki_fd2ce7be28fc,train,Juru tilu nyaéta juru tilu anu tilu sisina béda panjangna.,Juru tilu,7.898,False
+suwiki_67f3f0132163,train,Bagian anu dimangpaatkeun tina laja nyaéta beutina anu boga ambeu anu mandiri.,Laja,6.108,False
+suwiki_8f9b14b2ed90,train,Spésiés ieu sumebar ti Asia Kidul sarta Asia Tenggara nepi ka Australia sarta Polinesia.,Gintung,6.449,False
+suwiki_cece171c61ad,train,Jalan tol Tangerang - Merak mangrupa bagian ti ruas tol Jakarta - Merak.,Jalan tol Tangerang - Merak,5.675,False
+suwiki_cc53b9f5e1b7,train,Jalan tol ieu dioperasikeun ku PT.,Jalan tol Tangerang - Merak,4.528,False
+suwiki_fe3a0267b11b,train,Cakué kadaharan tradisional ti nagari Cina.,Cakue,5.147,False
+suwiki_055b3b8b31dc,train,Biasana urang nyayajikeun cakué minangka camilan atawa campuran bubur hayam.,Cakue,5.8,False
+suwiki_b4686ca17926,train,Bungkus paké plastik sarta wangun jadi pasagi panjang.,Cakue,5.65,False
+suwiki_b7128aaa6f6b,train,Céuta jeung éksklave Spanyol lianna Melilla manrupakeun téritori Spanyol nu aya di daratan utama Afrika.,Céuta,7.817,False
+suwiki_3d1e9c677170,train,Salaku tambahan anjeunna ogé kalibet dina sababaraha proyék James Bond dina kaulinan vidéo.,Rory Kinnear,6.823,False
+suwiki_b15a6954c58d,train,Kamekaran ieu ngagambarkeun robahna cara pandang masarakat kana hal anu sifatna ilahi.,Ageman Yunani Kuno,5.268,False
+suwiki_47ed12a96220,train,Citali Rancakalong Km.,SMK Cipta Karya,8.146,True
+suwiki_67ea17dac976,train,Basa Kulisusu nyaéta basa wewengkon anu aya di Indonésia.,Basa Kulisusu,6.982,False
+suwiki_6b85e16f1745,train,Saban taundi kantor puseurna di Jepang diayakeun kembang seuneu pangbadagna di dunya.,PL Kyodan,5.92,False
+suwiki_00d0f4fede46,train,Iskandar nyaéta salah saurang pangarang Sunda.,Eddy D. Iskandar,5.805,False
+suwiki_91a5e2180279,train,Ieu kadaharan biasana jadi deungeun sangu nu pédo jeung gurih.,Sarundéng,4.866,False
+suwiki_85f41567e820,train,Ieu bungbu téh digerus nepi ka lembut.,Sarundéng,5.284,False
+suwiki_27444d60e8b7,train,Ti dinya Ade Irawan beuki kasohor sabab akting dina pilem jeung sinétron.,Ade Irawan,6.746,False
+suwiki_a0746412df2c,train,Éta séri sentral tina waralaba Mario anu langkung ageung.,Super Mario,6.459,False
+suwiki_ce9522334ed9,train,Sahenteuna hiji kaulinan Super Mario geus dileupaskeun pikeun tiap konsol video game Nintendo utama.,Super Mario,6.632,False
+suwiki_e1cf48f25cef,train,"Anjeunna biasana diiluan ku lanceukna, Luigi, sarta mindeng ku anggota séjén tina matak Mario .",Super Mario,7.14,False
+suwiki_e76d39460642,train,Sajarah Benteng Barneveld patali jeung paséa antara bangsa-bangsa Éropa dina perdagangan bungbu di Kapuloan Maluku.,Bénténg Barneveld,7.714,False
+suwiki_e5bf9902d4ce,train,Dina sababaraha bagian bastion masih aya mariem jeung lolongkrang pikeun nembak.,Bénténg Barneveld,5.227,False
+suwiki_e3d006aa8e82,train,Ngaranna dicokot tina ngaran Déwa perang Yunani kuna.,Mars,4.993,False
+suwiki_2e5800822a7d,train,Tapi planét ieu ogé dipikawanoh minangka planét beureum alatan paromanna anu semu beureum.,Mars,6.945,False
+suwiki_14c736bf25ca,train,Lingkungan Mars leuwih soméah pikeun kahirupan dibandingkeun kaayaan Planét Vénus.,Mars,7.42,False
+suwiki_d79502f6bf44,train,Planét ieu ogé ngalakonan rotasi.,Mars,8.086,True
+suwiki_8355408dd951,train,Ciri ieu mangrupa hiji pabukitan anu lamun ditempo ti luhur jiga hiji beungeut manusa.,Mars,4.62,False
+suwiki_0db3d72ca7fe,train,SMK Hidayatul Islam Garawangi nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Kuningan.,SMK Hidayatul Islam Garawangi,9.326,True
+suwiki_9d978516f24f,train,"Kaayaan pasantrén tenang sarta bersih, anu dirawat kalawan rapih ku kabéh nu nyicinganana.",Pasantrén Shobarul Yaqien,7.087,False
+suwiki_c5a9d893a05a,train,Di dieu loba pisan santri anu asalna ti Majalengka jeung wewengkon lian sabudeureunana.,Pasantrén Shobarul Yaqien,4.357,False
+suwiki_09fd34cbf3b5,train,Manéhna kungsi berduet kalayan PAS Band anu mangrupa karir mimiti manéhna di dunya musik.,Bunga Citra Lestari,7.526,False
+suwiki_46fb57a42a2a,train,Sinetron anu kungsi dibintangan Bunga Citra Lestari di antarana ABG sarta Senandung Masa Puber.,Bunga Citra Lestari,6.963,False
+suwiki_04859d23c27e,train,Hal ieu écés mangrupa batu sandungan pikeun BCL dina karirna.,Bunga Citra Lestari,6.787,False
+suwiki_1b18b449fcae,train,"Salajengna, kabéh ramo leungeun kénca barudak anu ulin meunang giliran siga budak anu éléh bieu.",Pacici-cici Putri,8.052,True
+suwiki_4df5cfadb373,train,Artikel daptar ieu dirasa perlu ku lantaran lobana artikel ngeunaan pakarétaapian di Wikipédia basa Sunda.,Daptar istilah pakarétaapian Indonésia,5.412,False
+suwiki_c7e73b0c7d48,train,Aranjeunna ngatur bisnis maranéhanana di sagala rupa tingkatan anak perusahaan.,Anak pausahaan,6.355,False
+suwiki_efef3768f5a0,train,Jadi ingklinasi ieu juru anu diwangun ku jarum kompas jeung widang datar.,Ingklinasi,5.019,False
+suwiki_34ae8ce8ff61,train,Dingaranan termoplastik ogé lantaran dina mangsa ngolah ieu plastik saméméhna kudu dipanskeun heula supaya lééh.,Termoplastik,7.533,False
+suwiki_ebf0073906d2,train,SMAS Plus NU Panguragan nyaéta Sakola Menengah Atas Swasta anu aya di Kabupatén Cirebon.,SMAS Plus NU Panguragan,7.844,False
+suwiki_49a9ec5b61e9,train,Basa Dusner nyaéta basa wewengkon anu aya di Indonésia.,Basa Dusner,6.591,False
+suwiki_e3c9a9b0a3b0,train,Basa Saluan nyaéta basa wewengkon anu aya di Indonésia.,Basa Saluan,6.416,False
+suwiki_760e17d0d9e4,train,"Kelenténg Hok Tek Cheng Sin nyaéta sala hiji kelenténg anu aya di Majaléngka, Jawa Kulon.",Kelenténg Hok Tek Cheng Sin,8.288,True
+suwiki_0138461f5feb,train,Wangunan kelenténg geus ngalaman sababaraha kali revitalisasi.,Kelenténg Hok Tek Cheng Sin,5.465,False
+suwiki_386c6d95c231,train,"Taman Nasional ieu kawentar ku tatangkalanana anu jangkung pisan, malahan mah pangjangkungna di sakuliah dunya.",Taman Nasional Redwood,6.903,False
+suwiki_4b76e57c53c5,train,Ieu kromosom dingaranan kitu dumasar kana kaunikanana anu kapanggih ku para panalungtik baheula.,Kromosom X,5.361,False
+suwiki_2f8d1cdede7c,train,Anjeunna ogé mangrupakeun salah sahiji oligarki anu ngadukung Anies Baswedan.,Surya Paloh,5.162,False
+suwiki_daa25171a8c3,train,Ieu kadaharan téh ilahar dijieun di pilemburan minangka lalawuh keur maturan cikopi dina usum hujan.,Ulén,6.0,False
+suwiki_e90921b66032,train,Lamun dibeuleum mah biasana sok papasangan jeung sambel oncom.,Ulén,4.531,False
+suwiki_7abc48e39638,train,"Dina hal ieu, wangun kaldéra disaruakeun jeung wangun katél anu cekung siga wadah.",Kaldéra,7.365,False
+suwiki_b14f55f0fc8b,train,Ghibah kaasup kana dosa gedé anu bisa ngancem katenangan hirup sarta ngahapus pahala amal kasaéan.,Ghibah,6.424,False
+suwiki_d071c4cb9894,train,Peta atawa atlas mangrupa gambaran dua-diménsi pikeun rohangan tilu diménsi.,Atlas,7.592,False
+suwiki_42d8015eca0f,train,Ateji kadang kala dipaké keur nuliskeun kecap injeuman dina Basa Jepang.,Ateji,6.113,False
+suwiki_937128fe476b,train,Ateji bisa ogé dipaké keur cara ngucapkeunna.,Ateji,6.374,False
+suwiki_81909a82aadc,train,Kecap bilangan nyaéta kecap anu nuduhkeun barang atawa ngaran nu dianggap barang.,Kecap bilangan (basa Sunda),5.781,False
+suwiki_d496721f2dcb,train,"Sanajan ayeuna geus loba anu dipikawanoh dina mikrobiologi, kamajuannana tetep dikembangkeun sacara régulér.",Mikrobiologi,7.399,False
+suwiki_50c4141dfe9d,train,nyaéta salah saurang pangarang Sunda.,Rahmat M.A.S,6.332,False
+suwiki_120dd44ff771,train,Di ditu manéhna réa diajar ngalukis alam jeung barang.,Barli Sasmitawinata,6.122,False
+suwiki_71125366b57b,train,Sasmitawinata dipikawanoh minangka jelema anu nekenkeun pentingna atikan seni rupa.,Barli Sasmitawinata,5.233,False
+suwiki_16ab7891bbab,train,"Dina élmu-élmu fisik, beurat hartina ukuran gaya gravitasional anu niban ka hiji barang.",Beurat,6.809,False
+suwiki_5a5f1a6e397b,train,SMK Putra Indonésia nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bandung.,SMK Putra Indonesia,8.795,True
+suwiki_6e4358194d77,train,Basa Diae nyaéta basa wewengkon anu aya di Indonésia.,Basa Diae,6.555,False
+suwiki_e52ec4ccb398,train,Palatum perenahna antara rongga baham jeung rongga irung.,Palatum,5.322,False
+suwiki_56e16abd0a1e,train,"Lamun keur ngeleg, palatum anu teu teuas bakal naék keur nutup saluran irung tina faring.",Palatum,6.058,False
+suwiki_88bfde7aa429,train,Palatum teuas jeung anu henteu kudu diriksa keur manggihan lolonkrang anu lengkep atawa submukosa.,Palatum,6.378,False
+suwiki_0ccf3f19769d,train,Kitu ogé kista réténsi anu kapanggih dina gugusi.,Palatum,7.166,False
+suwiki_9ff554382838,train,Malah kadang bisa ngaleungit ku sorangan teu kudu diobatan antara dua atawa sapoé.,Palatum,5.629,False
+suwiki_1012733fac5e,train,Jajatén Ninggang Papastén nyaéta novél anu ditulis dina basa Sunda ku Yus Rusyana.,Jajatén Ninggang Papastén,8.37,True
+suwiki_8b1273e9de75,train,Anjeunna mangrupikeun anggota Partéi Rahayat.,José Folgado,5.608,False
+suwiki_9f64988a767e,train,Ieu acara meunang sababaraha panglélér di Amerika.,David Copperfield (ilusionis),5.962,False
+suwiki_cdc3ed620690,train,Loba kapanggih hirup di Asia kalér jeung kidul.,Dendereman,5.619,False
+suwiki_21cad0fa876d,train,Loba kapanggih dimangpaatkeun pikeun pager hirup jeung tangkal pangiuhan di sisi jalan.,Dadap,5.116,False
+suwiki_0e6fede15b41,train,Basa Kaiely nyaéta basa wewengkon anu aya di Indonésia.,Basa Kaiely,6.704,False
+suwiki_2746f572f9e5,train,Di Amérika Serikat gelar ieu ogé dipaké pikeun pamajikan gubernur jeung wali kota.,Ibu nagara,8.344,True
+suwiki_004d43a86b9d,train,Gelar ieu biasana pikeun pamajikan perdana menteri atawa kapala pamaréntahan.,Ibu nagara,5.063,False
+suwiki_ea6822f929f4,train,UY Scuti mangrupikeun béntang supergedé beureum anu lokasina di arah rasi Scutum.,UY Scuti,7.8,False
+suwiki_3695caa1b4db,train,Nyai Dasimah mangrupa ngaran hiji jalma aya dina Tjerita Njai Dasima anu ditulis ku G.,Nyai Dasimah,6.428,False
+suwiki_6621cda33677,train,Hiji néng geulis Walanda anu boga kisah tragis anu kasohor di Batawi.,Nyai Dasimah,5.67,False
+suwiki_a6c2c0810fc0,train,"carita ngeri ieu ditulis jeung dibukukeun ku urang Walanda, G.",Nyai Dasimah,6.215,False
+suwiki_857ae862a826,train,Puseur pamaréntahan kacamatan ieu aya di Désa Sukasari.,Kacamatan Banjarsari,5.761,False
+suwiki_62511afe914e,train,Basa Tamer Tunai nyaéta basa wewengkon anu aya di Indonésia.,Basa Tamer Tunai,6.897,False
+suwiki_b77edce2cc91,train,"Dina kandungan gizi, beunyeur jeung tipung béas méh henteu aya bédana.",Beunyeur,7.041,False
+suwiki_ea21f21a7262,train,SMAS Muhammadiyah Parung nyaéta Sakola Menengah Atas Swasta anu aya di Kabupatén Bogor.,SMAS Muhammadiyah Parung,8.44,True
+suwiki_b4ca582d00f6,train,Raya Bogor Km.,SMKS Islam PB Soedirman 2 Jakarta,6.506,False
+suwiki_92dd075531a3,train,SMKS Pahlawan nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Cirebon.,SMKS Pahlawan,8.06,True
+suwiki_feca1e62d0e8,train,Unggal peuting maranéhna nyieun sayang tina catang jeung dangdaunnan pikeun saré.,Mayas,5.516,False
+suwiki_3d28b8ebcc00,train,"Hirupna nyorangan leuwih ti kera lianna, jalu jeung bikangna ukur panggih dina mangsa kawin.",Mayas,5.771,False
+suwiki_1a97279ca102,train,Jalu nu geus kolot bisa kaciri tina pipina nu mébér jeung buluna nu leuwih paranjang.,Mayas,6.282,False
+suwiki_1a7bf50e84a2,train,Accra nyaéta ibu kota sakaligus kota panggedéna di Ghana.,Accra,7.043,False
+suwiki_cf6483c62298,train,Accra kiwari dilayanan ku Bandara Internasional Kotoka jeung palabuan utama nu aya di kota Tema.,Accra,5.806,False
+suwiki_04205e62c045,train,Basa Busami nyaéta basa wewengkon anu aya di Indonésia.,Basa Busami,6.437,False
+suwiki_dc09932568c3,train,Ranting Désa Celingkrang,"Ciléngkrang, Wado, Sumedang",8.845,True
+suwiki_4bead7403a91,train,Tari Saman nyaéta tarian Suku Gayo anu biasa dipintonkeun nalika ngarayakeun peristiwa-peristiwa penting dina adat.,Tari Saman,7.663,False
+suwiki_849ce49c8da8,train,Syair dina tarian Saman maké Bahasa Arab jeung Bahasa Gayo.,Tari Saman,6.702,False
+suwiki_1ac78d6d19b6,train,Salain ti éta tarian ieu dipintonkeun pikeun ngarayakeun kalahiran Nabi Muhammad SAW.,Tari Saman,6.755,False
+suwiki_8fdb55a5eeba,train,Tari ieu mangrupa bagian penting tina kabudayaan masarakat Gayo di wewengkon éta.,Tari Saman,5.459,False
+suwiki_587a1814cd8b,train,SMKS Kristen Cendrawasih nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kota Jakarta Barat.,SMKS Kristen Cendrawasih,8.787,True
+suwiki_4864fb0963da,train,Gunung Papandayan diwangun ku lahar andesit jeung pyroclastic .,Gunung Telaga Bodas,5.002,False
+suwiki_eee2a513342b,train,Hurup anu leuwih mindeng dipaké dina basa Inggris disimpen dina hontalan ramo anu gampang.,Mesin ketik,5.344,False
+suwiki_2ba7630a971d,train,"Chris nikah jeung Kelly, terus ayeuna hirup di Teignmouth jeung istrina.",Chris Wolstenholme,6.393,False
+suwiki_e3ca706a5126,train,Anjeunna téh Présidén anu panglila-lilana ngajabat di Kénya.,Daniel arap Moi,7.227,False
+suwiki_f3412872a27e,train,Karaté mangrupa seni béla diri modérn anu asalna ti Jepang.,Karaté,7.033,False
+suwiki_28f2791c03c5,train,Karaté saenyana leuwih nekenkeun kana latihan leungeun jeung suku.,Karaté,5.846,False
+suwiki_993598a47637,train,Anjeunna mangrupa Kaisar Jepang kahiji anu wedal sanggeus Perang Dunya II.,Naruhito,5.694,False
+suwiki_59a523a353bb,train,teu dipaliara sukumaha mistina.,Ciburial cimalaka sumedang,6.176,False
+suwiki_a2d6bebdef69,train,Kurupuk malarat nyaéta kurupuk khas asal Cirebon anu bahan dasarna tina aci hui.,Kurupuk malarat,6.638,False
+suwiki_52e6e69c0bc1,train,"Tuluy pindahkeun tina tampah ka wadah nu lian, poékeun keureutan éta nepi ka garing.",Kurupuk malarat,6.263,False
+suwiki_f652c6cb00e8,train,Mun geus garing kakara bisa disangray ku pasir wahangan nu geus dibersihkeun.,Kurupuk malarat,5.317,False
+suwiki_15adbf9fcc0c,train,Basa Namla nyaéta basa wewengkon anu aya di Indonésia.,Basa Namla,6.228,False
+suwiki_22b7f1f9e810,train,SMKS Bina Putra Nugraha nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Cianjur.,SMKS Bina Putra Nugraha,8.487,True
+suwiki_cd38335e72f6,train,Karéta ieu dioperasikeun ku Daérah Operasi VII Madiun.,Karéta api Arjuna Éksprés,7.171,False
+suwiki_cca86bc8a9a7,train,Re Martadinata Blk.,SMK KORPRI Kuningan,8.484,True
+suwiki_5bd5dd6a032a,train,Basa Komolom nyaéta basa wewengkon anu aya di Indonésia.,Basa Komolom,6.673,False
+suwiki_e4368ae6dfc1,train,"Ku kramatanana, loba juru pantun anu 'teu wasa' midangkeun ieu lalakon.",Lutung Kasarung,5.632,False
+suwiki_dc197b5f4f48,train,Basa Amungkal nyaéta basa wewengkon anu aya di Indonésia.,Basa Amungkal,6.556,False
+suwiki_83898a257d8e,train,Borokokok nyaéta kecap dina basa Sunda anu ngagaduhan sababaraha hartos gumantung kana kontéks pamakéanna.,Borokokok,6.582,False
+suwiki_3bb89e729ca2,train,Daérah ieu piboga Prancis dina otoritas langsung ti Mentri Peuntas Laut Perancis.,Pulo Clipperton,6.225,False
+suwiki_2ecef5410f6b,train,SMKS Bina Karya Jakarta nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kota Jakarta Barat.,SMKS Bina Karya Jakarta,7.935,False
+suwiki_8779748a0e65,train,harti kecap rungkun sorangan dina basa Indonesia disebut semak.,Rungkun basa,4.098,False
+suwiki_c7f9540d6d6b,train,"Modélna aya anu sageblus, aya anu dua potong.",Mukena,7.118,False
+suwiki_2efe7f9a578e,train,SMK Islam Taman Firdaus nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Sukabumi.,SMK Islam Taman Firdaus,8.164,True
+suwiki_b516ddc63b5b,train,Basa Bajo Delang nyaéta basa wewengkon anu aya di Indonésia.,Basa Bajo Delang,6.64,False
+suwiki_b7e0ef673ff2,train,Bakar batu mangrupa salah sahiji tradisi Suku Dani di Pulo Papua.,Bakar batu,4.938,False
+suwiki_0c736ac16f2f,train,Bakar Batu oge sok dikaitkeun jeung kakuatan gaib pikeun Suku Dani.,Bakar batu,5.716,False
+suwiki_dd609301a4b5,train,Artikel ieu ngeunaan kotana.,Khulna,2.562,False
+suwiki_74a14bc8fbd7,train,SMAS Kristen Yusuf nyaéta Sakola Menengah Atas Swasta anu aya di Kota Jakarta Utara.,SMAS Kristen Yusuf,7.993,True
+suwiki_9152d9804b7c,train,Helvy Tiana Rosa mangrupa salah sahiji sastrawan Indonésia.,Helvy Tiana Rosa,6.443,False
+suwiki_793375cf192b,train,Yokohama sakah sahiji pusat dagang di Wewengkon Megapolitan Tokyo.,Yokohama,4.581,False
+suwiki_ef0200083c65,train,Asmarandana mangrupa tembang pupuh nu ngagambarkeun rasa sikep kahirupan di Buana atawa Bumi alam.,Asmarandana,6.112,False
+suwiki_c7a4a34abdc5,train,Beungeutna mangrupa salah sahiji anu pangdipikawanohna di sakuliah dunya.,Albert Einstein,4.71,False
+suwiki_d06cee93fedf,train,Ibu kotana nyaéta Saransk.,Mordovia,7.322,False
+suwiki_31244b487add,train,SMK Karya Nasional Sindangwangi nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Majalengka.,SMK Karya Nasional Sindangwangi,7.919,False
+suwiki_dc2e8a7c872c,train,Smith anu harita Pitt masih kénéh jadi salaki aktris Jennifer Aniston.,Angelina Jolie,6.532,False
+suwiki_83efab0980fa,train,SMKS YMIK Jakarta nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kota Jakarta Barat.,SMKS YMIK Jakarta,7.899,False
+suwiki_24349aa093ad,train,Puseur dayeuh Tanggamus téh Kacamatan Kota Agung.,Kabupatén Tanggamus,5.116,False
+suwiki_9205cb1c23cf,train,Mimiti sumebarna kuéh khamir dibawa ku warga asal Arab Saudi anu cicing di Mulyoharjo.,Kamir,6.877,False
+suwiki_4a438c76d401,train,Disadakeun ku cara ditakol maké panakol nu dicekel ku dua leungeun.,Gambang,5.784,False
+suwiki_82a743395b82,train,Nada ilaharna saléndro jeung pélog.,Gambang,5.67,False
+suwiki_574a6eaa093e,train,Gambangan hartina instrumentalia anu dibawakeun ku waditra gambang.,Gambang,4.998,False
+suwiki_3de87031527d,train,Check guarante card dipaké pikeun jadi jaminan lamun dinu narik cék kunu boga kartu.,Kartu krédit,7.136,False
+suwiki_2644d814cd6d,train,Kartu ieu ogé bisa dipaké pikeun nyokot duit langsung di ATM.,Kartu krédit,6.804,False
+suwiki_ef5b4cb77949,train,SMA Plus Putra Melati nyaéta Sakola Menengah Atas Swasta anu aya di Kabupatén Bogor.,SMA Plus Putra Melati,7.901,False
+suwiki_246a68412b94,train,Jalma anu nuju dina kaayaan ihram disebut muhrim.,Ihram,5.062,False
+suwiki_8c34cfebe402,train,Karyana jadi inspirasi anu perting pikeun impresionis Eropa sapertos Claude Monet.,Katsushika Hokusai,6.076,False
+suwiki_8a2e5825f0ce,train,Tutuwuhan ieu mangrupa tangkal sayur nu loba ngandung gizi nu loba mangfaatna.,Kélor,4.631,False
+suwiki_1cb53e1788e8,train,Jamparing nyaéta alat nu kaasup kana golongan pakarang.,Jamparing,5.753,False
+suwiki_44b1c5eadf29,train,Pamanggih ieu ngagerakkeun bantahan anu kuat ti sakolompok ahli biologi évolusionér jeung analis paripolah.,Seléksi kelompok,6.521,False
+suwiki_5178a1aaa519,train,Dongdang téh ngaran alat akut nu diangkat ku cara digotong ku sababaraha urang.,Dongdang,5.719,False
+suwiki_1286f255a453,train,Dongdang dijieun tina kai nu permanen atawa tina awi.,Dongdang,3.895,False
+suwiki_6a4efb3a0aea,train,"Bungbuahan anu umum dipikawanoh ti ieu suku di antarana jambu cai, kopo, jeung jamblang.",Myrtaceae,6.02,False
+suwiki_1af70c35859b,train,SMK Master Indonesia nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMK Master Indonesia,8.252,True
+suwiki_e4c5eb96f762,train,Kolécér kapal perenahna dina tungtung handap awak kapal.,Kolécér,6.498,False
+suwiki_6dc5ed92c7d1,train,"Kolécér kasebut digawé kawas baud anu muter dina porosna, luyu jeung tanaga anu dibeunangkeun.",Kolécér,7.752,False
+suwiki_deb212ce5204,train,Dorongan ieu anu saterusna ngagerakkeun kapal ka arah hareup.,Kolécér,5.074,False
+suwiki_1094b8ef0eaf,train,Nepi ka ayeuna makam Séh Abdul Muhyi tetep ramé didatangan ku para pangjarah.,Abdul Muhyi,6.49,False
+suwiki_3232b42e313a,train,Panto asup ka ieu situs ayana di beulah wétan.,Situs Jambansari,5.225,False
+suwiki_c57a77f338d7,train,Di tengah kompleks makam aya wangunan anu cungkup sarta dijieun tina kai jati.,Situs Jambansari,4.886,False
+suwiki_3bf3c5c2b482,train,Di sakurilingna aya sababaraha makam baraya jeung katurunan Radén Adipati Aria Kusumadiningrat.,Situs Jambansari,6.605,False
+suwiki_94230d926287,train,Basa Imbuti nyaéta basa wewengkon anu aya di Indonésia.,Basa Imbuti,6.401,False
+suwiki_122e0c466286,train,Notasi k nyaéta lobana signal nu geus diganti jeung ilaharna dipaké salaku lag.,Autocovariance,7.051,False
+suwiki_390ae3550f6d,train,Basa So a nyaéta basa wewengkon anu aya di Indonésia.,Basa So a,6.864,False
+suwiki_dc9a13b7abeb,train,Dina basa Tamil loba alpabet atawa hurup nu kapanggih dina basa Sangsakerta geus leungit.,Aksara Pallawa,6.118,False
+suwiki_c2da40449497,train,Walungan Toki ngalir ngaliwatan wewengkon kota.,"Toki, Gifu",5.457,False
+suwiki_bc05c0b84073,train,Nagara ieu aya di Eropa Kalér jeung mangrupa anggota Uni Eropa.,Finlandia,6.056,False
+suwiki_41c606aef7fc,train,Baréra nyaéta pakakas tina kai anu dipaké nalika ninun.,Baréra,7.332,False
+suwiki_72d0dcd0f683,train,Kagunaanana nyaéta pikeun nyurungkeun kantéh pakan sangkan leuwih rékép jeung kantéh lungsi.,Baréra,7.453,False
+suwiki_7dccd4c1a099,train,Surah ieu mangrupakeun surah pangpanjangna kadua saatos Al-Baqarah.,Surah An-Nisa',4.926,False
+suwiki_db52a019c16e,train,Basa Maisomara nyaéta basa wewengkon anu aya di Indonésia.,Basa Maisomara,6.829,False
+suwiki_7242cc66632b,train,Anjeuna kantos janteun redaktur majalah Sari.,Agus Suriamiharja,5.373,False
+suwiki_fbb71a2cf208,train,Sareng miluan sababaraha seminar jeung penelitian ngenaan bahasa jeung sastra.,Agus Suriamiharja,5.389,False
+suwiki_33b25cf073e1,train,Basa Saman nyaéta basa wewengkon anu aya di Indonésia.,Basa Saman,6.592,False
+suwiki_99069c5acedf,train,Basa Kawera nyaéta basa wewengkon anu aya di Indonésia.,Basa Kawera,6.629,False
+suwiki_1e49e38d642b,train,"Atmosfir kasusun ku sababaraha lapisan, anu dingaranan nurutkeun fénomena anu lumangsung dina lapisan kasebut.",Wiati,6.451,False
+suwiki_ae4d54b9be83,train,Transisi antara lapisan anu hiji jeung anu séjén lumangsung natahap.,Wiati,8.282,True
+suwiki_a34f9f41751b,train,Abiyasa ogé meunang anugrah Dewata kalawan umur nu panjang.,Abiyasa,9.369,True
+suwiki_9c48c3d9385d,train,Nya manéhna pisan anu nulis carita Mahabarata téh.,Abiyasa,6.583,False
+suwiki_77ab15c881ad,train,féstival Guru Purnima didedikasikeun pikeun manéhna.,Abiyasa,6.988,False
+suwiki_848766a2beab,train,Sakumaha raket hal ieu ngadeukeutan kana normal?,Gambaran kongkrit teorema central limit,5.951,False
+suwiki_81d395f309cb,train,Ieu gula beureum gé dipikawanoh ku sebutan gula Jawa.,Gula beureum,5.441,False
+suwiki_ed789ccffd7a,train,Gula beureum cocog pikeun kabéh jelema.,Gula beureum,5.735,False
+suwiki_32a13eb19f89,train,Apatis mangrupa salah sahiji sikep jalma anu pasrah jeung mundur dina nyanghareupan hiji kaayaan.,Apatis,5.279,False
+suwiki_26cedc27b67d,train,"Pikeun ngahasilkeun rasa nu leuwih ngeunah, dina nyieunna sok maké endog bebek.",Bolu kojo,5.589,False
+suwiki_cc8ca536c5f3,train,"Dina drama éta, Ha-neul adu akting jeung Jang Dong-gun anu peranna minangka kakasihna.",Kim Ha-neul,7.334,False
+suwiki_439f64792808,train,SMKS Khaira Ummah nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Cirebon.,SMKS Khaira Ummah,9.211,True
+suwiki_fef2dbda8093,train,"Anjeunna dipikanyaho salaku anggota grup vokal awéwé Koréa Kidul, BLACKPINK.",Lalisa Manoban,7.089,False
+suwiki_fbd21ef66c28,train,SMKS Islamiyah Weru Cirebon nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Cirebon.,SMKS Islamiyah Weru Cirebon,7.952,True
+suwiki_782ef185017b,train,Anjani miadi ka Sobali jeung Sugriwa.,Anjani,6.648,False
+suwiki_113ce617691d,train,Ku anjani teu dibikeun.,Anjani,5.07,False
+suwiki_b0b90645e616,train,Déwi Indradi anu geus jadi tugu dipaké narok sirah Patih Prahasta nepi ka ancur.,Anjani,7.296,False
+suwiki_fc31e3843c70,train,Basa Dabra nyaéta basa wewengkon anu aya di Indonésia.,Basa Dabra,6.442,False
+suwiki_3c9263466ef3,train,"Salaku bagian tina Kota Tua Yerusalem, Masjid Aqsa mangrupikeun sumber konflik antara Israél sareng Paléstina.",Masjidilaqsa,7.024,False
+suwiki_7f325525b3a1,train,Warna héjo-konéng ieu asalna tina pigmén karoténoid anu leuwih dominan dibandingkeun klorofil .,Xanthophyceae,7.089,False
+suwiki_7136eae465e5,train,Basa Biak nyaéta basa wewengkon anu aya di Indonésia.,Basa Biak,6.196,False
+suwiki_7b7c8e3a8c27,train,"Anjeunna mangrupikeun drummer pikeun band pop rock, Imagine Dragons.",Daniel Platzman,6.638,False
+suwiki_cb73a4da839d,train,SMK Budi Agung Jalancagak nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Subang.,SMK Budi Agung Jalancagak,8.815,True
+suwiki_70c412a3885f,train,Basa Tangko nyaéta basa wewengkon anu aya di Indonésia.,Basa Tangko,6.263,False
+suwiki_43ff87dbd34d,train,Bakat senina geus katinggali ti keur budak kénéh.,Tisna Sanjaya,6.186,False
+suwiki_18ad9e34a3bc,train,SMK Pasundan Rancaekek nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bandung.,SMK Pasundan Rancaekek,8.233,True
+suwiki_60d0af37abf1,train,Hawu nu basajan mah dijieunna tina bata nu ditumpukkeun sarta teu dilapisan ku taneuh liat.,Hawu,5.314,False
+suwiki_47c1340fd7bd,train,Basa Kopkaka nyaéta basa wewengkon anu aya di Indonésia.,Basa Kopkaka,6.644,False
+suwiki_97290789aff8,train,"Kangkung ogé mangrupa kadaharan salah sahiji spésiés sato nyaéta Chersina, atawa kuya.",Kangkung,8.208,True
+suwiki_1e9f60fdd926,train,Cakalang santang téh mangrupakeun kadaharan has Manado anu miboga rasa khas Nusantara.,Cakalang santang,5.328,False
+suwiki_c4cd9573012a,train,Kadaharan ieu dijieun tina lauk cakalang jeung kuah santan anu miboga ambeu nu has.,Cakalang santang,3.938,False
+suwiki_d2f423498b4a,train,"Ku kituna, loba pisan kadaharan khas Manado anu ngagunakeun cabé dina jumlah anu loba.",Cakalang santang,5.805,False
+suwiki_cc75193d90a0,train,Manéhna mangrupa ahli ngamekarkeun seni perang.,Dorna,5.361,False
+suwiki_654efc73e268,train,Basa Lundayeh nyaéta basa wewengkon anu aya di Indonésia.,Basa Lundayeh,6.775,False
+suwiki_9eb5457206cf,train,Dina buku statistik nu nujul kana hal ieu nyaéta ukuran central tendency.,Statistik deskriptif,6.327,False
+suwiki_666c4466f6df,train,Milih statistik séjén keur nembongkeun sabaraha béda di antara dua pasualan.,Statistik deskriptif,8.17,True
+suwiki_d10e70becda0,train,Lahir ti pasangan RMN Kartanagara jeung Gurnita Yuyu nu asalna ti Sumedang.,Aom Kusman,5.885,False
+suwiki_496f25ed2887,train,Panata acara jeung pamaén pilem.,Aom Kusman,5.91,False
+suwiki_6a50fcf02dd1,train,Anjeunna nyaéta khalifah kadua anu ramana ogé aya khalifah.,Yazid bin Muawiyah,5.992,False
+suwiki_f087c5bae801,train,Amanda adina tina Annisa Rawles anu ogé dibéntangan dina pilem Singel dilakukeun ku Raditya Dika.,Amanda Rawles,8.15,True
+suwiki_1253bdccef71,train,"Nalika anjeunna alit, Amanda janten korban nyiksa budak ku sabab anjeunna hideung sareng ipis.",Amanda Rawles,5.512,False
+suwiki_2926ff787506,train,Spésiés ieu mangrupikeun spésiés manu éndemik di Indonesia.,Poksay kuda,8.179,True
+suwiki_4051e48ba5eb,train,Anjeunna dipaparin lima putra ti hiji istri.,Nanang Iskandar Ma'soem,4.166,False
+suwiki_050d049d8eb9,train,Pangéran Madrais mangrupa anak ti pasangan Nyi Radén Kastew jeung Pangeran Sutajaya Alibassa Kusumah.,Pangeran Madrais,7.788,False
+suwiki_33f333f78d63,train,Pangéran Madrais mangrupa katurunan di Keraton Gebang Cirebon.,Pangeran Madrais,6.361,False
+suwiki_cf16d0cc0d18,train,Marx boga cita-cita pikeun ngaleungitkeun strata kelas sosial nu aya.,Karl Marx,5.631,False
+suwiki_dd5af9c85e45,train,SMKS Karya Abadi nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Sumedang.,SMKS Karya Abadi,9.026,True
+suwiki_0c81a3e37d2e,train,Basa Awyu Darat Yagatsu-Kiki nyaéta basa wewengkon anu aya di Indonésia.,Basa Awyu Darat Yagatsu-Kiki,7.394,False
+suwiki_874341c74766,train,SMKS Teknologi Indonesia nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMKS Teknologi Indonesia,8.219,True
+suwiki_d4dae9005180,train,Garéja ieu didédikasikeun pikeun Sulpitius nu Soleh.,"Garéja Saint-Sulpice, Paris",7.566,False
+suwiki_eae7a3d90f32,train,Uyut ti bapa anjeunna nyaéta profésor téologi di Göttingen.,Max Planck,7.196,False
+suwiki_1368011ebdfe,train,Dianggap ku loba pihak jadi otoritas pangluhurna dina widang ieu.,Énsiklopédi Britannica,5.409,False
+suwiki_dd471a82e9f1,train,Kanaria mangrupa hiji komunitas otonom Spanyol jeung hiji wewengkon luar ti Uni Éropa.,Kapuloan Kanaria,5.87,False
+suwiki_a19871bbe5ad,train,Gedung Kologdam nyaéta wangunan kolonial di Bandung.,Gedung Kologdam,6.673,False
+suwiki_835db911148a,train,"Wangunan jeung komplek sakurilingna dirancang ku Wolff Schoemaker, arsiték anu kasohor di Hindia Walanda.",Gedung Kologdam,7.549,False
+suwiki_96d5b9160146,train,Rupa-rupa konférénsi jeung paméran ti rupa-rupa industri di Priangan jeung sabudeureunana diayakeun di ieu kompleks.,Gedung Kologdam,6.576,False
+suwiki_a3d74e590cc8,train,Cartagena de Indias nyaéta kota Kolombia.,Cartagena de Indias,7.26,False
+suwiki_f6c9731031e9,validation,Anjeunna boga hipotésis yén pitch sora baris robah lamun éta sumber sorana téh gerak.,Christian Doppler,6.481,False
+suwiki_59e3b52df426,validation,Hal ieu ngabuktikeun hipotésis Dopler.,Christian Doppler,6.318,False
+suwiki_b26053893b90,validation,Standarna dirawat ku organisasi nasional atawa internasional.,Kalibrasi,5.225,False
+suwiki_24ae4bca1ac3,validation,Basa Dani Bawah nyaéta basa wewengkon anu aya di Indonésia.,Basa Dani Bawah,6.994,False
+suwiki_725d0ebf0a19,validation,Kabupatén Dharmasraya nyaéta kabupatén jeung ibukota Pulau Punjung.,Kabupatén Dharmasraya,8.028,True
+suwiki_020800b4d971,validation,Kabupatén Dharmasraya Aya Sababaraha Nagari jeung Jorong.,Kabupatén Dharmasraya,7.151,False
+suwiki_9b3ffe6da025,validation,Béca mangrupa ngaran tutumpakan gilindingna tilu gilinding sepéda jeung majuna diboséh ku jelema .,Béca,8.023,True
+suwiki_21d35caae8d3,validation,Kapasitas béca nyaéta pikeun ngangkut dua urang panumpang jeung saurang supir.,Béca,6.944,False
+suwiki_4479ed4bb39f,validation,SMKS Bangun Nusa Bangsa nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMKS Bangun Nusa Bangsa,8.068,True
+suwiki_3382ca5352fb,validation,Basa Tefanma nyaéta basa wewengkon anu aya di Indonésia.,Basa Tefanma,6.595,False
+suwiki_2b6edc60a3e6,validation,Wewengkon ieu dikawasaan ku Tiongkok jeung diklaim ku India.,Aksai Chin,4.205,False
+suwiki_f50f7820c274,validation,Wewengkon lianna nyaéta Arunachal Pradesh.,Aksai Chin,6.05,False
+suwiki_657f8309a203,validation,Dina karangan-karangan tinulis henteu hésé néangannana da ilaharna geus aya tulisanna dina awal karangan.,Judul,6.651,False
+suwiki_47abf215ad75,validation,Judul lalakon-lalakon pantun biasana nurut kana ngaran palaku utamana.,Judul,5.251,False
+suwiki_91ac5e283f8d,validation,Biasana aya tilu anak daun anu aya dina saheulay daun karét.,Karét (tuwuhan),4.73,False
+suwiki_fa42ad2e74d5,validation,SMKS Plus Pagelaran Cisalak nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Subang.,SMKS Plus Pagelaran Cisalak,7.89,False
+suwiki_b1b2f1dd4d86,validation,SMK Umi Kulsum Banjaran nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bandung.,SMK Umi Kulsum Banjaran,8.481,True
+suwiki_c0d80e368ad9,validation,Jetstar ngalayanan rute panerbangan domestik jeung internasional.,Jetstar Pacific Airlines,5.808,False
+suwiki_f090afc5d57d,validation,SMK Banjar Asri Cimaung nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bandung.,SMK Banjar Asri Cimaung,8.759,True
+suwiki_0f0a0501fde2,validation,Basa Morunene nyaéta basa wewengkon anu aya di Indonésia.,Basa Morunene,7.002,False
+suwiki_beac73aca0f0,validation,Dianggap minangka pamaén bola panghébatna sapanjang mangsa.,Diego Maradona,6.911,False
+suwiki_b1b64a20fee0,validation,Kahadiranna jeung kapamingpinanna di lapangan méré épék anu gedé pikeun pintonan timna sacara umum.,Diego Maradona,7.28,False
+suwiki_b2d11480f411,validation,SMAS NU Ciledug nyaéta Sakola Menengah Atas Swasta anu aya di Kabupatén Cirebon.,SMAS NU Ciledug,8.444,True
+suwiki_e666400eeac4,validation,Wewengkon ieu mangrupa wewengkon Antartika panggedéna nu diklaim ku hiji nagara.,Wewengkon Antartika Australia,5.534,False
+suwiki_236608b4eec5,validation,Éon Protérozoikum mangrupa éon pamungkas tina tilu éon salila di superéon Prakambrium.,Protérozoikum,7.446,False
+suwiki_d6b0f4c6b6e2,validation,Lamun ti Solo jadwalna mah tetep berangkatna soré.,Karéta api Fajar jeung Senja Utama Solo,5.205,False
+suwiki_dcc8c26e8daa,validation,SMK Bakti Indonesia nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMK Bakti Indonesia,7.813,False
+suwiki_3a98d8b279d7,validation,Risbang loba rupa jeung ukuran anu béda-béda.,Risbang,6.857,False
+suwiki_22e3a5842fb4,validation,Ilaharna risbang ngawengku dua bagian nyaéta luhur jeung handap.,Risbang,5.862,False
+suwiki_a26a306cd263,validation,Bagian luhur biasana nyaéta bagian anu hipu tur ngeunaheun pikeun tempat saré.,Risbang,5.568,False
+suwiki_999cec5e9526,validation,Jaman baheula mah osok paké kai aya anu diukir aya anu henteu.,Risbang,5.522,False
+suwiki_74fff4295c98,validation,Lian ti éta aya anu tina beusi jeung bahan logam.,Risbang,5.236,False
+suwiki_f933c15dad3e,validation,Tujuanan pikeun méré kuat jeung matak ngeunaheun dipakéna.,Risbang,6.602,False
+suwiki_46ed35a0df32,validation,Tutuwuhan ieu lebét kana kaluargi Compositae anu dinamikeun istilah Latén na Asterocephalus Cochinchinensis Soreng.,Tapak liman,7.818,False
+suwiki_f95ee597846a,validation,Kota ieu aya di kuloneun Kota Bandung.,Kota Cimahi,4.506,False
+suwiki_fc2ca10b6aaa,validation,SMK Gentra Pasundan Kuningan nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Kuningan.,SMK Gentra Pasundan Kuningan,8.77,True
+suwiki_cd89d414be42,validation,Basa Atam nyaéta basa wewengkon anu aya di Indonésia.,Basa Atam,6.101,False
+suwiki_60a9867cef9b,validation,Karirna munggaranna mah nya dina wiea g modél.,Chelsea Olivia Wijaya,5.75,False
+suwiki_73b09071ffb0,validation,Jalur lori ieu ngaliwatan Walungan Cilamatan.,Sasak Lori Cigarugak,5.23,False
+suwiki_ace8e61aa084,test,Palika jeung Jin nyaéta novél anu ditulis dina basa Sunda ku Moh.,Palika jeung Jin,6.964,False
+suwiki_080e66922a14,test,SMKS Fajar Mandala nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Sumedang.,SMKS Fajar Mandala,9.015,True
+suwiki_75df6e789257,test,Mangsa jabatanana diwarnaan ku kamekaran ékonomi anu gancang pisan.,William McKinley,6.997,False
+suwiki_95211cce5d09,test,Jenderal Lee jeung pasukanana nyerah ka Jenderal Ulysses S.,William McKinley,6.128,False
+suwiki_04516667c8d7,test,"Teu lila, manéhna gawé bareng jeung George W.",William McKinley,6.504,False
+suwiki_d3a0e3996914,test,McKinley beuki lila beuki jadi inohong penting dina pulitik nasional.,William McKinley,6.75,False
+suwiki_2c7a7c0ebbab,test,"Sanajan kungsi ngarasa dunya poék alatan eta kasoran, manehna jangji bakal nyalonkeun deui.",William McKinley,7.44,False
+suwiki_a177a2c9a7da,test,"Urang Républik teu bisa ngalawan eta aturan, tapi maranehna ngerahkeun sagala kakuatan ka eta wilayah.",William McKinley,6.992,False
+suwiki_0d0b81970315,test,"Tapi, para pangrojongna anu baleunghar, kaasup Hanna, ngumpulkeun duit pikeun malayar eta hutang.",William McKinley,6.41,False
+suwiki_179ed4672ca6,test,"Rahayat loba anu karunya sarta simpati ka McKinley, sahingga popularitasna kalahka beuki naek.",William McKinley,7.368,False
+suwiki_0e65cdbb5706,test,"Ieu putusan ngabalukarkeun sababaraha utusan ti wilayah kulon, anu dipingpin ku Sénator Henry M.",William McKinley,5.987,False
+suwiki_aba13c0b6941,test,McKinley sorangan digambarkeun salaku budak leutik anu gampang diatur ku pangusaha gedé.,William McKinley,6.295,False
+suwiki_eb4278793aff,test,"Nepi ka ayeuna, ieu gambaran masih mangaruhan pandangan jalma ka Hanna jeung McKinley.",William McKinley,5.976,False
+suwiki_25a6aa084a68,test,Para misionaris Amérika kaancam pati nalika Boxer Rebellion ngancam urang deungeun di Cina.,William McKinley,6.749,False
+suwiki_8ad8de4c9bba,test,Popularitas McKinley dina mangsa jabatan kahiji ngajamin manéhna dicalonkeun deui pikeun kadua kalina.,William McKinley,7.45,False
+suwiki_a92cf42f9ea1,test,Ieu biantara téh sabenerna jadi dadasar rancana manéhna pikeun mangsa jabatan kadua.,William McKinley,7.071,False
+suwiki_e36e580c9bb7,test,Patung McKinley bisa kapanggih di leuwih ti dua belas nagara bagian.,William McKinley,5.97,False
+suwiki_0319f5fceab6,test,Wayne Morgan nyatet yén McKinley pupus salaku présidén anu paling dipikaasih dina sajarah.,William McKinley,7.012,False
+suwiki_72a86eb7fe26,test,"Kelenténg ieu mangrupakeun salah sahiji wangunan pangkolotna, ayana di Ciroyom, Kacamatan Andir.",Kelenténg Xie Tian Gong,6.407,False
+suwiki_44077e61e92c,test,Sanggeus aya Kaputusan Présidén No.,Kelenténg Xie Tian Gong,7.016,False
+suwiki_49159156e993,test,Laut jadi jalur utama nu ngahubungkeun sararakat pulo jeung Kota Makassar.,Dermaga Kayu Bangkoa,5.598,False
+suwiki_f3044a0a1ee1,test,Ieu pelabuhan nyaéta dermaga penyeberangan nu ngahubungkeun Kota Makassar jeung sababaraha pulo di sabudeureunana.,Dermaga Kayu Bangkoa,6.734,False
+suwiki_94e0e96584d5,test,Salah sahiji tempat nu nyepeng peran penting dina éta kagiatan nyaéta Dermaga Kayu Bangkoa.,Dermaga Kayu Bangkoa,6.058,False
+suwiki_9592cf940f53,test,Salah sahiji wewengkon nu penting pisan dina kagiatan ieu nyaéta Dermaga Kayu Bangkoa.,Dermaga Kayu Bangkoa,6.306,False
+suwiki_a8658daa4a46,test,Puseur karajinan ieu aya di Kacamatan Tahunan jeung Jepara.,Kabupatén Jepara,3.936,False
+suwiki_6d9366003bd6,test,Basa Kiri-Kiri nyaéta basa wewengkon anu aya di Indonésia.,Basa Kiri-Kiri,7.092,False
+suwiki_9edbafb33bf0,test,Habitat anu dipikaresep nyaéta wewengkon pagunungan anu aya batuan.,Embé,5.741,False
+suwiki_7436e9b74960,test,Kim asup ka Sakola Drama di Universitas Seni Negeri Koréa.,Kim Go-eun,6.572,False
+suwiki_87653fe91ecb,test,"Euweuh karéta api anu eureun di ieu stasion, iwal ti mun aya pasusulan.",Stasion Kaliwungu,6.402,False
+suwiki_e6c9cabd01c2,test,Basa Inanwatan nyaéta basa wewengkon anu aya di Indonésia.,Basa Inanwatan,6.573,False
+suwiki_fbb58255b72d,test,"Maryam ieu dianggap sarua jeung Maria, indungna Isa Al Masih anu disebut dina Alkitab.",Maryam,6.288,False
+suwiki_003c4f5f4bf1,test,Maryam kaasup awéwé anu kacida dihormatna dina agama Islam.,Maryam,6.931,False
+suwiki_3ddbc567f7e4,test,Artikel ieu ngeunaan Blitar minangka kabupatén.,Kabupatén Blitar,5.033,False
+suwiki_2bfb6710f2ca,test,Wawacan Purnama Alam nyaéta wawacan pangkandelna jeung pangpunjulna dina basa Sunda karya R.,Wawacan Purnama Alam,7.627,False
+suwiki_972453e93d81,test,Ku lantaran kitu Ratna Suminar nulungan Purnama Alam.,Wawacan Purnama Alam,6.129,False
+suwiki_6e9343a01b08,test,Jiga nu ngarangna hayang ngayakinkeun yén anu sampurna mah manusa anu hirupna cara jelema biasa.,Wawacan Purnama Alam,5.522,False
+suwiki_f8cca3d6f5d4,test,Karya sastra anu heubeul dina wangun prosa nyaéta Dongéng.,Prosa,6.511,False
+suwiki_12938f55f551,test,"Karya sastra anu kaitung anyar nyaéta carita pondok, roman jeung novél.",Prosa,7.272,False
+suwiki_41fc8e93af06,test,"Wangenan novél jeung Roman,ku Wellek jeung Warren dibédakeun hartina dumasar kana pamanggih Clara Reeve.",Prosa,7.77,False
+suwiki_7b05a16d8715,test,Kipas angin mangrupa barang pikeun niiskeun awak.,Kipas Angin,5.018,False
+suwiki_48603925db12,test,"Kipas geus aya salila rébuan taun, geus dipaké ku masarakat pikeun niiskeun awak.",Kipas Angin,7.37,False
+suwiki_8852aa5c2100,test,Kipas Angin sacara umum dibagi jadi dua nyaéta kipas angin leungeun jeung kpipas angin listrik.,Kipas Angin,7.05,False
+suwiki_7a03f2303b1c,test,"Luyu jeung ngaranna, ieu ramo téh mangrupa ramo pangjangkungna.",Jajangkung,6.831,False
+suwiki_572708f875e7,test,Di Britania Raya ieu kalakuan téh sok dibarengan jeung curuk dilempengkeun bareng kalawan rapet.,Jajangkung,6.86,False
+suwiki_33cd2ea9ea1c,test,Prasasti Kabantenan mangrupikeun prasasti penting dina sajarah Indonésia.,Prasasti Kabantenan,6.116,False
+suwiki_d145b8d0457a,test,Prasasti ieu diwangun ku pelat tambaga.,Prasasti Kabantenan,4.693,False
+suwiki_fce5d3bf4a68,train_unverified,Urang Maluku nyebut kana linggis téh lawangka,Linggis,5.989,False
+suwiki_4c792284fc60,test,Wangun Pluto mirip jeung Bulan kalayan atmosfer anu ngandung métan.,Pluto,5.58,False
+suwiki_38c9bcd94c68,test,Tempat nu kawentar séjénna nyaéta Nasu tempat cinyusu panas jeung sake tradisional jeung tempat ski.,Tochigi Prefecture,7.522,False
+suwiki_e0c87546c466,test,Ibukotana téh nyaéta Kacamatan Kuningan.,Kabupatén Kuningan,6.955,False
+suwiki_24ec28a32430,test,Tuwuhan ieu sumebar ka réa patempatan ku jasana manusa sarta asalna teu dipikanyaho kalawan pasti.,Katapang,5.93,False
+suwiki_3e798f39991d,test,"Anyar-anyar ieu, tutuwuhan ieu geus diwanohkeun ka bagian-bagian tina buana Afrika jeung Amerika.",Katapang,5.954,False
+suwiki_bb8e4f0ea9b8,test,"Randy mibanda saurang lanceuk anu ogé berprofesi minangka artis, nyaéta Inggrid Pangalila.",Randy Pangalila,8.025,True
+suwiki_b323792c3007,test,Ieu supa kapanggih hirup ampir di sakuliah dunya.,Supa béas,4.388,False
+suwiki_7c70e620a80d,test,Ieu supa mimiti merentis jaradi kalayan sok ngahaja diarala keur anu buarutuheunmah.,Supa béas,5.747,False
+suwiki_7de88da59b7d,test,Kota ieu dilayanan ku Bandar Udara Ust-Kamenogorsk.,Oskemen,5.847,False
+suwiki_02a0d8861ace,test,SMKS Pancasila Manonjaya nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Tasikmalaya.,SMKS Pancasila Manonjaya,8.798,True
+suwiki_b548f2356bb0,test,Ayeuna anjeunna minangka salah sahiji pamaén ti tim Persib Bandung jeung maén dina posisi gelandang.,Muhammad Agung Pribadi,6.515,False
+suwiki_bfc54845ccb7,test,SMKS Nuansa Bogor nyaéta Sakola Menengah Kajuruan Swasta anu aya di Kabupatén Bogor.,SMKS Nuansa Bogor,8.884,True
+suwiki_acfcfe966d95,test,Cuka nyaéta bahan éncér anu digolongkeun kana sanyawa asam lemah.,Cuka,7.339,False
+suwiki_36dcf022721f,test,"Gunung Gedé nyaéta salah sahiji gunung nu ukuranana badag nu aya di pulo Jawa, Indonésia.",Gunung Gedé,7.615,False
+suwiki_595a49ad3a54,test,Basa Komyandaret nyaéta basa wewengkon anu aya di Indonésia.,Basa Komyandaret,7.081,False
+suwiki_115832d0b772,test,Sisindiran téh wangunna mibanda cangkang jeung eusi.,Sisindiran,5.183,False

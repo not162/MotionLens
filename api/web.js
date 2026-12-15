@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url';
 import analyzeHandler from './analyze.js';
 import bridgeHandler from './bridge.js';
 import rlHandler from './rl.js';
+import { HTML_CSP_POLICY, OWASP_SECURITY_HEADERS } from '../lib/security/complianceEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-async function serveStaticFile(relPath, contentType, cacheControl = 'no-cache') {
+async function serveStaticFile(relPath, contentType, cacheControl = 'no-cache', isHtml = false) {
   const fullPath = path.join(ROOT_DIR, relPath);
   const content = await fs.readFile(fullPath, 'utf8');
   return new Response(content, {
@@ -21,7 +22,13 @@ async function serveStaticFile(relPath, contentType, cacheControl = 'no-cache') 
     headers: {
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
-      'X-Content-Type-Options': 'nosniff',
+      'X-Content-Type-Options': OWASP_SECURITY_HEADERS['X-Content-Type-Options'],
+      'X-Frame-Options': OWASP_SECURITY_HEADERS['X-Frame-Options'],
+      'Referrer-Policy': OWASP_SECURITY_HEADERS['Referrer-Policy'],
+      'Permissions-Policy': OWASP_SECURITY_HEADERS['Permissions-Policy'],
+      'Strict-Transport-Security': OWASP_SECURITY_HEADERS['Strict-Transport-Security'],
+      'X-Security-Standards': OWASP_SECURITY_HEADERS['X-Security-Standards'],
+      ...(isHtml ? { 'Content-Security-Policy': HTML_CSP_POLICY } : {}),
     },
   });
 }
@@ -33,10 +40,10 @@ export default {
       const pathname = url.pathname;
 
       if (request.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-        return await serveStaticFile('index.html', 'text/html; charset=utf-8');
+        return await serveStaticFile('index.html', 'text/html; charset=utf-8', 'no-cache', true);
       }
       if (request.method === 'GET' && pathname === '/uji-layar.html') {
-        return await serveStaticFile('uji-layar.html', 'text/html; charset=utf-8');
+        return await serveStaticFile('uji-layar.html', 'text/html; charset=utf-8', 'no-cache', true);
       }
       if (request.method === 'GET' && pathname === '/sw.js') {
         return await serveStaticFile('sw.js', 'application/javascript; charset=utf-8', 'no-cache');
@@ -81,9 +88,9 @@ export default {
         return await analyzeHandler.fetch(request);
       }
 
-      return Response.json({ error: 'Rute tidak ditemukan.' }, { status: 404 });
+      return Response.json({ error: 'Rute tidak ditemukan.' }, { status: 404, headers: OWASP_SECURITY_HEADERS });
     } catch (err) {
-      return Response.json({ error: err?.message || 'Kesalahan internal server.' }, { status: 500 });
+      return Response.json({ error: 'Kesalahan internal server.' }, { status: 500, headers: OWASP_SECURITY_HEADERS });
     }
   },
 };

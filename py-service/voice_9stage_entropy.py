@@ -352,3 +352,137 @@ def run_voice_9stage_python(payload: Optional[Dict[str, Any]] = None) -> Dict[st
         "summary": {"clarityScore": dsp["clarityScore"], "entropyBebanBefore": dsp["entropyBebanBefore"], "entropyBebanAfter": dsp["entropyBebanAfter"], "splDb": dsp["splDb"], "qcPassed": qc_passed, "voiceTopicClass": intonation_res["topicId"], "voiceTopicLabel": intonation_res["topicLabel"]},
         "intonationTopic": intonation_res,
     }
+
+
+def evaluate_suwiki_csv_math_python(nlls: Optional[List[float]] = None) -> Dict[str, Any]:
+    arr = np.array(nlls if nlls else [8.265, 6.287, 6.387, 7.28, 8.463, 7.067, 6.472, 5.443], dtype=np.float64)
+    mean_nll = float(np.mean(arr))
+    std_nll = float(np.std(arr))
+    ppl_geo = float(math.exp(min(14.0, mean_nll)))
+    weights = [round(float(1.0 / (1.0 + math.exp(-(float(v) - mean_nll)))), 4) for v in arr[:12]]
+    return {
+        "runtime": "python-numpy",
+        "corpus": "SUWIKI_SU",
+        "sampleCount": int(len(arr)),
+        "meanNll": round(mean_nll, 4),
+        "stdNll": round(std_nll, 4),
+        "geometricPerplexity": round(ppl_geo, 2),
+        "uncertaintyWeightsPreview": weights,
+    }
+
+
+_PY_BATCH_STATE = {
+    "total_users": 0,
+    "total_tokens": 0,
+    "dirichlet_alphas": [2.0, 2.0, 2.0, 2.0],
+    "loss_n": 0,
+    "loss_mean": 0.0,
+    "loss_m2": 0.0,
+    "policy_weights": [0.35, 0.25, 0.20, 0.20],
+}
+
+
+def run_ntp_mtp_rl_continuous_batch_python(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    data = payload or {}
+    t0 = time.perf_counter()
+    n_users = max(1, min(64, int(data.get("concurrentUsers", 32) or 32)))
+    transcript = str(data.get("transcript") or "punten mangga pariksa kaayaan suara pengguna").strip()
+    clarity_base = _clamp(float(data.get("clarityScore", 82.0)), 40.0, 99.0)
+
+    inton_res = analyze_intonation_and_topic_python({"transcript": transcript})
+    topic_map = {
+        "news_general_umum_sosialita": 0,
+        "stem_science_tech": 1,
+        "humor_society_fantasy_music": 2,
+        "political_law_rights": 3,
+    }
+    target_idx = topic_map.get(inton_res["topicId"], 0)
+    words_cnt = max(4, len(transcript.split()))
+    horizon_k = 4
+
+    losses = []
+    rewards = []
+    accept_rates = []
+    prefix_hits = 0
+
+    for u in range(n_users):
+        slot_clarity = _clamp(clarity_base + ((u % 7) - 3) * 2.1, 45.0, 98.0) / 100.0
+        logits = np.array(
+            [
+                2.85 + slot_clarity * 1.4 if idx == target_idx else 0.35 + ((idx * 7 + u) % 5) * 0.08
+                for idx in range(10)
+            ],
+            dtype=np.float64,
+        )
+        exps = np.exp(logits - np.max(logits))
+        probs = exps / float(np.sum(exps))
+        p_ntp = max(1e-6, float(probs[target_idx]))
+        ntp_loss = -math.log(p_ntp)
+
+        mtp_weights = [0.40, 0.30, 0.20, 0.10]
+        mtp_loss = 0.0
+        spec_acc = 0.0
+        for k in range(1, horizon_k + 1):
+            k_target = (target_idx + (4 if k == 2 else 6 if k == 3 else 7 if k == 4 else 0)) % 10
+            k_logits = logits * 0.48
+            k_logits[k_target] = (2.85 + slot_clarity * 1.4) * (0.88 ** (k - 1)) + 1.15 * slot_clarity
+            k_exps = np.exp(k_logits - np.max(k_logits))
+            k_probs = k_exps / float(np.sum(k_exps))
+            pk = max(1e-6, float(k_probs[k_target]))
+            mtp_loss += mtp_weights[k - 1] * (-math.log(pk))
+            spec_acc += min(0.98, pk * (0.85 + 0.15 * slot_clarity))
+
+        spec_rate = spec_acc / horizon_k
+        joint_loss = 0.60 * ntp_loss + 0.40 * mtp_loss
+        reward = 0.42 * slot_clarity + 0.30 * 0.84 + 0.28 * spec_rate - 0.12 * min(2.0, joint_loss)
+
+        _PY_BATCH_STATE["total_users"] += 1
+        _PY_BATCH_STATE["total_tokens"] += words_cnt + horizon_k
+        _PY_BATCH_STATE["dirichlet_alphas"][target_idx] += 0.25
+        _PY_BATCH_STATE["loss_n"] += 1
+        d1 = joint_loss - _PY_BATCH_STATE["loss_mean"]
+        _PY_BATCH_STATE["loss_mean"] += d1 / _PY_BATCH_STATE["loss_n"]
+        _PY_BATCH_STATE["loss_m2"] += d1 * (joint_loss - _PY_BATCH_STATE["loss_mean"])
+
+        if u > 0 and u % 4 != 0:
+            prefix_hits += 1
+
+        losses.append(joint_loss)
+        rewards.append(reward)
+        accept_rates.append(spec_rate)
+
+    mean_loss = float(np.mean(losses))
+    mean_reward = float(np.mean(rewards))
+    mean_accept = float(np.mean(accept_rates))
+    grpo_adv = mean_reward - 0.62
+    kl_pen = 0.025 * (grpo_adv ** 2)
+    grad_sig = [clarity_base / 100.0 - 0.5, 0.34, mean_accept - 0.5, 0.25 - mean_loss * 0.2]
+    upd_w = [max(0.08, w + 0.04 * grpo_adv * grad_sig[i] - kl_pen) for i, w in enumerate(_PY_BATCH_STATE["policy_weights"])]
+    w_sum = sum(upd_w) or 1.0
+    _PY_BATCH_STATE["policy_weights"] = [round(w / w_sum, 4) for w in upd_w]
+
+    alpha_sum = sum(_PY_BATCH_STATE["dirichlet_alphas"]) or 1.0
+    dir_priors = [round(a / alpha_sum, 4) for a in _PY_BATCH_STATE["dirichlet_alphas"]]
+    wall_ms = round(max(0.25, (time.perf_counter() - t0) * 1000.0), 3)
+    loss_std = math.sqrt(max(0.0, _PY_BATCH_STATE["loss_m2"] / max(1, _PY_BATCH_STATE["loss_n"] - 1)))
+
+    return {
+        "runtime": "python-numpy",
+        "architecture": "Python-NTP+MTP-K4-PostTrain-GRPO-ContinuousBatch",
+        "concurrentUsers": n_users,
+        "targetConcurrencyRange": "20-50 concurrent users",
+        "speculativeDraftAcceptRate": round(mean_accept, 4),
+        "estimatedDecodeSpeedup": round(1.0 + (horizon_k - 1) * mean_accept, 3),
+        "batchMeanJointLoss": round(mean_loss, 5),
+        "batchMeanRlReward": round(mean_reward, 5),
+        "grpoAdvantage": round(grpo_adv, 5),
+        "klPenalty": round(kl_pen, 6),
+        "simLlmBatchHitRatePct": round((prefix_hits / float(n_users)) * 100.0, 1),
+        "adaptivePolicyWeights": list(_PY_BATCH_STATE["policy_weights"]),
+        "cumulativeUsersProcessed": _PY_BATCH_STATE["total_users"],
+        "cumulativeTokensPredicted": _PY_BATCH_STATE["total_tokens"],
+        "welfordLossMean": round(_PY_BATCH_STATE["loss_mean"], 5),
+        "welfordLossStd": round(loss_std, 5),
+        "dirichletTopicPriors": dir_priors,
+        "measuredLatencyMs": wall_ms,
+    }

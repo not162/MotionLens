@@ -23,6 +23,13 @@ import { runKvCacheSuiteUnified } from '../lib/kv/kvCacheSuite.js';
 import { screenVoiceWithQcWorker } from '../lib/voice/qcVoiceFilter.js';
 import { getLatestVoicePipelineSummary, ingestVoiceLabelText } from '../lib/voice/voicePipeline.js';
 import { classifyIntonationAndVoiceTopic, VOICE_TOPIC_CLASSES } from '../lib/voice/audioDspCore.js';
+import { analyzeSundaneseProsodyAndIntonation } from '../lib/voice/sundanesePublicCsv.js';
+import {
+  applyPostTrainAndRlStep,
+  runContinuousBatchingCycle,
+  runNtpAndMtpPrediction,
+} from '../lib/ml/ntpMtpContinuousBatch.js';
+import { buildComplianceAttestation, sanitizeJsonPayload } from '../lib/security/complianceEngine.js';
 import { getHumanoidCsvStats, recordHumanoidCapture } from '../lib/robotics/humanoidCsvLogger.js';
 import {
   SECURITY_HEADERS,
@@ -150,6 +157,21 @@ const GROQ_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'translate_and_reason_sundanese_voice',
+      description:
+        'Menganalisis teks/suara Bahasa Sunda (termasuk korpus SuWiki CSV), menghitung intonasi & NLL, dan memberikan glosarium terjemahan Bahasa Indonesia.',
+      parameters: {
+        type: 'object',
+        properties: {
+          transcript: { type: 'string' },
+        },
+        required: ['transcript'],
+      },
+    },
+  },
 ];
 
 function createJsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -254,10 +276,123 @@ function executeToolCall(name, rawArgs) {
     };
   }
 
+  if (name === 'translate_and_reason_sundanese_voice') {
+    return analyzeSundaneseProsodyAndIntonation(String(args.transcript || 'Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia.'), args);
+  }
+
   return { error: `Tool tidak dikenal: ${name}` };
 }
 
-async function runGroqAnalysis(metricsBody) {
+async function runSundaneseVoiceTranslateWithGroq(rawInput) {
+  const input = sanitizeJsonPayload(rawInput || {});
+  const text = String(input.transcript || input.text || 'Basa Wamesa nyaéta basa wewengkon anu aya di Indonésia.').trim();
+  const prosody = analyzeSundaneseProsodyAndIntonation(text, input.acoustic || {});
+  const apiKey = (process.env.GROQ_API_KEY || '').replace(/^\uFEFF/, '').trim();
+  const model = (process.env.GROQ_MODEL || '').replace(/^\uFEFF/, '').trim() || DEFAULT_GROQ_MODEL;
+
+  const fallbackText = prosody.lexicalGloss?.length
+    ? `Makna leksikal terdeteksi: ${prosody.lexicalGloss.join(', ')}. Mode kalimat: ${prosody.sentenceMode}. Topik: ${prosody.intonationTopic?.predictedTopicLabel}.`
+    : `Teks Bahasa Sunda "${text}" dipetakan ke topik ${prosody.intonationTopic?.predictedTopicLabel} (${prosody.sentenceMode}).`;
+
+  if (!apiKey) {
+    return {
+      status: 200,
+      payload: {
+        runtime: 'nodejs',
+        model,
+        sourceLanguage: 'su',
+        targetLanguage: 'id',
+        sundaneseText: text,
+        translationAndMean: fallbackText,
+        reasoning: 'GROQ_API_KEY belum diatur pada runtime lokal ini; menggunakan fallback prosodi & SuWiki CSV.',
+        degradedFallback: true,
+        prosody,
+        compliance: buildComplianceAttestation({ rawClientIp: 'translate-su', purpose: 'sundanese_voice_translation' }),
+      },
+    };
+  }
+
+  try {
+    const sys =
+      'Kamu ahli bahasa Sunda-Indonesia dan analis intonasi suara. Terjemahkan kalimat Bahasa Sunda ini ke Bahasa Indonesia yang akurat, jelaskan ragam bahasa (lemes/loma/ensiklopedis SuWiki), maknai intonasinya, dan beri 2 catatan singkat dalam Bahasa Indonesia.';
+    const reqBody = {
+      model,
+      temperature: 0.25,
+      max_completion_tokens: 600,
+      messages: [
+        { role: 'system', content: sys },
+        { role: 'user', content: JSON.stringify({ sundaneseText: text, prosodyContext: prosody }).slice(0, MAX_USER_CONTENT_CHARS) },
+      ],
+    };
+    if (model.includes('qwen') || model.includes('gpt-oss')) {
+      reqBody.reasoning_effort = 'low';
+      reqBody.reasoning_format = 'parsed';
+    }
+    const resp = await fetch(GROQ_ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqBody),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const j = await resp.json().catch(() => null);
+    if (!resp.ok || !j?.choices?.[0]?.message) {
+      return {
+        status: 200,
+        payload: {
+          runtime: 'nodejs',
+          model,
+          sourceLanguage: 'su',
+          targetLanguage: 'id',
+          sundaneseText: text,
+          translationAndMean: fallbackText,
+          reasoning: `Fallback deterministik aktif (HTTP ${resp.status}).`,
+          degradedFallback: true,
+          prosody,
+          compliance: buildComplianceAttestation({ rawClientIp: 'translate-su', purpose: 'sundanese_voice_translation' }),
+        },
+      };
+    }
+    const msg = j.choices[0].message;
+    const rawContent = String(msg.content || '');
+    const thinkMatch = rawContent.match(/<think>([\s\S]*?)<\/think>/i);
+    const reasoning = msg.reasoning || msg.reasoning_content || (thinkMatch ? thinkMatch[1].trim() : null);
+    const translationAndMean = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, '').trim() || fallbackText;
+    return {
+      status: 200,
+      payload: {
+        runtime: 'nodejs',
+        model,
+        sourceLanguage: 'su',
+        targetLanguage: 'id',
+        sundaneseText: text,
+        translationAndMean,
+        reasoning,
+        degradedFallback: false,
+        prosody,
+        compliance: buildComplianceAttestation({ rawClientIp: 'translate-su', purpose: 'sundanese_voice_translation' }),
+      },
+    };
+  } catch {
+    return {
+      status: 200,
+      payload: {
+        runtime: 'nodejs',
+        model,
+        sourceLanguage: 'su',
+        targetLanguage: 'id',
+        sundaneseText: text,
+        translationAndMean: fallbackText,
+        reasoning: 'Timeout upstream Groq; menggunakan fallback prosodi & SuWiki CSV.',
+        degradedFallback: true,
+        prosody,
+        compliance: buildComplianceAttestation({ rawClientIp: 'translate-su', purpose: 'sundanese_voice_translation' }),
+      },
+    };
+  }
+}
+
+async function runGroqAnalysis(rawMetricsBody) {
+  const metricsBody = sanitizeJsonPayload(rawMetricsBody);
   const apiKey = (process.env.GROQ_API_KEY || '').replace(/^\uFEFF/, '').trim();
   if (!apiKey) {
     return {
@@ -450,6 +585,11 @@ async function runGroqAnalysis(metricsBody) {
       voiceQc: voiceQcSummary,
       voicePipeline,
       voiceIntonationTopic,
+      ntpMtpContinuousBatch: runContinuousBatchingCycle({
+        concurrentUsers: Number(metricsBody.concurrentUsers || 24),
+        transcript: voiceMetricsInput?.transcript || metricsBody.transcript || '',
+        acoustic: voiceAc,
+      }),
       humanoidCsvStats: getHumanoidCsvStats(),
       inference: loopedEval,
     };
@@ -696,6 +836,13 @@ export default {
       const labelsParam = url.searchParams.get('labels');
       const metricsParam = url.searchParams.get('metrics');
 
+      if (action === 'translate_su' || url.searchParams.get('translateSu')) {
+        const res = await runSundaneseVoiceTranslateWithGroq({
+          transcript: url.searchParams.get('text') || url.searchParams.get('transcript') || url.searchParams.get('translateSu') || '',
+        });
+        return createJsonResponse(res.payload, res.status);
+      }
+
       if (action === 'taxonomy' || labelsParam) {
         const labels = (labelsParam || '')
           .split(',')
@@ -850,6 +997,11 @@ export default {
         { error: 'Payload harus berupa objek JSON metrik yang valid.' },
         400
       );
+    }
+
+    if (metricsBody.mode === 'sundanese_voice_translate' || metricsBody.action === 'translate_su') {
+      const trRes = await runSundaneseVoiceTranslateWithGroq(metricsBody);
+      return createJsonResponse(trRes.payload, trRes.status, rateHeaders);
     }
 
     const res = await runGroqAnalysis(metricsBody);
